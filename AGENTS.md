@@ -2,7 +2,7 @@
 
 <!-- 「当日」と書いた所は、テーマと技術が決まってから埋める -->
 
-**何を作るか**: <!-- 当日: コンセプトを1〜2文。既存の物との違いを1文 -->
+**何を作るか**: アプリの画面について気づいた所を、画面に描き込んで、仲間に、見てすぐ分かる形で伝え合う Web のページ（仮の名前「びっくりレビュー」。くわしくは `docs/spec.md`）。Vite＋TypeScript＋React で作り、Cloudflare Workers＋D1＋R2 に置く。線は、SVG で持つ。<!-- 既存の物との違いを1文（まだ書いていない） -->
 
 **期間**: P2HACKS2026。2026-12-05 〜 12-13。<!-- 当日: 提出の締切を公式の発表から写す -->
 
@@ -42,11 +42,33 @@
 
 ## 5. 命名と書き方
 <!-- 当日: 技術が決まったら埋める。審査で「命名規則が統一されているか」を見られる -->
-- ファイル名: 
-- 変数・関数: 
-- 使わない書き方: 
+- ファイル名: React の部品は、大文字始まり（`ReviewPage.tsx`）。ほかは、小文字とハイフン（`spec-lock.mjs`）
+- 変数・関数: camelCase。型と React の部品は、PascalCase。D1 の表と列は、snake_case
+- 使わない書き方: `any`、`var`
+- 画面の語: `name`（名前を入れる）、`home`（はじめ）、`new`（新しく始める）、`review`（レビューの場）、`detail`（気づきの詳細）、`history`（変更の履歴）、`help`（使い方）、`github`（GitHub から選ぶ）。行き先（URL）も、ファイル名も、絵のファイルも、この語に揃える
+- 絵のファイル名: レイアウトは `design/layout-<画面の語>-pc.png` と `design/layout-<画面の語>-tablet.png`。部品は `design/mark-off.png`、`design/mark-on.png`、`design/guide.png`
 
 ## 6. 技術とフォルダ
 <!-- 当日: 使う技術と、フォルダの役割を書く -->
+- 技術: Vite＋TypeScript＋React（画面）、React Router（行き先）、Cloudflare Workers＋D1＋R2（置き場所とデータ）。線は、SVG で持つ
+- `src/`: 画面。`src/pages/` に、画面ごとのファイル。行き先は `src/App.tsx`
+- `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
+- `migrations/`: D1 の表
+- `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
 - `docs/`: 文書（仕様書、記録）
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
+- 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
+- 動かし方: `npm install` → `npm run dev`（手元）。置き場所に出すのは `npm run deploy`
+
+行き先（`:placeId` は場、`:noticeId` は気づき）:
+
+| 画面 | 行き先 | ファイル |
+|---|---|---|
+| はじめ | `/` | `src/pages/HomePage.tsx` |
+| 名前を入れる | `/name` | `src/pages/NamePage.tsx` |
+| 新しく始める | `/new` | `src/pages/NewPage.tsx` |
+| GitHub から選ぶ | `/github` | `src/pages/GithubPage.tsx` |
+| 使い方 | `/help` | `src/pages/HelpPage.tsx` |
+| レビューの場 | `/review/:placeId` | `src/pages/ReviewPage.tsx` |
+| 気づきの詳細 | `/review/:placeId/detail/:noticeId` | `src/pages/DetailPage.tsx` |
+| 変更の履歴 | `/review/:placeId/history` | `src/pages/HistoryPage.tsx` |
