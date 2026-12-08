@@ -27,11 +27,13 @@
 - やることは Issue に書く（型は `.github/ISSUE_TEMPLATE/`）。**`ready` ラベルが付いた Issue だけ**を実装に回す
 - Issue は、仕様書を固めた後に切る。仕様書の「できること」の画面1つ、または決まり1つにつき、Issue 1つ。`check` や CI を作る Issue のように、仕様書に指す所が無い作業は、この決まりの外（「仕様書のどこか」に「無い」と書く）
 - Issue には、役割（エンジニア／デザイナー）と、仕様書のどこか（画面の名前か、決まりの名前）と、前提の Issue（先に main に入っている必要がある Issue の番号）を書く。その役割の人が、その Issue の作業と PR をやる
+- デザイナーの Issue と PR は、絵（レイアウト、イラスト、ロゴなど。PNG か SVG）を `design/` に上げるだけ。コードには触れない
 - Issue 1つ ＝ ブランチ1つ ＝ PR 1つ。PR の本文はひな形（`.github/PULL_REQUEST_TEMPLATE.md`）に従う
 - 前の Issue の成果が要る Issue は、作業は先に進めてよい。PR は、前の PR が main に入ってから出す
 - PR の前に `check` を通す: <!-- 当日: コマンドを書く。例 `npm run check` -->
 - `check` には `node scripts/spec-lock.mjs guard` を入れる。仕様書（`docs/spec.md`）が固まる前に `docs/` の外を変えた PR は、ここで落ちる。固めるのは `node scripts/spec-lock.mjs freeze`（AI が動かす。攻撃の報告2つ・全部の指摘の仕分け・作り始めの判定がそろった時だけ、固まる）
 - `docs/` に置くのは、文書だけ。作る物のコードは、`docs/` に置かない
+- 絵は、`design/` に置く。`docs/` には置かない
 - 実装が終わったら、元の Issue に短く返信する: 触れる場所／変わった所／確かめ方／まだの所
 - Issue と PR のやり取りは人が主役。Claude の返信は短くする
 
@@ -46,3 +48,5 @@
 
 ## 6. 技術とフォルダ
 <!-- 当日: 使う技術と、フォルダの役割を書く -->
+- `docs/`: 文書（仕様書、記録）
+- `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
