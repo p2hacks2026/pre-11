@@ -3,10 +3,16 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
   "scripts": {
     "postinstall": "wrangler types",
     "dev": "vite",
     "build": "wrangler types && tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "node --test scripts/spec-lock.test.mjs && vitest run",
+    "check": "node scripts/spec-lock.mjs guard && npm run lint && npm run build && npm run test",
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && wrangler deploy",
     "cf-typegen": "wrangler types"
@@ -22,8 +28,10 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.171.1"
   }
 }
