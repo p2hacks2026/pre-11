@@ -1,0 +1,9 @@
+{
+  "fingerprint": "2c8d9db0bc6a7a5082fbef77a43b90acfca78789196c7ca4327311fcb96fb22e",
+  "frozenAt": "2026-12-08T03:07:34.081Z",
+  "reports": [
+    "attack-1.md",
+    "attack-2.md"
+  ],
+  "findings": 21
+}
