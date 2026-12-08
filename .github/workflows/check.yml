@@ -28,3 +28,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # main への push では、origin/main が HEAD と同じになり、上の検査では、変わったファイルが見えない。
+      # push の前のコミットと比べて、仕様の鍵をもう一度確かめる
+      - if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/spec-lock.mjs guard --base "$BEFORE"

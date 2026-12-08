@@ -59,7 +59,7 @@
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
 - 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
 - 動かし方: `npm install` → `npm run dev`（手元）。置き場所に出すのは `npm run deploy`
-- Node.js は 24（`.node-version`。CI も同じ版で動く）。22.22 より古いと、動かない
+- Node.js は 24（`.node-version`。CI も同じ版で動く）。動くのは、22.22 以上の 22、24、26 以上（23 と 25 は、テストの道具が動かない）
 - 検査の道具: lint は oxlint（`npm run lint`。`any` と `var` は、ここで落ちる）、テストは Vitest（`npm run test`）。テストのファイルは、確かめる物の隣に `<名前>.test.ts`（`.tsx`）で置く
 - 作業を始める前に、`git pull` で main を最新にし、`npm install` を動かす（ほかの人が道具を足していると、動かないため）
 
