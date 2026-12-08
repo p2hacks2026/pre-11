@@ -384,3 +384,12 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 
 # End of https://www.toptal.com/developers/gitignore/api/python,unity,node
+
+### Cloudflare（wrangler）###
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+# `wrangler types` が作るファイル（npm install と npm run build で作り直される）
+worker-configuration.d.ts

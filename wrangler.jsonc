@@ -1,0 +1,30 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "pre-11",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-12-03",
+	"assets": {
+		"not_found_handling": "single-page-application",
+		// /api/ で始まる URL は、ブラウザで直接開いた時も、画面ではなく Worker が受ける
+		"run_worker_first": ["/api/*"]
+	},
+	"observability": {
+		"enabled": true
+	},
+	"upload_source_maps": true,
+	// データを置く所。D1（表）は env.DB、R2（ファイル）は env.FILES で使う
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "pre-11-db",
+			"database_id": "468507f3-f358-464d-8af6-5ac9a744b030",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "FILES",
+			"bucket_name": "pre-11-files"
+		}
+	]
+}
