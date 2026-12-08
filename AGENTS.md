@@ -30,7 +30,7 @@
 - デザイナーの Issue と PR は、絵（レイアウト、イラスト、ロゴなど。PNG か SVG）を `design/` に上げるだけ。コードには触れない
 - Issue 1つ ＝ ブランチ1つ ＝ PR 1つ。PR の本文はひな形（`.github/PULL_REQUEST_TEMPLATE.md`）に従う
 - 前の Issue の成果が要る Issue は、作業は先に進めてよい。PR は、前の PR が main に入ってから出す
-- PR の前に `check` を通す: <!-- 当日: コマンドを書く。例 `npm run check` -->
+- PR の前に `check` を通す: `npm run check`（仕様の鍵 → lint → 型とビルド → テスト の順に動く）。PR を出すと、GitHub の側（CI）でも同じ `check` が動く
 - `check` には `node scripts/spec-lock.mjs guard` を入れる。仕様書（`docs/spec.md`）が固まる前に `docs/` の外を変えた PR は、ここで落ちる。固めるのは `node scripts/spec-lock.mjs freeze`（AI が動かす。攻撃の報告2つ・全部の指摘の仕分け・作り始めの判定がそろった時だけ、固まる）
 - `docs/` に置くのは、文書だけ。作る物のコードは、`docs/` に置かない
 - 絵は、`design/` に置く。`docs/` には置かない
@@ -59,6 +59,9 @@
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
 - 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
 - 動かし方: `npm install` → `npm run dev`（手元）。置き場所に出すのは `npm run deploy`
+- Node.js は 24（`.node-version`。CI も同じ版で動く）。動くのは、22.22 以上の 22、24、26 以上（23 と 25 は、テストの道具が動かない）
+- 検査の道具: lint は oxlint（`npm run lint`。`any` と `var` は、ここで落ちる）、テストは Vitest（`npm run test`）。テストのファイルは、確かめる物の隣に `<名前>.test.ts`（`.tsx`）で置く
+- 作業を始める前に、`git pull` で main を最新にし、`npm install` を動かす（ほかの人が道具を足していると、動かないため）
 
 行き先（`:placeId` は場、`:noticeId` は気づき）:
 

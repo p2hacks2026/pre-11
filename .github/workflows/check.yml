@@ -1,0 +1,36 @@
+# PR と main で、check（AGENTS.md §3）を動かす。
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 仕様の鍵（spec-lock guard）が、origin/main と比べるので、履歴を全部取る
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      # main への push では、origin/main が HEAD と同じになり、上の検査では、変わったファイルが見えない。
+      # push の前のコミットと比べて、仕様の鍵をもう一度確かめる
+      - if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/spec-lock.mjs guard --base "$BEFORE"
