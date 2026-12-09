@@ -54,11 +54,13 @@
 - `src/`: 画面。`src/pages/` に、画面ごとのファイル。行き先は `src/App.tsx`
 - `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
 - `migrations/`: D1 の表
+- `shared/`: 画面と Worker の両方で使う物
 - `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
 - `docs/`: 文書（仕様書、記録）
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
 - 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
 - 動かし方: `npm install` → `npm run dev`（手元）。置き場所に出すのは `npm run deploy`
+- D1 の表は、`npm run dev` と `npm run deploy` が、動く前に `migrations/` から作る（`dev` は手元の D1、`deploy` は置き場所の D1）。手元の表だけを作り直すのは `npm run db:migrate`
 - Node.js は 24（`.node-version`。CI も同じ版で動く）。動くのは、22.22 以上の 22、24、26 以上（23 と 25 は、テストの道具が動かない）
 - 検査の道具: lint は oxlint（`npm run lint`。`any` と `var` は、ここで落ちる）、テストは Vitest（`npm run test`）。テストのファイルは、確かめる物の隣に `<名前>.test.ts`（`.tsx`）で置く
 - 作業を始める前に、`git pull` で main を最新にし、`npm install` を動かす（ほかの人が道具を足していると、動かないため）
@@ -75,3 +77,11 @@
 | レビューの場 | `/review/:placeId` | `src/pages/ReviewPage.tsx` |
 | 気づきの詳細 | `/review/:placeId/detail/:noticeId` | `src/pages/DetailPage.tsx` |
 | 変更の履歴 | `/review/:placeId/history` | `src/pages/HistoryPage.tsx` |
+
+`/api/` の形（Worker の受け口は `worker/index.ts`。断る時は `{ "error": "<理由の語>" }` を返す）:
+
+| やること | やり方と URL | ファイル |
+|---|---|---|
+| 場を作る | `POST /api/places`（本文は、画面のファイルそのもの。作る人の名前は `X-Name`、ファイルの名前は `X-File-Name`。どちらも `encodeURIComponent` した物） | `worker/places.ts` |
+| 場を読む | `GET /api/places/:placeId` | `worker/places.ts` |
+| 版のファイルを読む | `GET /api/places/:placeId/versions/:number/file` | `worker/places.ts` |
