@@ -150,6 +150,12 @@
   aspect-ratio: 4 / 3;
   border: 1px dashed #888;
   background: #fff;
+  cursor: crosshair;
+  /* 1本の指でなぞった時は、画面を送らずに、線を描く。2本の指で広げたり縮めたりするのは、ブラウザに任せる */
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .lines {

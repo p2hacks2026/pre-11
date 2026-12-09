@@ -43,6 +43,10 @@ describe('画面「レビューの場」', () => {
     expect(html.split('name="pen-width"').length - 1).toBe(3)
   })
 
+  it('開いた時は、描いた線は1本も無い（置く前の線は、描いた端末の中だけにある）', () => {
+    expect(count('line')).toBe(0)
+  })
+
   it('「!」の印は、消えた見た目と点いた見た目が出て、押すと気づきの詳細へ移る', () => {
     expect(count('mark')).toBe(2)
     expect(html).toContain('mark-off.png')
