@@ -1,0 +1,102 @@
+/* 画面「使い方」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  max-width: 720px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 12px;
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* 案内役と、その吹き出し */
+.guide {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+}
+
+.guide img {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 96px;
+}
+
+.bubble {
+  padding: 10px 14px;
+  border: 1px solid #ccc;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section {
+  padding: 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.section h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.section dl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.item dt {
+  font-weight: 600;
+}
+
+.item dd {
+  margin: 2px 0 0;
+  color: #444;
+  overflow-wrap: anywhere;
+}

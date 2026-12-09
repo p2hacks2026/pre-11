@@ -1,0 +1,65 @@
+/* 画面「はじめ」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
+  box-sizing: border-box;
+  max-width: 400px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 16px;
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.page button,
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 1rem;
+  color: #222;
+}
