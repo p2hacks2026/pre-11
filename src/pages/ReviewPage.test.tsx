@@ -3,7 +3,7 @@ import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Place } from '../api/places.ts'
 import App from '../App.tsx'
-import { ReviewView } from './ReviewPage.tsx'
+import { DrawnLine, ReviewView } from './ReviewPage.tsx'
 
 const render = (path: string) =>
   renderToString(
@@ -43,6 +43,10 @@ describe('画面「レビューの場」', () => {
   it('ペンの色は6つ、太さは3つから選べる形で出る', () => {
     expect(html.split('name="pen-color"').length - 1).toBe(6)
     expect(html.split('name="pen-width"').length - 1).toBe(3)
+  })
+
+  it('開いた時は、描いた線は1本も無い（置く前の線は、描いた端末の中だけにある）', () => {
+    expect(count('line')).toBe(0)
   })
 
   it('「!」の印は、消えた見た目と点いた見た目が出て、押すと気づきの詳細へ移る', () => {
@@ -130,5 +134,21 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
     expect(shown).toContain('<ellipse')
     expect(numberIn(shown, 'notice-count')).toBe('2')
     expect(numberIn(shown, 'lit-count')).toBe('1')
+  })
+})
+
+describe('線の見た目（決まり「線の描き方」）', () => {
+  it('線は、描いた時の色と太さで出る。太さは、画面を広げても変わらない', () => {
+    const svg = renderToString(
+      <svg>
+        <DrawnLine line={{ color: '#1e88e5', width: 5, points: [[0, 0], [50, 50], [100, 25.5]] }} />
+      </svg>,
+    )
+    expect(svg).toContain('data-part="line"')
+    expect(svg).toContain('points="0,0 50,50 100,25.5"')
+    expect(svg).toContain('stroke="#1e88e5"')
+    expect(svg).toContain('stroke-width="5"')
+    expect(svg).toContain('fill="none"')
+    expect(svg).toContain('vector-effect="non-scaling-stroke"')
   })
 })

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { type PointerEvent, memo, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { type Place, fetchPlace } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
 import { wordMaxLength } from '../word.ts'
+import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
 import styles from './review-page.module.css'
 
 // 画面「レビューの場」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
@@ -30,6 +31,22 @@ const sampleMarks = [
   { noticeId: 1, lit: false, bangs: 1, x: 34, y: 30 },
   { noticeId: 2, lit: true, bangs: 1, x: 70, y: 62 },
 ]
+
+// 線1本。描き終えた線は変わらないので、なぞっている間に、作り直さない
+export const DrawnLine = memo(function DrawnLine({ line }: { line: Line }) {
+  return (
+    <polyline
+      data-part="line"
+      points={pointsAttr(line.points)}
+      fill="none"
+      stroke={line.color}
+      strokeWidth={line.width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  )
+})
 
 // 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
 // 描く所は、受け取った物を出すだけなので、「何が出るか」をテストで確かめられる。
@@ -58,7 +75,8 @@ export default function ReviewPage() {
   const place = loaded && loaded.placeId === placeId ? loaded.place : null
   const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
 
-  return <ReviewView placeId={placeId} place={place} loading={loading} />
+  // 場ごとに、描く所を作り直す（別の場へ移ったら、前の場の、置く前の線は出さない）
+  return <ReviewView key={placeId ?? ''} placeId={placeId} place={place} loading={loading} />
 }
 
 type ReviewViewProps = {
@@ -81,6 +99,50 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
   const marks = loading || place ? [] : sampleMarks
   const litCount = marks.filter((mark) => mark.lit).length
+
+  // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
+  // 置く前の線は、この端末の中だけにある（ほかの端末には、出ない）。
+  // 続けて届く指の動きを、取りこぼさないように、今の状態は ref に持ち、描くための写しを state に持つ。
+  const drawing = useRef<Drawing>(noDrawing)
+  const [shown, setShown] = useState<Drawing>(noDrawing)
+  const lines = shown.lines
+  const current = shown.stroke?.line ?? null
+  // 色と太さは、最初に選ばれている物。選べるようにするのは、決まり「ペン」
+  const pen = { color: penColors[0].color, width: penWidths[0].width }
+
+  // 版の画像が出るまでは、描けない
+  const [shownImage, setShownImage] = useState('')
+  const canDraw = canDrawOn(loading, firstVersion?.fileUrl, shownImage)
+
+  /** 起きた事を draw に渡して、状態を進める。変わったかを返す */
+  function send(event: DrawEvent): boolean {
+    const next = draw(drawing.current, event)
+    if (next === drawing.current) return false
+    drawing.current = next
+    setShown(next)
+    return true
+  }
+  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
+
+  function startLine(event: PointerEvent<HTMLDivElement>) {
+    const started = send({
+      type: 'down',
+      pointerId: event.pointerId,
+      point: pointOf(event),
+      pen,
+      canDraw,
+      mainButton: event.button === 0,
+      onMark: event.target instanceof Element && event.target.closest('a') !== null,
+    })
+    if (!started) return
+    try {
+      // なぞっている間に、画面の外へ出ても、続きを受け取る
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // 受け取れない時は、画面の外へ出た所で、線を終える
+      send({ type: 'captureFailed', pointerId: event.pointerId })
+    }
+  }
 
   return (
     <main data-screen="review" className={styles.page}>
@@ -164,14 +226,23 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
             data-part="version-screen"
             role="group"
             aria-label="版 1 の画面"
+            onPointerDown={startLine}
+            onPointerMove={(event) => send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) })}
+            onPointerUp={(event) => send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) })}
+            onPointerCancel={(event) => send({ type: 'cancel', pointerId: event.pointerId })}
+            onPointerLeave={(event) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) })}
           >
             {firstVersion && (
-              <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" />
+              <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
             )}
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
               {marks.length > 0 && (
                 <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
               )}
+              {lines.map((line, index) => (
+                <DrawnLine key={index} line={line} />
+              ))}
+              {current && <DrawnLine line={current} />}
             </svg>
             {marks.map((mark) => (
               <Link
