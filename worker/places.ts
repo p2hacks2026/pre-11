@@ -1,4 +1,4 @@
-import { IMAGE_TYPES, MAX_FILE_BYTES } from '../shared/files.ts'
+import { IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, imageTypeOf } from '../shared/files.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
 
@@ -59,6 +59,13 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   // ファイルは、溜めずに、そのまま R2 へ流す（大きいファイルで、Worker の記憶を使い切らないように）
   await env.FILES.put(key, request.body, { httpMetadata: { contentType } })
   try {
+    // 名乗った種類と、中身が合うかを見る（名前だけ .png にした、画像でない物を、版にしないため）
+    const head = await env.FILES.get(key, { range: { offset: 0, length: IMAGE_HEAD_BYTES } })
+    const actualType = head ? imageTypeOf(new Uint8Array(await head.arrayBuffer())) : null
+    if (actualType !== contentType) {
+      await env.FILES.delete(key)
+      return refuse(415, 'unsupported_type')
+    }
     await env.DB.batch([
       env.DB.prepare('INSERT INTO places (id, created_at, created_by) VALUES (?, ?, ?)').bind(placeId, now, createdBy),
       env.DB.prepare(
@@ -66,7 +73,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
       ).bind(placeId, 'image', contentType, key, fileName, size, now, createdBy),
     ])
   } catch (error) {
-    // 表に書けなかった時は、置いたファイルを片付ける（場も版も、できていない形に戻す）
+    // 途中で失敗した時は、置いたファイルを片付ける（場も版も、できていない形に戻す）
     await env.FILES.delete(key)
     throw error
   }

@@ -46,7 +46,8 @@ export default function ReviewPage() {
           if (current) setLoaded({ placeId, place: found })
         })
         .catch(() => {
-          // 読めなかった時は、版の画面が空のまま
+          // 読めなかった時は、場が無い時と同じ出し方
+          if (current) setLoaded({ placeId, place: null })
         })
     }
     return () => {
@@ -57,6 +58,10 @@ export default function ReviewPage() {
   // 別の場へ移った直後は、前の場の版を出さない
   const place = loaded && loaded.placeId === placeId ? loaded.place : null
   const firstVersion = place?.versions[0]
+  // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
+  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
+  const marks = loading || place ? [] : sampleMarks
+  const litCount = marks.filter((mark) => mark.lit).length
 
   return (
     <main data-screen="review" className={styles.page}>
@@ -66,11 +71,11 @@ export default function ReviewPage() {
         <dl className={styles.counts}>
           <div>
             <dt>気づきの数</dt>
-            <dd data-part="notice-count">2</dd>
+            <dd data-part="notice-count">{marks.length}</dd>
           </div>
           <div>
             <dt>明かりが点いた数</dt>
-            <dd data-part="lit-count">1</dd>
+            <dd data-part="lit-count">{litCount}</dd>
           </div>
           <div>
             <dt>付いてこなかった気づきの数</dt>
@@ -132,8 +137,8 @@ export default function ReviewPage() {
         <article className={styles.version} data-part="version">
           <h2 className={styles.versionHeading} data-part="version-heading">
             <span>版 1</span>
-            <span>気づき 2</span>
-            <span>明かり 1</span>
+            <span>{`気づき ${marks.length}`}</span>
+            <span>{`明かり ${litCount}`}</span>
           </h2>
           <div
             className={firstVersion ? `${styles.screen} ${styles.hasImage}` : styles.screen}
@@ -145,9 +150,11 @@ export default function ReviewPage() {
               <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" />
             )}
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
-              <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              {marks.length > 0 && (
+                <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              )}
             </svg>
-            {sampleMarks.map((mark) => (
+            {marks.map((mark) => (
               <Link
                 key={mark.noticeId}
                 to={`${placePath}/detail/${mark.noticeId}`}

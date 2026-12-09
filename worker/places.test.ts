@@ -5,6 +5,7 @@ import { newPlaceId } from './places.ts'
 import { fakeEnv } from './testing/fakes.ts'
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
 
 function createRequest(options: { body?: Uint8Array | null; headers?: Record<string, string> } = {}) {
   const body = options.body === undefined ? png : options.body
@@ -68,7 +69,19 @@ describe('場を作る（POST /api/places）', () => {
     expect(response.status).toBe(415)
     expect(await response.json()).toEqual({ error: 'unsupported_type' })
     expect(DB.rows('SELECT * FROM places')).toEqual([])
-    expect((await handle(createRequest({ headers: { 'Content-Type': 'image/jpeg' } }), env)).status).toBe(201)
+    expect((await handle(createRequest({ body: jpeg, headers: { 'Content-Type': 'image/jpeg' } }), env)).status).toBe(201)
+  })
+
+  it('中身が、名乗った種類の画像でない時は、断って、場も版もファイルも残さない', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    const notImage = new TextEncoder().encode('<html>画像ではない</html>')
+    for (const body of [notImage, jpeg]) {
+      const response = await handle(createRequest({ body }), env)
+      expect(response.status).toBe(415)
+      expect(await response.json()).toEqual({ error: 'unsupported_type' })
+    }
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    expect(FILES.files.size).toBe(0)
   })
 
   it('名前が無い時は、断る', async () => {

@@ -26,9 +26,10 @@ export class CreatePlaceError extends Error {
 }
 
 /** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す */
-export async function createPlace(file: File, name: string): Promise<string> {
+export async function createPlace(file: File, name: string, signal?: AbortSignal): Promise<string> {
   const response = await fetch('/api/places', {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': file.type,
       // ヘッダーには日本語をそのまま入れられないので、URL 用の形に直して送る

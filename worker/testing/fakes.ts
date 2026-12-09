@@ -59,10 +59,17 @@ export function fakeR2() {
         contentType: options?.httpMetadata?.contentType,
       })
     },
-    get: async (key: string) => {
+    get: async (key: string, options?: { range?: { offset: number; length: number } }) => {
       const file = files.get(key)
       if (!file) return null
-      return { body: new Response(file.bytes).body, size: file.bytes.byteLength, httpMetadata: { contentType: file.contentType } }
+      const range = options?.range
+      const bytes = range ? file.bytes.slice(range.offset, range.offset + range.length) : file.bytes
+      return {
+        body: new Response(bytes).body,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+        size: file.bytes.byteLength,
+        httpMetadata: { contentType: file.contentType },
+      }
     },
     delete: async (key: string) => {
       files.delete(key)

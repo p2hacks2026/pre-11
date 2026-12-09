@@ -1,4 +1,4 @@
-import { type ChangeEvent, useRef, useState } from 'react'
+import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { IMAGE_TYPES } from '../../shared/files.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
@@ -21,6 +21,10 @@ export default function NewPage() {
   const [file, setFile] = useState<File | null>(null)
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
+
+  // 送っている途中で、この画面を離れたら、送るのをやめる（後から、勝手にレビューの場へ飛ばないように）
+  const sending = useRef<AbortController | null>(null)
+  useEffect(() => () => sending.current?.abort(), [])
 
   function chooseImage(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0] ?? null
@@ -45,14 +49,26 @@ export default function NewPage() {
       navigate('/name')
       return
     }
+    const controller = new AbortController()
+    sending.current = controller
     setCreating(true)
     setMessage('')
     try {
-      const placeId = await createPlace(file, name)
+      const placeId = await createPlace(file, name, controller.signal)
+      if (controller.signal.aborted) return
       navigate(`/review/${encodeURIComponent(placeId)}`)
     } catch (error) {
-      const tooLarge = error instanceof CreatePlaceError && error.reason === 'too_large'
-      setMessage(tooLarge ? messages.tooLarge : messages.failed)
+      if (controller.signal.aborted) return
+      const reason = error instanceof CreatePlaceError ? error.reason : ''
+      if (reason === 'too_large') {
+        setMessage(messages.tooLarge)
+      } else if (reason === 'unsupported_type') {
+        // 中身が画像でなかった時は、選んでいない形に戻す
+        setFile(null)
+        setMessage(messages.nothingChosen)
+      } else {
+        setMessage(messages.failed)
+      }
       setCreating(false)
     }
   }
@@ -62,7 +78,7 @@ export default function NewPage() {
       <title>新しく始める</title>
 
       <section className={styles.choose} aria-label="画面を選ぶ">
-        <button type="button" data-part="choose-image" onClick={() => imageInput.current?.click()}>
+        <button type="button" data-part="choose-image" onClick={() => imageInput.current?.click()} disabled={creating}>
           画像を選ぶ
         </button>
         <input

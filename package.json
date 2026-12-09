@@ -14,7 +14,7 @@
     "lint": "oxlint",
     "test": "node --test scripts/spec-lock.test.mjs && vitest run",
     "check": "node scripts/spec-lock.mjs guard && npm run lint && npm run build && npm run test",
-    "preview": "npm run build && vite preview",
+    "preview": "npm run db:migrate && npm run build && vite preview",
     "deploy": "npm run build && wrangler d1 migrations apply pre-11-db --remote && wrangler deploy",
     "cf-typegen": "wrangler types"
   },
