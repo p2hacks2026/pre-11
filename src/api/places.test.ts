@@ -1,0 +1,84 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CreatePlaceError, createPlace, fetchPlace } from './places.ts'
+
+// 通信（fetch）を、まねに差し替えて、何を送るか・返事をどう読むかを確かめる。
+
+type Call = { url: string; init: RequestInit | undefined }
+
+/** 決めた返事を返す、fetch のまね。呼ばれた中身を calls に残す */
+function fakeFetch(response: Response) {
+  const calls: Call[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    return response
+  })
+  return calls
+}
+const headersOf = (call: Call) => new Headers(call.init?.headers)
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('場を作る（createPlace）', () => {
+  const file = new File([new Uint8Array([1, 2, 3])], '画面 1.png', { type: 'image/png' })
+
+  it('ファイルそのものを、POST /api/places に送る。名前とファイルの名前は、URL 用の形に直す', async () => {
+    const calls = fakeFetch(Response.json({ placeId: 'abc123' }, { status: 201 }))
+    expect(await createPlace(file, '見る 人')).toBe('abc123')
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].url).toBe('/api/places')
+    expect(calls[0].init?.method).toBe('POST')
+    expect(calls[0].init?.body).toBe(file)
+    const headers = headersOf(calls[0])
+    expect(headers.get('Content-Type')).toBe('image/png')
+    expect(headers.get('X-Name')).toBe(encodeURIComponent('見る 人'))
+    expect(headers.get('X-File-Name')).toBe(encodeURIComponent('画面 1.png'))
+    // 日本語をそのまま入れると、ブラウザが送れない。英数字と記号だけになっている事
+    expect(headers.get('X-Name')).toMatch(/^[\x21-\x7e]+$/)
+    expect(headers.get('X-File-Name')).toMatch(/^[\x21-\x7e]+$/)
+  })
+
+  it('送るのをやめる合図（signal）を、そのまま渡す', async () => {
+    const calls = fakeFetch(Response.json({ placeId: 'abc123' }, { status: 201 }))
+    const controller = new AbortController()
+    await createPlace(file, '見る人', controller.signal)
+    expect(calls[0].init?.signal).toBe(controller.signal)
+  })
+
+  it('断られた時は、理由（error の語）を持ったエラーを投げる', async () => {
+    fakeFetch(Response.json({ error: 'too_large' }, { status: 413 }))
+    const error = await createPlace(file, '見る人').catch((thrown: unknown) => thrown)
+    expect(error).toBeInstanceOf(CreatePlaceError)
+    expect((error as CreatePlaceError).reason).toBe('too_large')
+  })
+
+  it('返事が読めない時と、場の番号が無い時は、理由が failed のエラーを投げる', async () => {
+    for (const response of [new Response('<html>こわれた返事</html>', { status: 500 }), Response.json({}, { status: 201 })]) {
+      fakeFetch(response)
+      const error = await createPlace(file, '見る人').catch((thrown: unknown) => thrown)
+      expect(error).toBeInstanceOf(CreatePlaceError)
+      expect((error as CreatePlaceError).reason).toBe('failed')
+    }
+  })
+})
+
+describe('場を読む（fetchPlace）', () => {
+  const place = { id: 'a#b', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '見る人', versions: [] }
+
+  it('場の番号を、URL に入れられる形に直して読み、返ってきた場を返す', async () => {
+    const calls = fakeFetch(Response.json(place))
+    expect(await fetchPlace('a#b')).toEqual(place)
+    expect(calls[0].url).toBe('/api/places/a%23b')
+    expect(calls[0].init?.method ?? 'GET').toBe('GET')
+  })
+
+  it('無い場（404）は、エラーにせず、null を返す', async () => {
+    fakeFetch(Response.json({ error: 'not_found' }, { status: 404 }))
+    expect(await fetchPlace('zzzz')).toBeNull()
+  })
+
+  it('ほかの失敗（500 など）は、エラーを投げる', async () => {
+    fakeFetch(Response.json({ error: 'broken' }, { status: 500 }))
+    await expect(fetchPlace('abc123')).rejects.toThrow('場を読めませんでした')
+  })
+})

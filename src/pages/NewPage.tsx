@@ -2,11 +2,11 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { IMAGE_TYPES } from '../../shared/files.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
-import { messages, refuseReason } from './new-place.ts'
+import { afterChoose, afterFailed, beforeCreate, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
-// 画像を選んで場を作る動きは、決まり「場の作り方」。
+// 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
 // 選んだ HTML を出す動き、知らせを出す動きは、それぞれの決まりの Issue で付ける。
 
 // 端末が覚えている名前を読む。
@@ -31,22 +31,19 @@ export default function NewPage() {
     // 同じファイルを、もう一度選べるように、空に戻す
     event.target.value = ''
     if (!chosen) return
-    const reason = refuseReason(chosen)
-    // 受け取れないファイルは、選んだ物にしない（上限より大きい時は、「ファイルが大きすぎます」と出る）
-    setFile(reason ? null : chosen)
-    setMessage(reason ?? '')
+    const next = afterChoose(chosen)
+    setFile(next.file)
+    setMessage(next.message)
   }
 
   async function create() {
-    const reason = refuseReason(file)
-    if (reason || !file) {
-      setMessage(reason ?? messages.nothingChosen)
+    const step = beforeCreate(file, readName())
+    if (step.do === 'show') {
+      setMessage(step.message)
       return
     }
-    const name = readName()
-    if (!name) {
-      // 名前を入れていない端末は、名前を入れる画面へ
-      navigate('/name')
+    if (step.do === 'go') {
+      navigate(step.to)
       return
     }
     const controller = new AbortController()
@@ -54,21 +51,14 @@ export default function NewPage() {
     setCreating(true)
     setMessage('')
     try {
-      const placeId = await createPlace(file, name, controller.signal)
+      const placeId = await createPlace(step.file, step.name, controller.signal)
       if (controller.signal.aborted) return
-      navigate(`/review/${encodeURIComponent(placeId)}`)
+      navigate(reviewPath(placeId))
     } catch (error) {
       if (controller.signal.aborted) return
-      const reason = error instanceof CreatePlaceError ? error.reason : ''
-      if (reason === 'too_large') {
-        setMessage(messages.tooLarge)
-      } else if (reason === 'unsupported_type') {
-        // 中身が画像でなかった時は、選んでいない形に戻す
-        setFile(null)
-        setMessage(messages.nothingChosen)
-      } else {
-        setMessage(messages.failed)
-      }
+      const failed = afterFailed(error instanceof CreatePlaceError ? error.reason : '')
+      if (!failed.keepFile) setFile(null)
+      setMessage(failed.message)
       setCreating(false)
     }
   }

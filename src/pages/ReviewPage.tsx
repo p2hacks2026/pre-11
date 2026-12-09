@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { type Place, fetchPlace } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
-import { type Line, addPoint, isLine, pointsAttr, toPoint } from './review-lines.ts'
+import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
 import styles from './review-page.module.css'
 
 // 画面「レビューの場」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
@@ -32,7 +32,7 @@ const sampleMarks = [
 ]
 
 // 線1本。描き終えた線は変わらないので、なぞっている間に、作り直さない
-const DrawnLine = memo(function DrawnLine({ line }: { line: Line }) {
+export const DrawnLine = memo(function DrawnLine({ line }: { line: Line }) {
   return (
     <polyline
       data-part="line"
@@ -47,11 +47,10 @@ const DrawnLine = memo(function DrawnLine({ line }: { line: Line }) {
   )
 })
 
+// 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
+// 描く所は、受け取った物を出すだけなので、「何が出るか」をテストで確かめられる。
 export default function ReviewPage() {
   const { placeId } = useParams()
-  // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
-  const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
-  const origin = typeof window === 'undefined' ? '' : window.location.origin
 
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版が出る
   const [loaded, setLoaded] = useState<{ placeId: string; place: Place | null } | null>(null)
@@ -71,72 +70,77 @@ export default function ReviewPage() {
       current = false
     }
   }, [placeId])
-  // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
   // 別の場へ移った直後は、前の場の版を出さない
   const place = loaded && loaded.placeId === placeId ? loaded.place : null
+  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
+
+  // 場ごとに、描く所を作り直す（別の場へ移ったら、前の場の、置く前の線は出さない）
+  return <ReviewView key={placeId ?? ''} placeId={placeId} place={place} loading={loading} />
+}
+
+type ReviewViewProps = {
+  /** 場の番号（URL の :placeId） */
+  placeId: string | undefined
+  /** 読んだ場。無い場と、読めなかった場と、読んでいる間は null */
+  place: Place | null
+  /** 場を読んでいる間は true */
+  loading: boolean
+}
+
+/** 場を読んだ結果を受け取って、レビューの場を描く */
+export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
+  // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
+  const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
+  const origin = typeof window === 'undefined' ? '' : window.location.origin
+
+  // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
   const firstVersion = place?.versions[0]
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
-  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
   const marks = loading || place ? [] : sampleMarks
   const litCount = marks.filter((mark) => mark.lit).length
 
-  // 線を描く（決まり「線の描き方」）。
-  // drawn は、置く前の線。場ごとに持つ（別の場へ移ったら、前の場の線は出さない）。
+  // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
   // 置く前の線は、この端末の中だけにある（ほかの端末には、出ない）。
-  const [drawn, setDrawn] = useState<{ placeId: string | undefined; lines: Line[] }>({ placeId, lines: [] })
-  const lines = drawn.placeId === placeId ? drawn.lines : []
-  // 今なぞっている途中の線。1本ずつ描く（2本目の指は、線にしない）
-  const drawing = useRef<{ pointerId: number; captured: boolean; line: Line } | null>(null)
-  const [current, setCurrent] = useState<Line | null>(null)
+  // 続けて届く指の動きを、取りこぼさないように、今の状態は ref に持ち、描くための写しを state に持つ。
+  const drawing = useRef<Drawing>(noDrawing)
+  const [shown, setShown] = useState<Drawing>(noDrawing)
+  const lines = shown.lines
+  const current = shown.stroke?.line ?? null
   // 色と太さは、最初に選ばれている物。選べるようにするのは、決まり「ペン」
   const pen = { color: penColors[0].color, width: penWidths[0].width }
 
-  // 版の画像が出るまでは、描けない（画像が出る前と後で、画面の形が変わり、線の位置がずれるため）
+  // 版の画像が出るまでは、描けない
   const [shownImage, setShownImage] = useState('')
-  const canDraw = !loading && (!firstVersion || shownImage === firstVersion.fileUrl)
+  const canDraw = canDrawOn(loading, firstVersion?.fileUrl, shownImage)
+
+  /** 起きた事を draw に渡して、状態を進める。変わったかを返す */
+  function send(event: DrawEvent): boolean {
+    const next = draw(drawing.current, event)
+    if (next === drawing.current) return false
+    drawing.current = next
+    setShown(next)
+    return true
+  }
+  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
 
   function startLine(event: PointerEvent<HTMLDivElement>) {
-    if (!canDraw || drawing.current || event.button !== 0) return
-    // 印を押した時は、線を描かない（気づきの詳細へ進む）
-    if (event.target instanceof Element && event.target.closest('a')) return
-    let captured = true
+    const started = send({
+      type: 'down',
+      pointerId: event.pointerId,
+      point: pointOf(event),
+      pen,
+      canDraw,
+      mainButton: event.button === 0,
+      onMark: event.target instanceof Element && event.target.closest('a') !== null,
+    })
+    if (!started) return
     try {
       // なぞっている間に、画面の外へ出ても、続きを受け取る
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {
-      // 受け取れない時は、画面の外へ出た所で、線を終える（leaveScreen）
-      captured = false
+      // 受け取れない時は、画面の外へ出た所で、線を終える
+      send({ type: 'captureFailed', pointerId: event.pointerId })
     }
-    const point = toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
-    drawing.current = { pointerId: event.pointerId, captured, line: { ...pen, points: [point] } }
-    setCurrent(drawing.current.line)
-  }
-
-  function extendLine(event: PointerEvent<HTMLDivElement>) {
-    const active = drawing.current
-    if (!active || active.pointerId !== event.pointerId) return
-    const point = toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
-    active.line = addPoint(active.line, point)
-    setCurrent(active.line)
-  }
-
-  function endLine(event: PointerEvent<HTMLDivElement>, keep: boolean) {
-    const active = drawing.current
-    if (!active || active.pointerId !== event.pointerId) return
-    drawing.current = null
-    setCurrent(null)
-    // 2本の指で広げ始めた時など、途中でやめた線（keep が false）は、残さない
-    if (!keep) return
-    // 離した所までを、線にする
-    const line = addPoint(active.line, toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()))
-    if (isLine(line)) {
-      setDrawn((before) => ({ placeId, lines: [...(before.placeId === placeId ? before.lines : []), line] }))
-    }
-  }
-
-  function leaveScreen(event: PointerEvent<HTMLDivElement>) {
-    // 続きを受け取れていない時は、画面の外で離しても分からないので、出た所で線を終える
-    if (drawing.current && !drawing.current.captured) endLine(event, true)
   }
 
   return (
@@ -222,10 +226,10 @@ export default function ReviewPage() {
             role="group"
             aria-label="版 1 の画面"
             onPointerDown={startLine}
-            onPointerMove={extendLine}
-            onPointerUp={(event) => endLine(event, true)}
-            onPointerCancel={(event) => endLine(event, false)}
-            onPointerLeave={leaveScreen}
+            onPointerMove={(event) => send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) })}
+            onPointerUp={(event) => send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) })}
+            onPointerCancel={(event) => send({ type: 'cancel', pointerId: event.pointerId })}
+            onPointerLeave={(event) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) })}
           >
             {firstVersion && (
               <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
