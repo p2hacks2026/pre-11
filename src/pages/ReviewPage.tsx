@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type PointerEvent, memo, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { type Place, fetchPlace } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
@@ -30,6 +30,22 @@ const sampleMarks = [
   { noticeId: 1, lit: false, bangs: 1, x: 34, y: 30 },
   { noticeId: 2, lit: true, bangs: 1, x: 70, y: 62 },
 ]
+
+// 線1本。描き終えた線は変わらないので、なぞっている間に、作り直さない
+const DrawnLine = memo(function DrawnLine({ line }: { line: Line }) {
+  return (
+    <polyline
+      data-part="line"
+      points={pointsAttr(line.points)}
+      fill="none"
+      stroke={line.color}
+      strokeWidth={line.width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  )
+})
 
 export default function ReviewPage() {
   const { placeId } = useParams()
@@ -70,23 +86,29 @@ export default function ReviewPage() {
   const [drawn, setDrawn] = useState<{ placeId: string | undefined; lines: Line[] }>({ placeId, lines: [] })
   const lines = drawn.placeId === placeId ? drawn.lines : []
   // 今なぞっている途中の線。1本ずつ描く（2本目の指は、線にしない）
-  const drawing = useRef<{ pointerId: number; line: Line } | null>(null)
+  const drawing = useRef<{ pointerId: number; captured: boolean; line: Line } | null>(null)
   const [current, setCurrent] = useState<Line | null>(null)
   // 色と太さは、最初に選ばれている物。選べるようにするのは、決まり「ペン」
   const pen = { color: penColors[0].color, width: penWidths[0].width }
 
+  // 版の画像が出るまでは、描けない（画像が出る前と後で、画面の形が変わり、線の位置がずれるため）
+  const [shownImage, setShownImage] = useState('')
+  const canDraw = !loading && (!firstVersion || shownImage === firstVersion.fileUrl)
+
   function startLine(event: PointerEvent<HTMLDivElement>) {
-    if (drawing.current || event.button !== 0) return
+    if (!canDraw || drawing.current || event.button !== 0) return
     // 印を押した時は、線を描かない（気づきの詳細へ進む）
     if (event.target instanceof Element && event.target.closest('a')) return
+    let captured = true
     try {
       // なぞっている間に、画面の外へ出ても、続きを受け取る
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {
-      // 受け取れない端末でも、画面の中では描ける
+      // 受け取れない時は、画面の外へ出た所で、線を終える（leaveScreen）
+      captured = false
     }
     const point = toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
-    drawing.current = { pointerId: event.pointerId, line: { ...pen, points: [point] } }
+    drawing.current = { pointerId: event.pointerId, captured, line: { ...pen, points: [point] } }
     setCurrent(drawing.current.line)
   }
 
@@ -104,9 +126,17 @@ export default function ReviewPage() {
     drawing.current = null
     setCurrent(null)
     // 2本の指で広げ始めた時など、途中でやめた線（keep が false）は、残さない
-    if (keep && isLine(active.line)) {
-      setDrawn((before) => ({ placeId, lines: [...(before.placeId === placeId ? before.lines : []), active.line] }))
+    if (!keep) return
+    // 離した所までを、線にする
+    const line = addPoint(active.line, toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()))
+    if (isLine(line)) {
+      setDrawn((before) => ({ placeId, lines: [...(before.placeId === placeId ? before.lines : []), line] }))
     }
+  }
+
+  function leaveScreen(event: PointerEvent<HTMLDivElement>) {
+    // 続きを受け取れていない時は、画面の外で離しても分からないので、出た所で線を終える
+    if (drawing.current && !drawing.current.captured) endLine(event, true)
   }
 
   return (
@@ -195,27 +225,19 @@ export default function ReviewPage() {
             onPointerMove={extendLine}
             onPointerUp={(event) => endLine(event, true)}
             onPointerCancel={(event) => endLine(event, false)}
+            onPointerLeave={leaveScreen}
           >
             {firstVersion && (
-              <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} />
+              <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
             )}
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
               {marks.length > 0 && (
                 <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
               )}
-              {[...lines, ...(current ? [current] : [])].map((line, index) => (
-                <polyline
-                  key={index}
-                  data-part="line"
-                  points={pointsAttr(line.points)}
-                  fill="none"
-                  stroke={line.color}
-                  strokeWidth={line.width}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                />
+              {lines.map((line, index) => (
+                <DrawnLine key={index} line={line} />
               ))}
+              {current && <DrawnLine line={current} />}
             </svg>
             {marks.map((mark) => (
               <Link
