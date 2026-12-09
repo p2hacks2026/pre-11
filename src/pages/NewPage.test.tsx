@@ -44,10 +44,11 @@ describe('画面「新しく始める」', () => {
   })
 
   it('公開した URL を入れる欄は、出ない', () => {
-    // 文字を入れる欄は、Discord の知らせ先の1つだけ
-    expect(html.split('<input type="text"').length - 1).toBe(1)
-    for (const text of ['公開', 'アプリの URL', 'サイトの URL']) {
-      expect(html, text).not.toContain(text)
-    }
+    // 文字や URL を入れられる欄は、Discord の知らせ先の1つだけ（選ぶだけの radio は数えない）
+    const inputs = html.match(/<input\b[^>]*>/g) ?? []
+    const entryFields = inputs.filter((tag) => !/\btype="(radio|checkbox|file|button|submit|hidden)"/.test(tag))
+    expect(entryFields).toHaveLength(1)
+    expect(entryFields[0]).toContain('name="discord"')
+    expect(html).not.toMatch(/<textarea\b|contenteditable/i)
   })
 })
