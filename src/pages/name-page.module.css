@@ -20,6 +20,20 @@
   box-sizing: border-box;
 }
 
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 「名前を入れてください」などの断りの文。出ていない時も、高さを取っておく（ボタンが動かないように） */
+.message {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: 0.9rem;
+  color: #c62828;
+}
+
 .field {
   display: flex;
   flex-direction: column;

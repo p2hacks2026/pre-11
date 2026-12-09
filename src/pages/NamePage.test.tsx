@@ -18,6 +18,11 @@ describe('画面「名前を入れる」', () => {
     expect(count('enter')).toBe(1)
   })
 
+  it('名前の欄は、21文字目を入力できない', () => {
+    const input = (html.match(/<input\b[^>]*>/g) ?? []).find((tag) => tag.includes('name="name"'))
+    expect(input).toMatch(/maxLength="20"/i)
+  })
+
   it('パスワードとメールアドレスの欄は、出ない', () => {
     // 入れられる欄は、名前の1つだけ
     const inputs = html.match(/<input\b[^>]*>/g) ?? []
