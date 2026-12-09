@@ -2,18 +2,13 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { IMAGE_TYPES } from '../../shared/files.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
+import { readName } from '../name.ts'
 import { afterChoose, afterFailed, beforeCreate, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
 // 選んだ HTML を出す動き、知らせを出す動きは、それぞれの決まりの Issue で付ける。
-
-// 端末が覚えている名前を読む。
-// TODO(#13): 決まり「名前を入れる」が main に入ったら、そこでの覚え方に合わせる。
-function readName(): string {
-  return window.localStorage.getItem('name')?.trim() ?? ''
-}
 
 export default function NewPage() {
   const navigate = useNavigate()
@@ -37,13 +32,15 @@ export default function NewPage() {
   }
 
   async function create() {
-    const step = beforeCreate(file, readName())
+    // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする
+    const step = beforeCreate(file, readName() ?? '')
     if (step.do === 'show') {
       setMessage(step.message)
       return
     }
     if (step.do === 'go') {
-      navigate(step.to)
+      // 名前を入れたら、この画面に戻る
+      navigate(step.to, { state: { from: '/new' } })
       return
     }
     const controller = new AbortController()
