@@ -1,0 +1,85 @@
+/* 画面「変更の履歴」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  max-width: 720px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 12px;
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  list-style: none;
+}
+
+/* 1行に、いつ、誰が、何をしたか。狭い時は、折り返す */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+  padding: 10px 12px;
+}
+
+.row + .row {
+  border-top: 1px solid #e5e5e5;
+}
+
+.when {
+  font-size: 0.85rem;
+  color: #555;
+  font-variant-numeric: tabular-nums;
+}
+
+.who {
+  font-weight: 600;
+}
+
+.what {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
