@@ -7,7 +7,17 @@ function notFound(): Response {
   return Response.json({ error: 'not_found' }, { status: 404 })
 }
 
+/** /api/ の受け口。思っていない失敗（D1 や R2 が使えない時など）も、決めた形（{ error }）で返す */
 export async function handle(request: Request, env: Env): Promise<Response> {
+  try {
+    return await route(request, env)
+  } catch (error) {
+    console.error(error)
+    return Response.json({ error: 'failed' }, { status: 500 })
+  }
+}
+
+async function route(request: Request, env: Env): Promise<Response> {
   let parts: string[]
   try {
     parts = new URL(request.url).pathname.split('/').filter(Boolean).map(decodeURIComponent)

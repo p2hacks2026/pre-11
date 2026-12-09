@@ -78,7 +78,7 @@
 | 気づきの詳細 | `/review/:placeId/detail/:noticeId` | `src/pages/DetailPage.tsx` |
 | 変更の履歴 | `/review/:placeId/history` | `src/pages/HistoryPage.tsx` |
 
-`/api/` の形（Worker の受け口は `worker/index.ts`。断る時は `{ "error": "<理由の語>" }` を返す）:
+`/api/` の形（Worker の受け口は `worker/index.ts`。断る時は `{ "error": "<理由の語>" }` を返す。思っていない失敗の時は、500 と `failed`）:
 
 | やること | やり方と URL | ファイル |
 |---|---|---|

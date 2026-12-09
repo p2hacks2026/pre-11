@@ -2,6 +2,9 @@ import { IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, imageTypeOf } from '../s
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
 
+// 名前は、20文字まで（仕様書の決まり「名前を入れる」）
+const MAX_NAME_LENGTH = 20
+
 /** 断る時の返事。画面は、error の語を見て、出す文を決める */
 function refuse(status: number, error: string): Response {
   return Response.json({ error }, { status })
@@ -41,6 +44,8 @@ function fileKey(placeId: string, versionNumber: number): string {
 export async function createPlace(request: Request, env: Env): Promise<Response> {
   const createdBy = readHeader(request, 'X-Name')
   if (!createdBy) return refuse(400, 'no_name')
+  // 文字の数は、見た目の1文字に近い数え方（絵文字を2と数えない）。名前を入れる画面で入れられる名前は、必ず通る
+  if ([...createdBy].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
 
   const size = Number(request.headers.get('Content-Length') ?? '')
   if (!request.body || !Number.isInteger(size) || size <= 0) return refuse(400, 'no_file')
