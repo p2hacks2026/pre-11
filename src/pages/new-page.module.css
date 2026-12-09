@@ -1,0 +1,111 @@
+/* 画面「新しく始める」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  max-width: 640px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 16px;
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.page button,
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.choose,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 0;
+}
+
+.chosen dt {
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.chosen dd {
+  flex: 1 1 200px;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px;
+  border: 1px dashed #888;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #555;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.group legend {
+  padding: 0 4px;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.group label {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 36px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.field input {
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 1rem;
+}
