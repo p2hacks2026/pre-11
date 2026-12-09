@@ -29,6 +29,7 @@
 - Issue には、役割（エンジニア／デザイナー）と、仕様書のどこか（画面の名前か、決まりの名前）と、前提の Issue（先に main に入っている必要がある Issue の番号）を書く。その役割の人が、その Issue の作業と PR をやる
 - デザイナーの Issue と PR は、絵（レイアウト、イラスト、ロゴなど。PNG か SVG）を `design/` に上げるだけ。コードには触れない
 - Issue 1つ ＝ ブランチ1つ ＝ PR 1つ。PR の本文はひな形（`.github/PULL_REQUEST_TEMPLATE.md`）に従う
+- Issue と PR の題は、頭に Issue の番号が付く（`#14 決まり「場の作り方」`）。PR に付くのは、本文の `Closes #14` の番号。作った時に、GitHub の側（`.github/workflows/title-number.yml`）が自動で付けるので、手では付けなくてよい
 - 前の Issue の成果が要る Issue は、作業は先に進めてよい。PR は、前の PR が main に入ってから出す
 - PR の前に `check` を通す: `npm run check`（仕様の鍵 → lint → 型とビルド → テスト の順に動く）。PR を出すと、GitHub の側（CI）でも同じ `check` が動く
 - `check` には `node scripts/spec-lock.mjs guard` を入れる。仕様書（`docs/spec.md`）が固まる前に `docs/` の外を変えた PR は、ここで落ちる。固めるのは `node scripts/spec-lock.mjs freeze`（AI が動かす。攻撃の報告2つ・全部の指摘の仕分け・作り始めの判定がそろった時だけ、固まる）

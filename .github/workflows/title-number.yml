@@ -1,0 +1,34 @@
+# Issue と PR の題の頭に、Issue の番号を付ける（AGENTS.md §3）。
+# Issue には、その Issue の番号。PR には、本文の「Closes #番号」の番号。
+name: title-number
+
+on:
+  issues:
+    types: [opened, edited]
+  pull_request:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: title-number-${{ github.event.issue.number || github.event.pull_request.number }}
+
+jobs:
+  title-number:
+    # ほかの人のコピー（fork）からの PR では、題を書く権限が無いので、動かさない
+    if: github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/title-number.mjs
