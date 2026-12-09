@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
+import { wordMaxLength } from '../word.ts'
 import styles from './review-page.module.css'
 
 // 画面「レビューの場」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
@@ -141,7 +142,7 @@ export default function ReviewPage() {
       <section className={styles.actions} aria-label="気づきを置く">
         <label className={styles.word}>
           一言
-          <input type="text" name="word" data-part="word" />
+          <input type="text" name="word" data-part="word" maxLength={wordMaxLength} />
         </label>
         <button type="button" data-part="place-notice">
           気づきとして置く
