@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../shared/files.ts'
 import { handle } from './index.ts'
 import { newPlaceId } from './places.ts'
@@ -126,13 +126,34 @@ describe('場を作る（POST /api/places）', () => {
     expect(DB.rows('SELECT file_name FROM versions')).toEqual([{ file_name: 'あ'.repeat(255) }])
   })
 
-  it('表に書けなかった時は、置いたファイルを片付ける', async () => {
+  it('名前は、20文字まで。21文字の名前は、断って、場も版もファイルも残さない', async () => {
     const { env, DB, FILES } = fakeEnv()
+    const response = await handle(createRequest({ headers: { 'X-Name': encodeURIComponent('あ'.repeat(21)) } }), env)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'name_too_long' })
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    expect(FILES.files.size).toBe(0)
+
+    for (const name of ['あ'.repeat(20), '😀'.repeat(20)]) {
+      expect((await handle(createRequest({ headers: { 'X-Name': encodeURIComponent(name) } }), env)).status, name).toBe(201)
+    }
+    expect(DB.rows('SELECT created_by FROM places ORDER BY created_by')).toEqual([{ created_by: 'あ'.repeat(20) }, { created_by: '😀'.repeat(20) }])
+  })
+
+  it('表に書けなかった時は、置いたファイルを片付けて、決めた形（500 と failed）で返す', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     DB.batch = async () => {
       throw new Error('表に書けない')
     }
-    await expect(handle(createRequest(), env)).rejects.toThrow('表に書けない')
+    const response = await handle(createRequest(), env)
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({ error: 'failed' })
     expect(FILES.files.size).toBe(0)
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    // 何が起きたかは、Worker の記録に残す
+    expect(logged).toHaveBeenCalledTimes(1)
+    logged.mockRestore()
   })
 
   it('場の番号は、毎回ちがう、英数字16文字', () => {
@@ -157,6 +178,20 @@ describe('場を読む（GET /api/places/:placeId）', () => {
       { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: `/api/places/${placeId}/versions/1/file`, createdBy: '見る人' },
     ])
     expect(await (await handle(get(`/api/places/${placeId}`), env)).json()).toEqual(place)
+  })
+
+  it('表を読めなかった時も、決めた形（500 と failed）で返す', async () => {
+    const { env, DB } = fakeEnv()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    DB.prepare = () => {
+      throw new Error('表を読めない')
+    }
+    for (const path of ['/api/places/abc123', '/api/places/abc123/versions/1/file']) {
+      const response = await handle(get(path), env)
+      expect(response.status, path).toBe(500)
+      expect(await response.json(), path).toEqual({ error: 'failed' })
+    }
+    logged.mockRestore()
   })
 
   it('無い場は、404', async () => {
