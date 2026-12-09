@@ -6,7 +6,8 @@ on:
   issues:
     types: [opened, edited]
   pull_request:
-    types: [opened, edited]
+    # ぶつかっている（conflict の）PR では、GitHub がこの仕組みを動かさない。直して push した時（synchronize）にも動かして、拾う
+    types: [opened, edited, reopened, synchronize]
 
 permissions:
   contents: read
