@@ -1,0 +1,166 @@
+/* 画面「気づきの詳細」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  max-width: 1200px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 12px;
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.page button,
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.noticeNumber {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* 2つの版の画面が、横に並ぶ。狭い時は、縦に並ぶ */
+.versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.version {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+.version figcaption {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.screen {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px dashed #888;
+  background: #fff;
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.notice,
+.answers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.answers h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.word {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+}
+
+.facts div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.facts dt {
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.buttons,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+}
+
+.answerList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.5em;
+}
+
+.author {
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.field {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 1rem;
+  color: #222;
+}
