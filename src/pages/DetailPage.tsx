@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { wordMaxLength } from '../word.ts'
 import styles from './detail-page.module.css'
 
 // 画面「気づきの詳細」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
@@ -99,7 +100,7 @@ export default function DetailPage() {
         </button>
         <label className={styles.field}>
           一言
-          <input type="text" name="word" data-part="word" />
+          <input type="text" name="word" data-part="word" maxLength={wordMaxLength} />
         </label>
         <button type="button" data-part="place-answer">
           答えとして置く
