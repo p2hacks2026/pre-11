@@ -1,0 +1,52 @@
+/* 画面「名前を入れる」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  box-sizing: border-box;
+  max-width: 400px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 16px;
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 1rem;
+  color: #222;
+}
+
+.page button {
+  align-self: stretch;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
