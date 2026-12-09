@@ -3,11 +3,13 @@ import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import App from '../App.tsx'
 
-const html = renderToString(
-  <StaticRouter location="/review/abc123">
-    <App />
-  </StaticRouter>,
-)
+const render = (path: string) =>
+  renderToString(
+    <StaticRouter location={path}>
+      <App />
+    </StaticRouter>,
+  )
+const html = render('/review/abc123')
 const count = (part: string) => html.split(`data-part="${part}"`).length - 1
 
 describe('画面「レビューの場」', () => {
@@ -51,6 +53,19 @@ describe('画面「レビューの場」', () => {
 
   it('「変更の履歴」を押すと、変更の履歴へ移る', () => {
     expect(html).toMatch(/<a[^>]*href="\/review\/abc123\/history"[^>]*>変更の履歴<\/a>/)
+  })
+
+  it('ペンの色は、色の名前で選べる', () => {
+    for (const name of ['赤', 'だいだい', '黄', '緑', '青', '黒']) {
+      expect(html, name).toContain(`aria-label="${name}"`)
+    }
+  })
+
+  it('場の番号に # が入っていても、行き先が壊れない', () => {
+    const encoded = render('/review/a%23b')
+    expect(encoded).toContain('href="/review/a%23b/history"')
+    expect(encoded).toContain('href="/review/a%23b/detail/1"')
+    expect(encoded).toContain('/review/a%23b</dd>')
   })
 
   it('この Issue で出さない物と、作らないものは、出ない', () => {

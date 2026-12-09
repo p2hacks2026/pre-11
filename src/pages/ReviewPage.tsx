@@ -1,14 +1,21 @@
 import { Link, useParams } from 'react-router'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
-import styles from './ReviewPage.module.css'
+import styles from './review-page.module.css'
 
 // 画面「レビューの場」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
 // 下の数と印と線は、置き場所が見えるようにするための見本。本物は、それぞれの決まりの Issue で出す。
 
 // ペンの色は6つ、太さは3つ（色と名前は仮）
-const penColors = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#212121']
+const penColors = [
+  { name: '赤', color: '#e53935' },
+  { name: 'だいだい', color: '#fb8c00' },
+  { name: '黄', color: '#fdd835' },
+  { name: '緑', color: '#43a047' },
+  { name: '青', color: '#1e88e5' },
+  { name: '黒', color: '#212121' },
+]
 const penWidths = [
   { name: '細い', width: 2 },
   { name: 'ふつう', width: 5 },
@@ -23,7 +30,8 @@ const sampleMarks = [
 
 export default function ReviewPage() {
   const { placeId } = useParams()
-  const placePath = `/review/${placeId}`
+  // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
+  const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
 
   return (
@@ -75,9 +83,9 @@ export default function ReviewPage() {
         </fieldset>
         <fieldset className={styles.group} data-part="pen-color">
           <legend>ペンの色</legend>
-          {penColors.map((color, index) => (
+          {penColors.map(({ name, color }, index) => (
             <label key={color} className={styles.swatch} style={{ backgroundColor: color }}>
-              <input type="radio" name="pen-color" value={color} defaultChecked={index === 0} aria-label={`色 ${index + 1}`} />
+              <input type="radio" name="pen-color" value={color} defaultChecked={index === 0} aria-label={name} />
             </label>
           ))}
         </fieldset>
@@ -105,7 +113,7 @@ export default function ReviewPage() {
           </h2>
           <div className={styles.screen} data-part="version-screen" role="group" aria-label="版 1 の画面">
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
-              <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0]} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
             </svg>
             {sampleMarks.map((mark) => (
               <Link
@@ -115,12 +123,13 @@ export default function ReviewPage() {
                 style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
                 data-part="mark"
                 data-lit={mark.lit}
+                aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
               >
-                <img src={mark.lit ? markOn : markOff} alt={mark.lit ? '明かりが点いている印' : '明かりが消えている印'} />
-                <span className={styles.markNumber} aria-label="気づきの番号">
+                <img src={mark.lit ? markOn : markOff} alt="" />
+                <span className={styles.markNumber} data-part="mark-number">
                   {mark.noticeId}
                 </span>
-                <span className={styles.markBangs} aria-label="「!」の数">
+                <span className={styles.markBangs} data-part="mark-bangs">
                   !{mark.bangs}
                 </span>
               </Link>
