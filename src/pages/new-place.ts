@@ -1,0 +1,60 @@
+import { IMAGE_TYPES, MAX_FILE_BYTES } from '../../shared/files.ts'
+
+// 画面「新しく始める」で出す文と、「選んだ時」「押した時」に何をするかの判断（決まり「場の作り方」）。
+// 判断は、画面の部品（NewPage.tsx）の外に置く。計算だけなので、テストで確かめられる。
+
+export const messages = {
+  nothingChosen: '画像か HTML を選んでください',
+  tooLarge: 'ファイルが大きすぎます',
+  failed: '場を作れませんでした',
+}
+
+type ChosenFile = { size: number; type: string }
+
+/** 選んだファイルを、受け取れるか。受け取れない時は、出す文を返す。受け取れる時は null */
+export function refuseReason(file: ChosenFile | null): string | null {
+  if (!file) return messages.nothingChosen
+  if (file.size > MAX_FILE_BYTES) return messages.tooLarge
+  if (!IMAGE_TYPES.includes(file.type)) return messages.nothingChosen
+  return null
+}
+
+/**
+ * ファイルを選んだ時。選んだ物として覚えるファイルと、出す文を返す。
+ * 受け取れないファイルは、選んだ物にしない（上限より大きい時は、「ファイルが大きすぎます」と出る）
+ */
+export function afterChoose<F extends ChosenFile>(chosen: F): { file: F | null; message: string } {
+  const reason = refuseReason(chosen)
+  return { file: reason ? null : chosen, message: reason ?? '' }
+}
+
+/** 「場を作る」を押した時に、次にする事 */
+export type CreateStep<F> =
+  /** 文を出して、この画面に残る */
+  | { do: 'show'; message: string }
+  /** 別の画面へ移る */
+  | { do: 'go'; to: string }
+  /** ファイルを送って、場を作る */
+  | { do: 'send'; file: F; name: string }
+
+/** 「場を作る」を押した時。file は選んだ物、name は端末が覚えている名前 */
+export function beforeCreate<F extends ChosenFile>(file: F | null, name: string): CreateStep<F> {
+  const reason = refuseReason(file)
+  if (reason || !file) return { do: 'show', message: reason ?? messages.nothingChosen }
+  // 名前を入れていない端末は、名前を入れる画面へ
+  if (!name.trim()) return { do: 'go', to: '/name' }
+  return { do: 'send', file, name: name.trim() }
+}
+
+/** 場ができた時の行き先（その場の、レビューの場） */
+export function reviewPath(placeId: string): string {
+  return `/review/${encodeURIComponent(placeId)}`
+}
+
+/** 場を作れなかった時。出す文と、選んだ物を覚えたままにするかを返す。reason は、Worker が返した error の語 */
+export function afterFailed(reason: string): { message: string; keepFile: boolean } {
+  if (reason === 'too_large') return { message: messages.tooLarge, keepFile: true }
+  // 中身が画像でなかった時は、選んでいない形に戻す
+  if (reason === 'unsupported_type') return { message: messages.nothingChosen, keepFile: false }
+  return { message: messages.failed, keepFile: true }
+}

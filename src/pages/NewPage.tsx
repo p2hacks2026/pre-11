@@ -1,17 +1,81 @@
-import { Link } from 'react-router'
+import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { IMAGE_TYPES } from '../../shared/files.ts'
+import { CreatePlaceError, createPlace } from '../api/places.ts'
+import { readName } from '../name.ts'
+import { afterChoose, afterFailed, beforeCreate, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
-// 画面「新しく始める」。仕様書の表の「見える物」を、仮の並びで置く。
-// ファイルを選んで場を作る動き、選んだ HTML を出す動き、知らせを出す動きは、決まりごとの Issue で付ける。
+// 画面「新しく始める」。
+// 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
+// 選んだ HTML を出す動き、知らせを出す動きは、それぞれの決まりの Issue で付ける。
+
 export default function NewPage() {
+  const navigate = useNavigate()
+  const imageInput = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [message, setMessage] = useState('')
+  const [creating, setCreating] = useState(false)
+
+  // 送っている途中で、この画面を離れたら、送るのをやめる（後から、勝手にレビューの場へ飛ばないように）
+  const sending = useRef<AbortController | null>(null)
+  useEffect(() => () => sending.current?.abort(), [])
+
+  function chooseImage(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = event.target.files?.[0] ?? null
+    // 同じファイルを、もう一度選べるように、空に戻す
+    event.target.value = ''
+    if (!chosen) return
+    const next = afterChoose(chosen)
+    setFile(next.file)
+    setMessage(next.message)
+  }
+
+  async function create() {
+    // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする
+    const step = beforeCreate(file, readName() ?? '')
+    if (step.do === 'show') {
+      setMessage(step.message)
+      return
+    }
+    if (step.do === 'go') {
+      // 名前を入れたら、この画面に戻る
+      navigate(step.to, { state: { from: '/new' } })
+      return
+    }
+    const controller = new AbortController()
+    sending.current = controller
+    setCreating(true)
+    setMessage('')
+    try {
+      const placeId = await createPlace(step.file, step.name, controller.signal)
+      if (controller.signal.aborted) return
+      navigate(reviewPath(placeId))
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const failed = afterFailed(error instanceof CreatePlaceError ? error.reason : '')
+      if (!failed.keepFile) setFile(null)
+      setMessage(failed.message)
+      setCreating(false)
+    }
+  }
+
   return (
     <main data-screen="new" className={styles.page}>
       <title>新しく始める</title>
 
       <section className={styles.choose} aria-label="画面を選ぶ">
-        <button type="button" data-part="choose-image">
+        <button type="button" data-part="choose-image" onClick={() => imageInput.current?.click()} disabled={creating}>
           画像を選ぶ
         </button>
+        <input
+          ref={imageInput}
+          type="file"
+          accept={IMAGE_TYPES.join(',')}
+          hidden
+          data-part="image-file"
+          onChange={chooseImage}
+        />
         <button type="button" data-part="choose-html">
           HTML を選ぶ
         </button>
@@ -22,8 +86,7 @@ export default function NewPage() {
 
       <dl className={styles.chosen}>
         <dt>選んだ物の名前</dt>
-        {/* 選ぶ前は、空。選んだ物の名前を出すのは、決まり「場の作り方」の Issue */}
-        <dd data-part="chosen-name" />
+        <dd data-part="chosen-name">{file?.name}</dd>
       </dl>
 
       <p className={styles.note} data-part="html-note">
@@ -47,8 +110,12 @@ export default function NewPage() {
         <input type="text" name="discord" data-part="discord" />
       </label>
 
+      <p className={styles.message} role="alert" data-part="message">
+        {message}
+      </p>
+
       <section className={styles.actions} aria-label="進む・戻る">
-        <button type="button" data-part="create-place">
+        <button type="button" data-part="create-place" onClick={create} disabled={creating}>
           場を作る
         </button>
         <Link to="/" className={styles.linkButton} data-part="back">

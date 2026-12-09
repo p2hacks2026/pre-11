@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { type Place, fetchPlace } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
 import { wordMaxLength } from '../word.ts'
@@ -29,11 +31,56 @@ const sampleMarks = [
   { noticeId: 2, lit: true, bangs: 1, x: 70, y: 62 },
 ]
 
+// 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
+// 描く所は、受け取った物を出すだけなので、「何が出るか」をテストで確かめられる。
 export default function ReviewPage() {
   const { placeId } = useParams()
+
+  // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版が出る
+  const [loaded, setLoaded] = useState<{ placeId: string; place: Place | null } | null>(null)
+  useEffect(() => {
+    let current = true
+    if (placeId) {
+      fetchPlace(placeId)
+        .then((found) => {
+          if (current) setLoaded({ placeId, place: found })
+        })
+        .catch(() => {
+          // 読めなかった時は、場が無い時と同じ出し方
+          if (current) setLoaded({ placeId, place: null })
+        })
+    }
+    return () => {
+      current = false
+    }
+  }, [placeId])
+  // 別の場へ移った直後は、前の場の版を出さない
+  const place = loaded && loaded.placeId === placeId ? loaded.place : null
+  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
+
+  return <ReviewView placeId={placeId} place={place} loading={loading} />
+}
+
+type ReviewViewProps = {
+  /** 場の番号（URL の :placeId） */
+  placeId: string | undefined
+  /** 読んだ場。無い場と、読めなかった場と、読んでいる間は null */
+  place: Place | null
+  /** 場を読んでいる間は true */
+  loading: boolean
+}
+
+/** 場を読んだ結果を受け取って、レビューの場を描く */
+export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
+
+  // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
+  const firstVersion = place?.versions[0]
+  // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
+  const marks = loading || place ? [] : sampleMarks
+  const litCount = marks.filter((mark) => mark.lit).length
 
   return (
     <main data-screen="review" className={styles.page}>
@@ -43,11 +90,11 @@ export default function ReviewPage() {
         <dl className={styles.counts}>
           <div>
             <dt>気づきの数</dt>
-            <dd data-part="notice-count">2</dd>
+            <dd data-part="notice-count">{marks.length}</dd>
           </div>
           <div>
             <dt>明かりが点いた数</dt>
-            <dd data-part="lit-count">1</dd>
+            <dd data-part="lit-count">{litCount}</dd>
           </div>
           <div>
             <dt>付いてこなかった気づきの数</dt>
@@ -109,14 +156,24 @@ export default function ReviewPage() {
         <article className={styles.version} data-part="version">
           <h2 className={styles.versionHeading} data-part="version-heading">
             <span>版 1</span>
-            <span>気づき 2</span>
-            <span>明かり 1</span>
+            <span>{`気づき ${marks.length}`}</span>
+            <span>{`明かり ${litCount}`}</span>
           </h2>
-          <div className={styles.screen} data-part="version-screen" role="group" aria-label="版 1 の画面">
+          <div
+            className={firstVersion ? `${styles.screen} ${styles.hasImage}` : styles.screen}
+            data-part="version-screen"
+            role="group"
+            aria-label="版 1 の画面"
+          >
+            {firstVersion && (
+              <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" />
+            )}
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
-              <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              {marks.length > 0 && (
+                <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              )}
             </svg>
-            {sampleMarks.map((mark) => (
+            {marks.map((mark) => (
               <Link
                 key={mark.noticeId}
                 to={`${placePath}/detail/${mark.noticeId}`}
