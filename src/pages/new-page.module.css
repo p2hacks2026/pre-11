@@ -109,3 +109,10 @@
   font: inherit;
   font-size: 1rem;
 }
+
+.message {
+  min-height: 1.5em;
+  margin: 0;
+  color: #b00020;
+  font-weight: 600;
+}

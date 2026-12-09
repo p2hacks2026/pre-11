@@ -217,3 +217,14 @@
   font: inherit;
   font-size: 1rem;
 }
+
+/* 版の画像がある時は、画像の形に合わせる */
+.hasImage {
+  aspect-ratio: auto;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}

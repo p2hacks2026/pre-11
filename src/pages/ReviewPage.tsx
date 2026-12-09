@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { type Place, fetchPlace } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
 import styles from './review-page.module.css'
@@ -33,6 +35,28 @@ export default function ReviewPage() {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
+
+  // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版が出る
+  const [loaded, setLoaded] = useState<{ placeId: string; place: Place | null } | null>(null)
+  useEffect(() => {
+    let current = true
+    if (placeId) {
+      fetchPlace(placeId)
+        .then((found) => {
+          if (current) setLoaded({ placeId, place: found })
+        })
+        .catch(() => {
+          // 読めなかった時は、版の画面が空のまま
+        })
+    }
+    return () => {
+      current = false
+    }
+  }, [placeId])
+  // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
+  // 別の場へ移った直後は、前の場の版を出さない
+  const place = loaded && loaded.placeId === placeId ? loaded.place : null
+  const firstVersion = place?.versions[0]
 
   return (
     <main data-screen="review" className={styles.page}>
@@ -111,7 +135,15 @@ export default function ReviewPage() {
             <span>気づき 2</span>
             <span>明かり 1</span>
           </h2>
-          <div className={styles.screen} data-part="version-screen" role="group" aria-label="版 1 の画面">
+          <div
+            className={firstVersion ? `${styles.screen} ${styles.hasImage}` : styles.screen}
+            data-part="version-screen"
+            role="group"
+            aria-label="版 1 の画面"
+          >
+            {firstVersion && (
+              <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" />
+            )}
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
               <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
             </svg>

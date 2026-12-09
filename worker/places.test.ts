@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest'
+import { MAX_FILE_BYTES } from '../shared/files.ts'
+import { handle } from './index.ts'
+import { newPlaceId } from './places.ts'
+import { fakeEnv } from './testing/fakes.ts'
+
+const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
+
+function createRequest(options: { body?: Uint8Array | null; headers?: Record<string, string> } = {}) {
+  const body = options.body === undefined ? png : options.body
+  return new Request('https://example.test/api/places', {
+    method: 'POST',
+    body,
+    headers: {
+      'Content-Type': 'image/png',
+      'Content-Length': String(body?.byteLength ?? 0),
+      'X-File-Name': encodeURIComponent('画面 1.png'),
+      'X-Name': encodeURIComponent('見る人'),
+      ...options.headers,
+    },
+  })
+}
+const get = (path: string) => new Request(`https://example.test${path}`)
+
+describe('場を作る（POST /api/places）', () => {
+  it('画像を送ると、場と、1つ目の版ができて、ファイルが置かれる', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    const response = await handle(createRequest(), env)
+    expect(response.status).toBe(201)
+    const { placeId } = (await response.json()) as { placeId: string }
+    expect(placeId).toMatch(/^[a-z0-9]{16}$/)
+
+    expect(DB.rows('SELECT id, created_by FROM places')).toEqual([{ id: placeId, created_by: '見る人' }])
+    expect(DB.rows('SELECT place_id, number, kind, content_type, file_name, size, created_by FROM versions')).toEqual([
+      { place_id: placeId, number: 1, kind: 'image', content_type: 'image/png', file_name: '画面 1.png', size: png.byteLength, created_by: '見る人' },
+    ])
+    expect([...FILES.files.keys()]).toEqual([`places/${placeId}/versions/1`])
+    expect(FILES.files.get(`places/${placeId}/versions/1`)?.bytes).toEqual(png)
+  })
+
+  it('ファイルが無い時は、場も版もできない', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    const response = await handle(createRequest({ body: null }), env)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'no_file' })
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    expect(FILES.files.size).toBe(0)
+  })
+
+  it('上限より大きいファイルは、断って、場も版もできない', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    const response = await handle(createRequest({ headers: { 'Content-Length': String(MAX_FILE_BYTES + 1) } }), env)
+    expect(response.status).toBe(413)
+    expect(await response.json()).toEqual({ error: 'too_large' })
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    expect(FILES.files.size).toBe(0)
+  })
+
+  it('上限ちょうどの大きさは、断らない', async () => {
+    const { env } = fakeEnv()
+    const response = await handle(createRequest({ headers: { 'Content-Length': String(MAX_FILE_BYTES) } }), env)
+    expect(response.status).toBe(201)
+  })
+
+  it('PNG と JPEG のほかは、断る', async () => {
+    const { env, DB } = fakeEnv()
+    const response = await handle(createRequest({ headers: { 'Content-Type': 'image/gif' } }), env)
+    expect(response.status).toBe(415)
+    expect(await response.json()).toEqual({ error: 'unsupported_type' })
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    expect((await handle(createRequest({ headers: { 'Content-Type': 'image/jpeg' } }), env)).status).toBe(201)
+  })
+
+  it('名前が無い時は、断る', async () => {
+    const { env } = fakeEnv()
+    const response = await handle(createRequest({ headers: { 'X-Name': '' } }), env)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'no_name' })
+  })
+
+  it('表に書けなかった時は、置いたファイルを片付ける', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    DB.batch = async () => {
+      throw new Error('表に書けない')
+    }
+    await expect(handle(createRequest(), env)).rejects.toThrow('表に書けない')
+    expect(FILES.files.size).toBe(0)
+  })
+
+  it('場の番号は、毎回ちがう、英数字16文字', () => {
+    const ids = new Set(Array.from({ length: 200 }, newPlaceId))
+    expect(ids.size).toBe(200)
+    for (const id of ids) expect(id).toMatch(/^[a-z0-9]{16}$/)
+  })
+})
+
+describe('場を読む（GET /api/places/:placeId）', () => {
+  it('作った場の、版の一覧が返る。もう一度読んでも、同じ物が返る', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+
+    const first = await handle(get(`/api/places/${placeId}`), env)
+    expect(first.status).toBe(200)
+    const place = (await first.json()) as { id: string; versions: unknown[] }
+    expect(place.id).toBe(placeId)
+    expect(place.versions).toMatchObject([
+      { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: `/api/places/${placeId}/versions/1/file`, createdBy: '見る人' },
+    ])
+    expect(await (await handle(get(`/api/places/${placeId}`), env)).json()).toEqual(place)
+  })
+
+  it('無い場は、404', async () => {
+    const { env } = fakeEnv()
+    const response = await handle(get('/api/places/zzzzzzzzzzzzzzzz'), env)
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error: 'not_found' })
+  })
+})
+
+describe('版のファイル（GET /api/places/:placeId/versions/:number/file）', () => {
+  it('置いた画像が、そのまま返る', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+    const response = await handle(get(`/api/places/${placeId}/versions/1/file`), env)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('image/png')
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(png)
+  })
+
+  it('無い版と、番号でない物は、404', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+    for (const path of [`/api/places/${placeId}/versions/2/file`, `/api/places/${placeId}/versions/abc/file`, `/api/places/${placeId}/versions/1`, '/api/places/nope/versions/1/file']) {
+      expect((await handle(get(path), env)).status, path).toBe(404)
+    }
+  })
+})
+
+describe('決めていない行き先', () => {
+  it('/api/ の、知らない URL と、知らないやり方は、404', async () => {
+    const { env } = fakeEnv()
+    expect((await handle(get('/api/missing'), env)).status).toBe(404)
+    expect((await handle(get('/api/places'), env)).status).toBe(404)
+    expect((await handle(new Request('https://example.test/api/places/abc', { method: 'DELETE' }), env)).status).toBe(404)
+  })
+})
