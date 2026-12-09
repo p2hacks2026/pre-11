@@ -1,8 +1,158 @@
-// 画面「レビューの場」。中身は、この画面の Issue で作る。
+import { Link, useParams } from 'react-router'
+import markOff from '../../design/mark-off.png'
+import markOn from '../../design/mark-on.png'
+import styles from './review-page.module.css'
+
+// 画面「レビューの場」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
+// 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
+// 下の数と印と線は、置き場所が見えるようにするための見本。本物は、それぞれの決まりの Issue で出す。
+
+// ペンの色は6つ、太さは3つ（色と名前は仮）
+const penColors = [
+  { name: '赤', color: '#e53935' },
+  { name: 'だいだい', color: '#fb8c00' },
+  { name: '黄', color: '#fdd835' },
+  { name: '緑', color: '#43a047' },
+  { name: '青', color: '#1e88e5' },
+  { name: '黒', color: '#212121' },
+]
+const penWidths = [
+  { name: '細い', width: 2 },
+  { name: 'ふつう', width: 5 },
+  { name: '太い', width: 10 },
+]
+
+// 見本の印（消えた見た目と、点いた見た目を1つずつ）。x と y は、版の画面の左上からの割合（%）
+const sampleMarks = [
+  { noticeId: 1, lit: false, bangs: 1, x: 34, y: 30 },
+  { noticeId: 2, lit: true, bangs: 1, x: 70, y: 62 },
+]
+
 export default function ReviewPage() {
+  const { placeId } = useParams()
+  // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
+  const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
+  const origin = typeof window === 'undefined' ? '' : window.location.origin
+
   return (
-    <main data-screen="review">
+    <main data-screen="review" className={styles.page}>
       <title>レビューの場</title>
+
+      <section className={styles.summary} aria-label="この場について">
+        <dl className={styles.counts}>
+          <div>
+            <dt>気づきの数</dt>
+            <dd data-part="notice-count">2</dd>
+          </div>
+          <div>
+            <dt>明かりが点いた数</dt>
+            <dd data-part="lit-count">1</dd>
+          </div>
+          <div>
+            <dt>付いてこなかった気づきの数</dt>
+            <dd data-part="left-behind-count">0</dd>
+          </div>
+        </dl>
+        <dl className={styles.place}>
+          <div>
+            <dt>場の URL</dt>
+            <dd data-part="place-url">{`${origin}${placePath}`}</dd>
+          </div>
+          <div>
+            <dt>場の合言葉</dt>
+            <dd data-part="place-password">--------</dd>
+          </div>
+        </dl>
+      </section>
+
+      <button type="button" className={styles.newVersion} data-part="new-version-notice">
+        新しい版があります
+      </button>
+
+      <section className={styles.tools} aria-label="描く道具">
+        <fieldset className={styles.group} data-part="mode">
+          <legend>描くと触る</legend>
+          <label>
+            <input type="radio" name="mode" value="draw" defaultChecked />
+            描く
+          </label>
+          <label>
+            <input type="radio" name="mode" value="touch" />
+            触る
+          </label>
+        </fieldset>
+        <fieldset className={styles.group} data-part="pen-color">
+          <legend>ペンの色</legend>
+          {penColors.map(({ name, color }, index) => (
+            <label key={color} className={styles.swatch} style={{ backgroundColor: color }}>
+              <input type="radio" name="pen-color" value={color} defaultChecked={index === 0} aria-label={name} />
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className={styles.group} data-part="pen-width">
+          <legend>ペンの太さ</legend>
+          {penWidths.map(({ name, width }, index) => (
+            <label key={width}>
+              <input type="radio" name="pen-width" value={width} defaultChecked={index === 0} />
+              {name}
+            </label>
+          ))}
+        </fieldset>
+        <button type="button" data-part="undo">
+          1つ戻す
+        </button>
+      </section>
+
+      {/* 版が、古い順に、左から横に並ぶ面。この Issue では、版1つ分の置き場所まで */}
+      <section className={styles.board} aria-label="版が並ぶ面" data-part="board">
+        <article className={styles.version} data-part="version">
+          <h2 className={styles.versionHeading} data-part="version-heading">
+            <span>版 1</span>
+            <span>気づき 2</span>
+            <span>明かり 1</span>
+          </h2>
+          <div className={styles.screen} data-part="version-screen" role="group" aria-label="版 1 の画面">
+            <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
+              <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {sampleMarks.map((mark) => (
+              <Link
+                key={mark.noticeId}
+                to={`${placePath}/detail/${mark.noticeId}`}
+                className={styles.mark}
+                style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
+                data-part="mark"
+                data-lit={mark.lit}
+                aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
+              >
+                <img src={mark.lit ? markOn : markOff} alt="" />
+                <span className={styles.markNumber} data-part="mark-number">
+                  {mark.noticeId}
+                </span>
+                <span className={styles.markBangs} data-part="mark-bangs">
+                  !{mark.bangs}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </article>
+      </section>
+
+      <section className={styles.actions} aria-label="気づきを置く">
+        <label className={styles.word}>
+          一言
+          <input type="text" name="word" data-part="word" />
+        </label>
+        <button type="button" data-part="place-notice">
+          気づきとして置く
+        </button>
+        <button type="button" data-part="add-version">
+          直した画面を足す
+        </button>
+        <Link to={`${placePath}/history`} className={styles.linkButton} data-part="history">
+          変更の履歴
+        </Link>
+      </section>
     </main>
   )
 }
