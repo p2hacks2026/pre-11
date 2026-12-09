@@ -1,7 +1,9 @@
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import type { Place } from '../api/places.ts'
 import App from '../App.tsx'
+import { ReviewView } from './ReviewPage.tsx'
 
 const render = (path: string) =>
   renderToString(
@@ -72,5 +74,61 @@ describe('画面「レビューの場」', () => {
     for (const text of ['最新を取り込む', '?', '？', '隠す']) {
       expect(html, text).not.toContain(text)
     }
+  })
+})
+
+// 場を読んだ結果ごとに、何が出るか（決まり「場の作り方」）。
+// 場を読む所（通信）は通さずに、読んだ結果を渡して、描く所だけを確かめる。
+describe('レビューの場に出る物（場を読んだ結果ごと）', () => {
+  const place: Place = {
+    id: 'abc123',
+    createdAt: '2026-12-09T00:00:00.000Z',
+    createdBy: '見る人',
+    versions: [
+      { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '見る人' },
+    ],
+  }
+  const view = (props: { place: Place | null; loading: boolean }) =>
+    renderToString(
+      <StaticRouter location="/review/abc123">
+        <ReviewView placeId="abc123" {...props} />
+      </StaticRouter>,
+    )
+  const countIn = (text: string, part: string) => text.split(`data-part="${part}"`).length - 1
+  const numberIn = (text: string, part: string) => new RegExp(`data-part="${part}"[^>]*>(\\d+)<`).exec(text)?.[1]
+
+  it('読めた場は、1つ目の版の画像を出す', () => {
+    const shown = view({ place, loading: false })
+    expect(countIn(shown, 'version-image')).toBe(1)
+    const image = /<img\b[^>]*data-part="version-image"[^>]*>/.exec(shown)?.[0] ?? ''
+    expect(image).toContain('src="/api/places/abc123/versions/1/file"')
+    expect(image).toContain('画面 1.png')
+  })
+
+  it('読めた場には、見本の印も、見本の線も、見本の数も出さない', () => {
+    const shown = view({ place, loading: false })
+    expect(countIn(shown, 'mark')).toBe(0)
+    expect(shown).not.toContain('<ellipse')
+    expect(numberIn(shown, 'notice-count')).toBe('0')
+    expect(numberIn(shown, 'lit-count')).toBe('0')
+    expect(shown).toContain('気づき 0')
+    expect(shown).toContain('明かり 0')
+  })
+
+  it('読んでいる間は、画像も見本も出さない', () => {
+    const shown = view({ place: null, loading: true })
+    expect(countIn(shown, 'version-image')).toBe(0)
+    expect(countIn(shown, 'mark')).toBe(0)
+    expect(shown).not.toContain('<ellipse')
+    expect(numberIn(shown, 'notice-count')).toBe('0')
+  })
+
+  it('無い場と、読めなかった場は、画像を出さず、見本を出す', () => {
+    const shown = view({ place: null, loading: false })
+    expect(countIn(shown, 'version-image')).toBe(0)
+    expect(countIn(shown, 'mark')).toBe(2)
+    expect(shown).toContain('<ellipse')
+    expect(numberIn(shown, 'notice-count')).toBe('2')
+    expect(numberIn(shown, 'lit-count')).toBe('1')
   })
 })

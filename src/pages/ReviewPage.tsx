@@ -30,11 +30,10 @@ const sampleMarks = [
   { noticeId: 2, lit: true, bangs: 1, x: 70, y: 62 },
 ]
 
+// 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
+// 描く所は、受け取った物を出すだけなので、「何が出るか」をテストで確かめられる。
 export default function ReviewPage() {
   const { placeId } = useParams()
-  // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
-  const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
-  const origin = typeof window === 'undefined' ? '' : window.location.origin
 
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版が出る
   const [loaded, setLoaded] = useState<{ placeId: string; place: Place | null } | null>(null)
@@ -54,12 +53,31 @@ export default function ReviewPage() {
       current = false
     }
   }, [placeId])
-  // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
   // 別の場へ移った直後は、前の場の版を出さない
   const place = loaded && loaded.placeId === placeId ? loaded.place : null
+  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
+
+  return <ReviewView placeId={placeId} place={place} loading={loading} />
+}
+
+type ReviewViewProps = {
+  /** 場の番号（URL の :placeId） */
+  placeId: string | undefined
+  /** 読んだ場。無い場と、読めなかった場と、読んでいる間は null */
+  place: Place | null
+  /** 場を読んでいる間は true */
+  loading: boolean
+}
+
+/** 場を読んだ結果を受け取って、レビューの場を描く */
+export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
+  // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
+  const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
+  const origin = typeof window === 'undefined' ? '' : window.location.origin
+
+  // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
   const firstVersion = place?.versions[0]
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
-  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
   const marks = loading || place ? [] : sampleMarks
   const litCount = marks.filter((mark) => mark.lit).length
 
