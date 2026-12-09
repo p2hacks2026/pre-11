@@ -91,6 +91,41 @@ describe('場を作る（POST /api/places）', () => {
     expect(await response.json()).toEqual({ error: 'no_name' })
   })
 
+  it('ファイルの名前が無い時は、断って、場も版もファイルも残さない', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    const response = await handle(createRequest({ headers: { 'X-File-Name': '' } }), env)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'no_file' })
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    expect(FILES.files.size).toBe(0)
+  })
+
+  it('大きさが 0 の時と、数字でない時は、断って、場も版もファイルも残さない', async () => {
+    const { env, DB, FILES } = fakeEnv()
+    for (const length of ['0', '-1', '1.5', 'abc']) {
+      const response = await handle(createRequest({ headers: { 'Content-Length': length } }), env)
+      expect(response.status, length).toBe(400)
+      expect(await response.json(), length).toEqual({ error: 'no_file' })
+    }
+    expect(DB.rows('SELECT * FROM places')).toEqual([])
+    expect(FILES.files.size).toBe(0)
+  })
+
+  it('種類の書き方が、大文字でも、後ろに「; ...」が付いていても、同じ種類として受け取る', async () => {
+    const { env, DB } = fakeEnv()
+    for (const type of ['IMAGE/PNG', 'image/png; charset=binary', ' Image/Png ;x=1']) {
+      expect((await handle(createRequest({ headers: { 'Content-Type': type } }), env)).status, type).toBe(201)
+    }
+    expect(DB.rows('SELECT DISTINCT content_type FROM versions')).toEqual([{ content_type: 'image/png' }])
+  })
+
+  it('ファイルの名前は、255 文字までを覚える', async () => {
+    const { env, DB } = fakeEnv()
+    const long = `${'あ'.repeat(300)}.png`
+    expect((await handle(createRequest({ headers: { 'X-File-Name': encodeURIComponent(long) } }), env)).status).toBe(201)
+    expect(DB.rows('SELECT file_name FROM versions')).toEqual([{ file_name: 'あ'.repeat(255) }])
+  })
+
   it('表に書けなかった時は、置いたファイルを片付ける', async () => {
     const { env, DB, FILES } = fakeEnv()
     DB.batch = async () => {
@@ -114,8 +149,10 @@ describe('場を読む（GET /api/places/:placeId）', () => {
 
     const first = await handle(get(`/api/places/${placeId}`), env)
     expect(first.status).toBe(200)
-    const place = (await first.json()) as { id: string; versions: unknown[] }
+    const place = (await first.json()) as { id: string; createdAt: string; createdBy: string; versions: unknown[] }
     expect(place.id).toBe(placeId)
+    expect(place.createdBy).toBe('見る人')
+    expect(new Date(place.createdAt).toISOString()).toBe(place.createdAt)
     expect(place.versions).toMatchObject([
       { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: `/api/places/${placeId}/versions/1/file`, createdBy: '見る人' },
     ])
@@ -141,12 +178,36 @@ describe('版のファイル（GET /api/places/:placeId/versions/:number/file）
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(png)
   })
 
+  it('JPEG を置いた時は、JPEG として返る', async () => {
+    const { env } = fakeEnv()
+    const created = await handle(createRequest({ body: jpeg, headers: { 'Content-Type': 'image/jpeg' } }), env)
+    const { placeId } = (await created.json()) as { placeId: string }
+    const response = await handle(get(`/api/places/${placeId}/versions/1/file`), env)
+    expect(response.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(jpeg)
+  })
+
+  it('画像は、開いた人の端末だけが覚える（途中の中継ぎには、覚えさせない）', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+    const response = await handle(get(`/api/places/${placeId}/versions/1/file`), env)
+    const cache = (response.headers.get('Cache-Control') ?? '').split(',').map((word) => word.trim())
+    expect(cache).toContain('private')
+    expect(cache).not.toContain('public')
+  })
+
   it('無い版と、番号でない物は、404', async () => {
     const { env } = fakeEnv()
     const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
     for (const path of [`/api/places/${placeId}/versions/2/file`, `/api/places/${placeId}/versions/abc/file`, `/api/places/${placeId}/versions/1`, '/api/places/nope/versions/1/file']) {
       expect((await handle(get(path), env)).status, path).toBe(404)
     }
+  })
+
+  it('後ろに余分な物が付いた URL は、404', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+    expect((await handle(get(`/api/places/${placeId}/versions/1/file/extra`), env)).status).toBe(404)
   })
 })
 
@@ -155,6 +216,17 @@ describe('決めていない行き先', () => {
     const { env } = fakeEnv()
     expect((await handle(get('/api/missing'), env)).status).toBe(404)
     expect((await handle(get('/api/places'), env)).status).toBe(404)
-    expect((await handle(new Request('https://example.test/api/places/abc', { method: 'DELETE' }), env)).status).toBe(404)
+  })
+
+  it('ある場と、ある版でも、読む（GET）のほかのやり方は、404。場は、そのまま残る', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+    for (const path of [`/api/places/${placeId}`, `/api/places/${placeId}/versions/1/file`]) {
+      for (const method of ['DELETE', 'PUT', 'POST']) {
+        const response = await handle(new Request(`https://example.test${path}`, { method }), env)
+        expect(response.status, `${method} ${path}`).toBe(404)
+      }
+    }
+    expect((await handle(get(`/api/places/${placeId}`), env)).status).toBe(200)
   })
 })
