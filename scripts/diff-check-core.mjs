@@ -7,8 +7,12 @@
 //      通らない窓は「判定できない」。当てずっぽうのずれは使わない
 //   3. 画素ごとに、その画素を覆う、点検を通った窓のずれで、前の絵を動かして差を取る（ずれが複数あれば、差のいちばん小さい物）。
 //      色（RGB）も渡された時は、差は R・G・B の差の大きい方。明るさの同じ色どうしの変更（青→赤など）も見えるように
+//   3b. 試し直し（#103）: 「判定できない」窓を小さな区画に分け、(0,0) と、ほかの窓で測れたずれだけを試す。
+//      区画ごとに、合う画素の割合がいちばん高いずれを採る。どのずれでも合わない時、いちばんと2番目が近い時は、
+//      「判定できない」のまま。埋めるのは、まだ判定できていない画素だけ（3 で見つけた変化を隠さない）
 //   4. 差を、大津の方法で2つに分ける（しきい値に下限を付ける）
 //   5. 近い画素をまとめて、かたまりに番号を付け、小さすぎる物を捨てる
+//   6. 判定できなかった画素（見ていない所）も、かたまりにして四角で返す（#103）
 //
 // ずれの向き: 後の絵の (x, y) が、前の絵の (x - dx, y - dy) と同じ。右へ動いたら dx > 0、下へ動いたら dy > 0。
 
@@ -50,6 +54,28 @@ export const DEFAULTS = Object.freeze({
   // 字1つの変更（14px の字で、変わる画素が 40〜80 くらい）は残したいので 40。Python で試した時の 60（結果を見た後に
   // 決めた仮の値）より、少し下げた。
   minBlobPixels: 40,
+
+  // ---- 試し直し（#103）。計算を書く前に決めた値（PR #103 の本文にも書く）
+  // 試し直すかどうか。false にすると #101 と同じ動き（前と後の数を比べるため）
+  retry: true,
+  // 区画の一辺（画素）。窓 128 を 4×4 に分ける。高さ 56 くらいの動かない頭と、動いた中身を、別の区画にでき、
+  // 字のような模様が区画の中に入る大きさ
+  retryBlockSize: 32,
+  // 「合う画素」の差の上限（明るさ・色の 0〜255 の差）。大津の下限と同じ 12
+  retryPixelTolerance: 12,
+  // 「差が小さい」: 合う画素の割合が、これ以上のずれだけを採る。区画の半分以上を、そのずれで説明できる事
+  retryMinMatch: 0.5,
+  // 「近い」: いちばんと2番目の、合う画素の割合の差が、これ未満なら決めない。2つのずれのどちらとも言えないため
+  retryMinMargin: 0.2,
+  // 比べられる画素（動かした先が絵の中に入る画素）が、区画の中の判定できていなかった画素のこの割合未満のずれは、
+  // 合う割合を 0 とする。合う割合も、判定できていなかった画素だけで数える（3回目の点検の指摘で、数える画素を絞った）
+  retryMinValid: 0.5,
+  // 試すずれが (0,0) しか無い時（ほかに測れたずれが無い時）は、比べる相手が無いので、試し直さない。
+  // 縞だけの絵（どこにずらしても合う）を、(0,0) と決めてしまわないため
+  // 【結果を見た後に足した】試し直す前の、判定できた面積の割合がこれ未満なら、試し直さない。測れた窓が少ない絵では、
+  // 点検を誤って通った窓のずれが混ざりやすく、それを区画に広げると誤りが増えたため（倍率 2・窓 128 の本物の画面で
+  // 変わった所 11 → 24）。足した後は 11 → 11。確かめた組の割合は 24.6% と、75.8% 以上で、0.5 から遠い
+  retryMinJudged: 0.5,
 });
 
 // ---------------------------------------------------------------- FFT
@@ -508,6 +534,9 @@ export function measureChanges(before, after, width, height, options = {}) {
   if (color && (color.before?.length !== width * height * 3 || color.after?.length !== width * height * 3)) {
     throw new Error(`色の配列の長さが、幅×高さ×3（${width * height * 3}）と合いません`);
   }
+  if (!Number.isInteger(settings.retryBlockSize) || settings.retryBlockSize <= 0) {
+    throw new Error(`試し直しの区画の一辺は、正の整数にしてください（${settings.retryBlockSize}）`);
+  }
   const n = windowSizeFor(width, height, settings.windowSize);
   const step = Math.max(1, Math.round((settings.windowStep * n) / settings.windowSize));
   const xs = windowStarts(width, n, step);
@@ -552,6 +581,18 @@ export function measureChanges(before, after, width, height, options = {}) {
     }
   }
 
+  // 後の画素 i と、前の画素 j の差。色があれば R・G・B の差の大きい方
+  const pixelDiff = (i, j) => {
+    if (!color) return Math.abs(after[i] - before[j]);
+    const a = i * 3;
+    const b = j * 3;
+    return Math.max(
+      Math.abs(color.after[a] - color.before[b]),
+      Math.abs(color.after[a + 1] - color.before[b + 1]),
+      Math.abs(color.after[a + 2] - color.before[b + 2]),
+    );
+  };
+
   // 3. 画素ごとに、点検を通った窓のずれで差を取り、いちばん小さい差を残す
   const minDiff = new Float32Array(width * height).fill(Infinity);
   for (const win of windows) {
@@ -565,35 +606,30 @@ export function measureChanges(before, after, width, height, options = {}) {
         const sx = x - dx;
         if (sx < 0 || sx >= width) continue;
         const i = y * width + x;
-        const j = sy * width + sx;
-        let d;
-        if (color) {
-          const a = i * 3;
-          const b = j * 3;
-          d = Math.max(
-            Math.abs(color.after[a] - color.before[b]),
-            Math.abs(color.after[a + 1] - color.before[b + 1]),
-            Math.abs(color.after[a + 2] - color.before[b + 2]),
-          );
-        } else {
-          d = Math.abs(after[i] - before[j]);
-        }
+        const d = pixelDiff(i, sy * width + sx);
         if (d < minDiff[i]) minDiff[i] = d;
       }
     }
   }
 
-  // 4. 大津のしきい値（下限付き）
+  // 4. 大津のしきい値（下限付き）。試し直しの前の画素（測れた窓で比べた画素）だけで決める。
+  // 試し直しで埋めた画素を入れると、しきい値が上がり、測れた窓で見つけた変化が消える事があるため（#103 の点検の指摘）
   const hist = new Float64Array(256);
-  let judged = 0;
+  let judgedBeforeRetry = 0;
   for (let i = 0; i < width * height; i++) {
     const d = minDiff[i];
     if (d === Infinity) continue;
-    judged++;
+    judgedBeforeRetry++;
     hist[Math.min(255, Math.round(d))]++;
   }
   const otsu = otsuThreshold(hist);
   const threshold = Math.max(otsu, settings.minOtsuThreshold);
+
+  // 3b. 試し直し（しきい値を決めた後に。埋めるのは、まだ判定できていない画素だけ）
+  const retry = retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry: judgedBeforeRetry / (width * height) });
+  let judged = 0;
+  for (let i = 0; i < width * height; i++) if (minDiff[i] !== Infinity) judged++;
+
   const mask = new Uint8Array(width * height);
   for (let i = 0; i < width * height; i++) {
     if (minDiff[i] !== Infinity && Math.min(255, Math.round(minDiff[i])) > threshold) mask[i] = 1;
@@ -603,6 +639,13 @@ export function measureChanges(before, after, width, height, options = {}) {
   const { labels, blobs } = labelBlobs(mask, width, height, settings.mergeDistance);
   const kept = blobs.filter((b) => b.pixels >= settings.minBlobPixels);
   const dropped = blobs.length - kept.length;
+
+  // 6. 見ていない所（判定できなかった画素）を、縦横斜めのつながりでまとめて、四角にする
+  // 全部の画素を判定できた時は、番号付けをしない（大きな絵で、要らない配列を作らないため）
+  const allJudged = judged === width * height;
+  const unjudgedMask = allJudged ? null : new Uint8Array(width * height);
+  if (unjudgedMask) for (let i = 0; i < width * height; i++) if (minDiff[i] === Infinity) unjudgedMask[i] = 1;
+  const unseen = unjudgedMask ? labelBlobs(unjudgedMask, width, height, 1) : { labels: null, blobs: [] };
 
   let region = null;
   if (regionPx) {
@@ -635,6 +678,22 @@ export function measureChanges(before, after, width, height, options = {}) {
       b.inside = insideIds.has(b.id);
       b.outside = outsideIds.has(b.id);
     }
+    // 場所の外にある、見ていない所（画素が1つでも外にある物）
+    const unseenOutside = new Set();
+    let unseenOutsidePixels = 0;
+    for (let y = 0; unjudgedMask && y < height; y++) {
+      const rowIn = y >= regionPx.y && y < regionPx.y + regionPx.height;
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (!unjudgedMask[i]) continue;
+        if (rowIn && x >= regionPx.x && x < regionPx.x + regionPx.width) continue;
+        unseenOutside.add(unseen.labels[i]);
+        unseenOutsidePixels++;
+      }
+    }
+    region.unseenOutsideCount = unseenOutside.size;
+    // 場所の外にある、見ていない画素の数（場所をまたぐ物は、外の分だけ）
+    region.unseenOutsidePixels = unseenOutsidePixels;
   }
 
   return {
@@ -648,14 +707,146 @@ export function measureChanges(before, after, width, height, options = {}) {
       ok: windows.filter((w) => w.status === 'ok').length,
       flat: windows.filter((w) => w.status === 'flat').length,
       unsure: windows.filter((w) => w.status === 'unsure').length,
+      // 「判定できない」窓のうち、試し直しで、1つ以上の区画のずれを決めた窓の数
+      retried: windows.filter((w) => w.retry && w.retry.adopted > 0).length,
     },
+    retry,
     shifts: shiftSummary(windows),
     judgedFraction: round(judged / (width * height)),
     threshold: { otsu, used: threshold },
     changes: kept.map(({ id: _id, ...rest }) => rest),
     droppedSmall: dropped,
+    // 見ていない所（判定できなかった画素のかたまり）。大きい順
+    unseen: unseen.blobs
+      .map(({ id: _id, ...rest }) => rest)
+      .sort((a, b) => b.pixels - a.pixels),
     region,
   };
+}
+
+/**
+ * 試し直し（#103）。「判定できない」窓を区画に分け、(0,0) と、点検を通った窓のずれだけを試す。
+ * 採った区画の、まだ判定できていない画素に、その区画のずれでの差を入れる（minDiff を書き換える）。
+ * 窓には retry（区画ごとの結果）を付ける。返す物は、試し直しのまとめ。
+ */
+function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry }) {
+  // 試すずれ: (0,0) と、点検を通った窓のずれ。windows はそのずれを測れた窓の数、blocksAdopted は試し直しで採った区画の数
+  const byKey = new Map([['0,0', { dx: 0, dy: 0, windows: 0, blocksAdopted: 0 }]]);
+  for (const w of windows) {
+    if (w.status !== 'ok') continue;
+    const key = `${w.dx},${w.dy}`;
+    if (!byKey.has(key)) byKey.set(key, { dx: w.dx, dy: w.dy, windows: 0, blocksAdopted: 0 });
+    byKey.get(key).windows++;
+  }
+  const shifts = [...byKey.values()];
+  const candidates = shifts.map(({ dx, dy }) => ({ dx, dy }));
+  const summary = {
+    enabled: Boolean(settings.retry),
+    // 試し直しを、実際にしたか
+    performed: false,
+    judgedBeforeRetry: round(judgedBeforeRetry),
+    candidates,
+    shifts,
+    blocksTried: 0,
+    blocksAdopted: 0,
+    skipped: null,
+  };
+  if (!settings.retry) {
+    summary.skipped = 'disabled';
+    return summary;
+  }
+  if (candidates.length < 2) {
+    // 比べる相手が無い（ほかに測れたずれが無い）
+    summary.skipped = 'no_other_shift';
+    return summary;
+  }
+  if (judgedBeforeRetry < settings.retryMinJudged) {
+    // 測れた窓が少なく、測れたずれ自体が怪しいので、広げない
+    summary.skipped = 'low_judged';
+    return summary;
+  }
+  const size = Math.min(settings.retryBlockSize, n);
+  // 試し直しの前に、判定できていなかった画素（区画の試し方と結果が、試す順番で変わらないよう、ここで固定する）
+  const wasUnjudged = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) if (minDiff[i] === Infinity) wasUnjudged[i] = 1;
+  const adoptedBlocks = [];
+  const tol = settings.retryPixelTolerance;
+  // 重なった窓が同じ区画を持つ時は、1回だけ試す（結果を使い回す）
+  const tried = new Map();
+  for (const win of windows) {
+    if (win.status !== 'unsure') continue;
+    const blocks = [];
+    for (let by = win.y; by < win.y + n; by += size) {
+      for (let bx = win.x; bx < win.x + n; bx += size) {
+        const bw = Math.min(size, win.x + n - bx);
+        const bh = Math.min(size, win.y + n - by);
+        let open = 0;
+        for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) if (wasUnjudged[y * width + x]) open++;
+        const key = `${bx},${by},${bw},${bh}`;
+        if (tried.has(key)) {
+          blocks.push(tried.get(key));
+          continue;
+        }
+        if (open === 0) continue; // もう、ほかの窓で判定できている
+        summary.blocksTried++;
+        const scores = candidates.map((c) => {
+          let valid = 0;
+          let match = 0;
+          for (let y = by; y < by + bh; y++) {
+            const sy = y - c.dy;
+            if (sy < 0 || sy >= height) continue;
+            for (let x = bx; x < bx + bw; x++) {
+              // 数えるのは、試し直しの前に判定できていなかった画素だけ（そのずれを当てる画素で比べる）
+              if (!wasUnjudged[y * width + x]) continue;
+              const sx = x - c.dx;
+              if (sx < 0 || sx >= width) continue;
+              valid++;
+              if (pixelDiff(y * width + x, sy * width + sx) <= tol) match++;
+            }
+          }
+          const enough = valid > 0 && valid >= settings.retryMinValid * open;
+          return { dx: c.dx, dy: c.dy, match: enough ? match / valid : 0 };
+        });
+        scores.sort((a, b) => b.match - a.match);
+        const [best, second] = scores;
+        const margin = best.match - second.match;
+        const block = { x: bx, y: by, width: bw, height: bh, dx: null, dy: null, match: round(best.match), margin: round(margin), reason: null };
+        if (best.match < settings.retryMinMatch) {
+          block.reason = 'no_match';
+        } else if (margin < settings.retryMinMargin) {
+          block.reason = 'near';
+        } else {
+          block.dx = best.dx;
+          block.dy = best.dy;
+          summary.blocksAdopted++;
+          byKey.get(`${best.dx},${best.dy}`).blocksAdopted++;
+          adoptedBlocks.push(block);
+        }
+        tried.set(key, block);
+        blocks.push(block);
+      }
+    }
+    win.retry = { blocks, adopted: blocks.filter((b) => b.dx !== null).length };
+  }
+  // 採った区画のずれで、判定できていなかった画素の差を入れる。区画が重なる所（端に揃えた窓の区画など）では、
+  // 窓の重なりと同じく、差のいちばん小さい物を使う（先に試した区画が勝つ、という順番の影響を無くす）
+  for (const block of adoptedBlocks) {
+    for (let y = block.y; y < block.y + block.height; y++) {
+      const sy = y - block.dy;
+      if (sy < 0 || sy >= height) continue;
+      for (let x = block.x; x < block.x + block.width; x++) {
+        const sx = x - block.dx;
+        if (sx < 0 || sx >= width) continue;
+        const i = y * width + x;
+        if (!wasUnjudged[i]) continue;
+        const d = pixelDiff(i, sy * width + sx);
+        if (d < minDiff[i]) minDiff[i] = d;
+      }
+    }
+  }
+  // 試し直しを実際にしたのは、区画を1つでも試した時（判定できない窓が無ければ、しない）
+  summary.performed = summary.blocksTried > 0;
+  return summary;
 }
 
 /** 点検を通った窓のずれを、多い順に数える */
