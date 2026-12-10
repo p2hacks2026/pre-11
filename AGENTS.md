@@ -57,6 +57,7 @@
 - `migrations/`: D1 の表
 - `shared/`: 画面と Worker の両方で使う物
 - `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
+- 鍵（GitHub App の `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET`）: 手元は `.dev.vars`（`.dev.vars.example` を写して値を入れる。git に入らない）、置き場所は `npx wrangler secret put <名前>`。値は、どこにも書かない
 - `docs/`: 文書（仕様書、記録）
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
 - 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
@@ -89,3 +90,6 @@
 | 明かりを点ける・消す | `PUT /api/places/:placeId/notices/:number/light`（本文は JSON の `{ lit }`。`true` で点け、`false` で消す。名前は `X-Name`（`encodeURIComponent` した物）。誰でも変えられる。変えた後の気づきが返る） | `worker/notices.ts` |
 | 版のファイルを読む | `GET /api/places/:placeId/versions/:number/file` | `worker/places.ts` |
 | 直した画面を足す | `POST /api/places/:placeId/versions`（送り方は、場を作る時と同じ。足した版の番号 `number` が返る） | `worker/places.ts` |
+| GitHub でログインを始める | `GET /api/github/login`（GitHub の許可の画面へ移す。鍵が無い時は、503 と `github_not_configured`） | `worker/github.ts` |
+| GitHub から戻る | `GET /api/github/callback`（許可された時だけ、ログインした印を、画面の JavaScript から読めないクッキー `github_login` で付ける。どの時も `/github` に戻す） | `worker/github.ts` |
+| GitHub でログインしているか | `GET /api/github/session`（`{ configured, loggedIn }`） | `worker/github.ts` |

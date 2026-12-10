@@ -1,3 +1,4 @@
+import { routeGithub } from './github.ts'
 import { placeNotice, setLight } from './notices.ts'
 import { addVersion, createPlace, getPlace, getVersionFile } from './places.ts'
 
@@ -26,6 +27,8 @@ async function route(request: Request, env: Env): Promise<Response> {
     return notFound()
   }
   const [api, resource, placeId, sub, number, leaf, ...rest] = parts
+  // /api/github/...（決まり「GitHub でログイン」）
+  if (api === 'api' && resource === 'github') return routeGithub(parts.slice(2), request, env)
   if (api !== 'api' || resource !== 'places' || rest.length > 0) return notFound()
 
   // /api/places
