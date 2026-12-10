@@ -56,6 +56,11 @@ export function newerSketch(read: Line[] | undefined, posted: Line[] | undefined
   return posted && posted.length > before.length ? posted : before
 }
 
+/** 読んだ気づきに、この画面で「のせる」を押して返ってきた絵を重ねる */
+export function withPostedSketches<T extends { number: number; sketch?: Line[] }>(notices: T[], posted: Record<number, Line[]>): T[] {
+  return notices.map((notice) => (posted[notice.number] ? { ...notice, sketch: newerSketch(notice.sketch, posted[notice.number]) } : notice))
+}
+
 /** のせた後。送った線だけを除く（送っている間に描いた線と、なぞっている途中の線は、残す） */
 export function afterPosted(drawing: Drawing, sent: Line[]): Drawing {
   const lines = drawing.lines.filter((line) => !sent.includes(line))

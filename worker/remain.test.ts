@@ -11,7 +11,6 @@ const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
 const png2 = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 9])
 const line = { color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }
 const sketch = { color: '#1e88e5', width: 4, points: [[0, 0], [50, 75], [100, 100]] }
-const answerLine = { color: '#1e88e5', width: 2, points: [[60, 60], [70, 70]] }
 
 type Env = ReturnType<typeof fakeEnv>['env']
 
@@ -42,7 +41,7 @@ async function filledPlace(env: Env) {
   const base = `/api/places/${placeId}`
   expect((await handle(send('POST', `${base}/notices`, { lines: [line], word: '端が切れている', sketch: [sketch] }), env)).status).toBe(201)
   expect((await handle(upload(`${base}/versions`, png2, solving(env, placeId)), env)).status).toBe(201)
-  expect((await handle(send('POST', `${base}/notices/1/answers`, { lines: [answerLine], word: '直します' }), env)).status).toBe(201)
+  expect((await handle(send('POST', `${base}/notices/1/answers`, { word: '直します' }), env)).status).toBe(201)
   const bang = await handle(new Request(url(`${base}/notices/1/bangs`), { method: 'POST', headers: { 'X-Name': encodeURIComponent('足す人') } }), env)
   expect(bang.status).toBe(200)
   return { placeId, base }
@@ -114,7 +113,7 @@ describe('置いた物は、消せない・変えられない（決まり「残�
     const { env } = fakeEnv()
     const { placeId, base } = await filledPlace(env)
     const before = (await snapshot(env, placeId)).place.notices as { answers: unknown[] }[]
-    expect((await handle(send('POST', `${base}/notices/1/answers`, { lines: [], word: '二つ目' }), env)).status).toBe(201)
+    expect((await handle(send('POST', `${base}/notices/1/answers`, { word: '二つ目' }), env)).status).toBe(201)
     expect((await handle(send('POST', `${base}/notices`, { lines: [line], word: '別の気づき' }), env)).status).toBe(201)
     const after = (await snapshot(env, placeId)).place.notices as { number: number; answers: unknown[] }[]
     expect(after.map((notice) => notice.number)).toEqual([1, 2, 3])

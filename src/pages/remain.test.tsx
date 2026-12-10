@@ -89,13 +89,13 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
       )
     const place = placeWith([notice(1), notice(2, { fixed: true, lit: true, bangs: 2 })])
 
-    // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」（カードのボタンは、後の Issue が足す）
+    // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」・カードの「たしかに」「へんしん」「ひろげる」「解決」（どれも、足すだけ）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-memo', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-bang', 'card-reply', 'card-memo', 'card-open', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
     expect(cards).toHaveLength(1)
-    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-memo', 'card-select', 'card-solve'])
+    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-bang', 'card-memo', 'card-open', 'card-reply', 'card-select', 'card-solve'])
 
     // 気づきの詳細: 閉じる、だけ。返信の所には、押せる物が無い
     const detailHtml = detail(place, '2')

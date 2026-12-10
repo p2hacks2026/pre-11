@@ -24,6 +24,8 @@ export type Notice = {
   fixed?: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いたばかりの気づきは 1 */
   bangs: number
+  /** 「たしかに」を押した人の名前（置いた時の 1 の分は入らない）。Worker は、いつも付けて返す */
+  bangNames?: string[]
   /** 解決した時にできた版の番号（決まり「解決」）。解決していない時と、7版より前の「直す!」の気づきは null */
   solvedVersion?: number | null
   /** 解決した人が入れた名前（決まり「名前の出方」） */
@@ -220,8 +222,8 @@ export async function placeNotice(placeId: string, notice: NoticeInput, name: st
   return data as Notice
 }
 
-/** 「!」を足す。足した後の気づきを返す（同じ名前の2回目は、数が変わらない気づきが返る）。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function addBang(placeId: string, noticeNumber: number, name: string): Promise<Notice> {
+/** 「たしかに」を足す。足した後の気づきを返す（同じ名前の2回目は、again が true で、数は変わらない）。断られた時は、理由（error の語）を持ったエラーを投げる */
+export async function addBang(placeId: string, noticeNumber: number, name: string): Promise<Notice & { again?: boolean }> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/bangs`, {
     method: 'POST',
     headers: { 'X-Name': encodeURIComponent(name) },
@@ -252,18 +254,15 @@ export async function addMemo(placeId: string, noticeNumber: number, lines: Line
   return data as Notice
 }
 
-/**
- * 答えを置く（決まり「答え」）。versionNumber は、線を描いた版（その気づきが出ている、いちばん新しい版）。
- * 答えを足した後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる
- */
-export async function placeAnswer(placeId: string, noticeNumber: number, answer: AnswerInput, name: string, versionNumber?: number): Promise<Notice> {
+/** 返信を置く（決まり「返信」）。返信を足した後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
+export async function placeAnswer(placeId: string, noticeNumber: number, answer: AnswerInput, name: string): Promise<Notice> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/answers`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Name': encodeURIComponent(name),
     },
-    body: JSON.stringify(versionNumber === undefined ? answer : { ...answer, versionNumber }),
+    body: JSON.stringify(answer),
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || !Array.isArray(data.answers)) throw new Error(data.error ?? 'failed')

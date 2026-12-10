@@ -14,6 +14,7 @@ import {
   viewPoints,
   viewWidth,
   withMemoColor,
+  withPostedSketches,
 } from './mini-memo.ts'
 import { noDrawing } from './review-lines.ts'
 
@@ -55,6 +56,16 @@ describe('出すミニメモの絵', () => {
     expect(newerSketch([a, b, a], [a, b])).toHaveLength(3)
     expect(newerSketch([a], undefined)).toEqual([a])
     expect(newerSketch(undefined, undefined)).toEqual([])
+  })
+})
+
+describe('読んだ気づきに、のせた絵を重ねる', () => {
+  const [a, b] = [line('#212121'), line('#e53935')]
+
+  it('のせた気づきだけ、絵が新しくなる（ほかの気づきと、気づきのほかの中身は、そのまま）', () => {
+    const notices = [{ number: 1, word: '一', sketch: [a] }, { number: 2, word: '二', sketch: [] }]
+    expect(withPostedSketches(notices, { 1: [a, b] })).toEqual([{ number: 1, word: '一', sketch: [a, b] }, { number: 2, word: '二', sketch: [] }])
+    expect(withPostedSketches(notices, {})[1]).toBe(notices[1])
   })
 })
 

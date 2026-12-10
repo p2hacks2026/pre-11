@@ -340,36 +340,17 @@
   overflow-wrap: anywhere;
 }
 
-/* カードのボタンが並ぶ所（主の色）。ほかのボタンは、後の Issue が、左から足す */
+/* カードのボタンが並ぶ所（主の色）。左から順に並べ、入りきらない時は折り返す */
 .cardTools {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  padding-left: 8px;
   min-height: 12px;
   border-radius: 0 0 4px 4px;
   background: var(--main);
   color: #fff;
-}
-
-/* 左から並ぶボタン（「かく」など） */
-.toolButton {
-  margin: 6px 0 6px 8px;
-  padding: 4px 14px;
-  border: 1.5px solid rgb(255 255 255 / 60%);
-  border-radius: 999px;
-  background: transparent;
-  color: #fff;
-  font-weight: 700;
-  font-size: 0.85rem;
-}
-
-.toolButton[aria-expanded='true'] {
-  border-color: #fff;
-  background: #fff;
-  color: var(--main);
-}
-
-.toolButton:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* ミニメモは、カードのボタンの下 */
