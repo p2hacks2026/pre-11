@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { CreatePlaceError, type Version, addVersion, placeNotice } from '../api/places.ts'
-import { afterAddFailed, beforeAdd, htmlWidthFor } from './review-versions.ts'
+import { beforeAdd, htmlWidthFor } from './review-versions.ts'
 
-// 決まり「直した画面」の、画面の側。
+// 解決の「ファイルから選ぶ」と、版を送る所（決まり「解決」「版」）の、画面の側。
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('「直した画面を足す」で選んだ時', () => {
+describe('「ファイルから選ぶ」で選んだ時', () => {
   const png = { size: 10, type: 'image/png', name: '直した.png' }
 
-  it('画像か HTML を選んで、名前がある時は、送る', () => {
+  it('画像か HTML を選んで、名前がある時は、修正後の画面にする', () => {
     expect(beforeAdd(png, ' 直す人 ')).toEqual({ do: 'send', file: png, name: '直す人' })
     const html = { size: 10, type: '', name: '直した.html' }
     expect(beforeAdd(html, '直す人')).toEqual({ do: 'send', file: html, name: '直す人' })
@@ -28,11 +28,6 @@ describe('「直した画面を足す」で選んだ時', () => {
     expect(beforeAdd(png, '')).toEqual({ do: 'go', to: '/name' })
   })
 
-  it('断られた時の文', () => {
-    expect(afterAddFailed('too_large')).toBe('ファイルが大きすぎます')
-    expect(afterAddFailed('unsupported_type')).toBe('画像か HTML を選んでください')
-    expect(afterAddFailed('failed')).toBe('直した画面を足せませんでした')
-  })
 })
 
 const version = (number: number, extra: Partial<Version> = {}): Version => ({
@@ -53,7 +48,7 @@ describe('足す HTML の出る幅', () => {
   })
 })
 
-describe('直した画面を送る（addVersion）', () => {
+describe('解決にする時に送る物（addVersion）', () => {
   function fakeFetch(response: Response) {
     const calls: { url: string; init: RequestInit }[] = []
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -63,10 +58,10 @@ describe('直した画面を送る（addVersion）', () => {
     return calls
   }
 
-  it('POST /api/places/:placeId/versions に、ファイルそのものを送り、できた版の番号を返す', async () => {
+  it('POST /api/places/:placeId/versions に、ファイルそのものと、解決にする気づきと、前の版の番号を送り、できた版の番号を返す', async () => {
     const calls = fakeFetch(Response.json({ number: 2 }, { status: 201 }))
     const file = new File(['<p>a</p>'], '直した.html', { type: 'text/html' })
-    expect(await addVersion('ab/c', file, '直す 人', 'pc')).toBe(2)
+    expect(await addVersion('ab/c', file, '直す 人', 'pc', { numbers: [3, 1], base: 1 })).toBe(2)
     expect(calls[0].url).toBe('/api/places/ab%2Fc/versions')
     expect(calls[0].init.method).toBe('POST')
     expect(calls[0].init.body).toBe(file)
@@ -75,11 +70,13 @@ describe('直した画面を送る（addVersion）', () => {
     expect(headers.get('X-Html-Width')).toBe('pc')
     expect(headers.get('X-Name')).toBe(encodeURIComponent('直す 人'))
     expect(headers.get('X-File-Name')).toBe(encodeURIComponent('直した.html'))
+    expect(headers.get('X-Solve')).toBe('3,1')
+    expect(headers.get('X-Base-Version')).toBe('1')
   })
 
   it('断られた時は、理由の語を持ったエラーを投げる', async () => {
     fakeFetch(Response.json({ error: 'too_large' }, { status: 413 }))
-    const error = await addVersion('abc', new File(['a'], 'a.png', { type: 'image/png' }), '人', 'phone').catch((caught: unknown) => caught)
+    const error = await addVersion('abc', new File(['a'], 'a.png', { type: 'image/png' }), '人', 'phone', { numbers: [1], base: 1 }).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(CreatePlaceError)
     expect((error as CreatePlaceError).reason).toBe('too_large')
   })
