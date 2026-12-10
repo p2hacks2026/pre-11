@@ -11,7 +11,9 @@ const render = (path: string) =>
       <App />
     </StaticRouter>,
   )
-const html = render('/review/abc123/detail/3')
+const whole = render('/review/abc123/detail/3')
+// 気づきの詳細は、レビューの場の上に重ねて出る。数えるのは、重ねた物の中だけ
+const html = whole.slice(whole.indexOf('data-part="detail-backdrop"'))
 const count = (part: string) => html.split(`data-part="${part}"`).length - 1
 
 describe('画面「気づきの詳細」', () => {

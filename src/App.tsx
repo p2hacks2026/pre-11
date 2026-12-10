@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useMatch } from 'react-router'
 import DetailPage from './pages/DetailPage.tsx'
 import GithubPage from './pages/GithubPage.tsx'
 import HelpPage from './pages/HelpPage.tsx'
@@ -8,6 +8,16 @@ import NamePage from './pages/NamePage.tsx'
 import NewPage from './pages/NewPage.tsx'
 import ReviewPage from './pages/ReviewPage.tsx'
 import RequireName from './RequireName.tsx'
+
+// レビューの場。気づきの詳細を直接開いた時は、今までどおり、開いた時には名前を聞かない
+function ReviewRoute() {
+  const onDetail = useMatch('/review/:placeId/detail/:noticeId') !== null
+  return (
+    <RequireName skip={onDetail}>
+      <ReviewPage />
+    </RequireName>
+  )
+}
 
 // 8つの画面の行き先。画面の語は、絵のファイルの語（design/layout-<画面>-pc.png）に揃える。
 // :placeId は場、:noticeId は気づき。
@@ -28,15 +38,10 @@ export default function App() {
       <Route path="/new" element={<NewPage />} />
       <Route path="/github" element={<GithubPage />} />
       <Route path="/help" element={<HelpPage />} />
-      <Route
-        path="/review/:placeId"
-        element={
-          <RequireName>
-            <ReviewPage />
-          </RequireName>
-        }
-      />
-      <Route path="/review/:placeId/detail/:noticeId" element={<DetailPage />} />
+      {/* 気づきの詳細は、レビューの場の上に重ねて出す。閉じても、後ろの場は読み直さない（送った位置のまま） */}
+      <Route path="/review/:placeId" element={<ReviewRoute />}>
+        <Route path="detail/:noticeId" element={<DetailPage />} />
+      </Route>
       <Route path="/review/:placeId/history" element={<HistoryPage />} />
     </Routes>
   )
