@@ -140,4 +140,9 @@ describe('気づきの詳細の明かり', () => {
     expect(shown).toContain('明かりを消す')
     expect(shown).not.toContain('明かりを点ける')
   })
+
+  it('開いたばかりの時は、案内役は出ていない（点けた時だけ出る。決まり「案内役」）', () => {
+    expect(view(placeWith(false))).not.toContain('data-part="light-guide"')
+    expect(view(placeWith(true))).not.toContain('data-part="light-guide"')
+  })
 })

@@ -3,7 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Answer, type Place, placeAnswer } from '../api/places.ts'
 import { DetailView } from './DetailPage.tsx'
-import { answerPen, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
+import { answerMessages, answerPen, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
 import { penColors } from './review-pen.ts'
 
 // 決まり「答え」の、気づきの詳細の側
@@ -62,6 +62,17 @@ describe('答えを送る（placeAnswer）', () => {
   it('断られた時は、理由の語のエラー', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ error: 'empty_answer' }, { status: 400 }))
     await expect(placeAnswer('abc', 1, { lines: [], word: '' }, '人')).rejects.toThrow('empty_answer')
+  })
+
+  it('描いた版を送る。もう、いちばん新しい版でない時は、stale_version のエラー（決まり「気づきが付いてくる」）', async () => {
+    const calls: RequestInit[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(init)
+      return Response.json({ error: 'stale_version' }, { status: 409 })
+    })
+    await expect(placeAnswer('abc', 1, { lines: [], word: 'a' }, '人', 2)).rejects.toThrow('stale_version')
+    expect(JSON.parse(String(calls[0].body))).toEqual({ lines: [], word: 'a', versionNumber: 2 })
+    expect(answerMessages.stale).toBe('新しい版があります。開き直してから描いてください')
   })
 })
 

@@ -1,21 +1,26 @@
-import { type PointerEvent, useRef, useState } from 'react'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import guide from '../../design/guide.png'
 import { Link, useNavigate, useParams } from 'react-router'
-import { type Answer, type Notice, type Place, addBang, placeAnswer, setLight } from '../api/places.ts'
+import { HTML_SIZES, type HtmlWidth } from '../../shared/files.ts'
+import { composeMoves, invertMove, moveLines } from '../../shared/follow.ts'
+import { type Answer, type Appearance, type Notice, type Place, addBang, appearancesOf, placeAnswer, setLight } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { answerMessages, answerPen, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
 import { beforeBang, bangMessages } from './detail-bang.ts'
+import { guideShowMs, showsGuide } from './detail-guide.ts'
 import { beforeLight, lightMessages } from './detail-light.ts'
 import styles from './detail-page.module.css'
 import { DrawnLine } from './ReviewPage.tsx'
-import { type DrawEvent, type Drawing, canDrawOn, draw, noDrawing, toPoint } from './review-lines.ts'
+import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, toPoint } from './review-lines.ts'
 import { afterPlaced } from './review-notices.ts'
 import { usePlace } from './use-place.ts'
+import VersionHtml from './VersionHtml.tsx'
 
 // 画面「気づきの詳細」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
 // 置いた気づきの、版の画面と線、番号、一言は、決まり「気づきの置き方」で出す。
 // 明かりを点ける・消すは、決まり「明かり」、「!」を足すは、決まり「「!」を足す」、答えを描いて置くは、決まり「答え」で動く。
-// ほかの動き（2つの版の画面を並べる）は、決まりごとの Issue で付ける。
+// 気づきが出ている、いちばん古い版と、いちばん新しい版の画面を並べ、どちらにも線を出すのは、決まり「気づきが付いてくる」。
 // 下の名前は、置き場所が見えるようにするための見本。本物は、それぞれの決まりの Issue で出す。
 // 場が無い時は、版、線、一言も、見本を出す。
 
@@ -30,6 +35,37 @@ const sampleNotice = {
 }
 // 見本の答え（線と一言と、置いた人の名前）。場が無い時に出す
 const sampleAnswers: Answer[] = [{ number: 1, versionNumber: 0, lines: [], word: '（答えの一言）', createdAt: '', createdBy: '（答えた人の名前）' }]
+
+/** 詳細に出す版の画面1つ。lines は、その版の上の気づきの線（見本の時は null）。move は、置いた版 → この版の、線の動かし方 */
+type ShownVersion = {
+  number: number
+  fileUrl: string
+  fileName: string
+  /** HTML の版の時は、その出る幅。画像の版では undefined */
+  htmlWidth: HtmlWidth | undefined
+  lines: Line[] | null
+  move: Appearance['move'] | null
+}
+
+/** 気づきが出ている、いちばん古い版と、いちばん新しい版（1つの版にしか出ていない時は、1つ）。場に無い版は、出さない */
+function shownVersions(notice: Notice, place: Place | null): ShownVersion[] {
+  const appearances = appearancesOf(notice)
+  const ends = appearances.length > 1 ? [appearances[0], appearances[appearances.length - 1]] : appearances
+  return ends.flatMap((appearance) => {
+    const version = place?.versions.find((one) => one.number === appearance.versionNumber)
+    if (!version) return []
+    return [
+      {
+        number: version.number,
+        fileUrl: version.fileUrl,
+        fileName: version.fileName,
+        htmlWidth: version.kind === 'html' ? (version.htmlWidth ?? 'phone') : undefined,
+        lines: moveLines(notice.lines, appearance.move),
+        move: appearance.move,
+      },
+    ]
+  })
+}
 
 // 場を読む所（DetailPage）と、読んだ結果を描く所（DetailView）を分ける（ReviewPage と同じ形）
 export default function DetailPage() {
@@ -54,16 +90,14 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
 
-  // 置いた気づき。その気づきを置いた版の画面と、その上の線が出る（2つの版を並べるのは、決まり「気づきが付いてくる」）
+  // 置いた気づき。その気づきが出ている、いちばん古い版（置いた版）と、いちばん新しい版の画面が、並んで出る。
+  // 1つの版にしか出ていない時は、1つ。どちらの画面にも、その版の上の所に、気づきの線が出る（決まり「気づきが付いてくる」）
   const notice = place?.notices.find((one) => String(one.number) === noticeId)
-  const noticeVersion = notice && place?.versions.find((version) => version.number === notice.versionNumber)
-  const versions = notice
-    ? noticeVersion
-      ? [{ number: noticeVersion.number, fileUrl: noticeVersion.fileUrl, fileName: noticeVersion.fileName, lines: notice.lines }]
-      : []
+  const versions: ShownVersion[] = notice
+    ? shownVersions(notice, place)
     : loading || place
       ? []
-      : [sampleNotice.oldestVersion, sampleNotice.newestVersion].map((number) => ({ number, fileUrl: '', fileName: '', lines: null }))
+      : [sampleNotice.oldestVersion, sampleNotice.newestVersion].map((number) => ({ number, fileUrl: '', fileName: '', htmlWidth: undefined, lines: null, move: null }))
   const word = notice ? notice.word : loading || place ? '' : sampleNotice.word
 
   // 明かり（決まり「明かり」）と「!」（決まり「「!」を足す」）。送れたら、返ってきた気づきで、この画面も変える
@@ -94,6 +128,16 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
       sending.current = false
     }
   }
+  // 案内役（決まり「案内役」）。点いた時に出し、3秒で消す。続けて点けた時は、そこから3秒
+  const [guideShown, setGuideShown] = useState(false)
+  const guideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  function showGuide() {
+    setGuideShown(true)
+    clearTimeout(guideTimer.current)
+    guideTimer.current = setTimeout(() => setGuideShown(false), guideShowMs)
+  }
+  // 画面を離れる時は、消す時計を止める
+  useEffect(() => () => clearTimeout(guideTimer.current), [])
   async function toggleLight() {
     const step = beforeLight({ lit, name: readName() ?? '', hasNotice: Boolean(notice && place), sending: sending.current })
     if (step.do === 'none' || !notice || !place) return
@@ -105,7 +149,10 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
     sending.current = true
     setLightMessage('')
     try {
-      setChanged(await setLight(place.id, notice.number, step.lit, step.name))
+      const after = await setLight(place.id, notice.number, step.lit, step.name)
+      setChanged(after)
+      // 点いた時だけ、案内役を出す（決まり「案内役」）
+      if (showsGuide(lit, after.lit)) showGuide()
     } catch {
       setLightMessage(lightMessages.failed)
     } finally {
@@ -120,11 +167,24 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
   const [answerWord, setAnswerWord] = useState('')
   const [answerMessage, setAnswerMessage] = useState('')
   const placing = useRef(false)
-  // 線を描く版（いまは、気づきを置いた版。新しい版に付いてくるのは、決まり「気づきが付いてくる」）
+  // 線を描く版（その気づきが出ている、いちばん新しい版）
   const answerVersion = notice ? versions[versions.length - 1] : undefined
-  // 版の画像が出るまでは描けない（画像が出る前と後で、画面の形が変わり、線の位置がずれるため）
+  // 版の画面が出るまでは描けない（出る前と後で、画面の形が変わり、線の位置がずれるため）
   const [shownImage, setShownImage] = useState('')
   const canDraw = drawingAnswer && canDrawOn(loading, answerVersion?.fileUrl || undefined, shownImage)
+  // HTML の版は、答えを描かない間は、中を送って見られる。描き始める時は、HTML を最初の状態に戻す（読み直す）。
+  // 線は、最初の状態の画面の上にだけ描く（決まり「描くと触る」と同じ）
+  const [resetKey, setResetKey] = useState(0)
+  // HTML の版の、中身の高さいっぱいの層。答えの線の位置は、この層の中の割合で決める（画像の版では、画面そのもの）
+  const layer = useRef<HTMLDivElement>(null)
+  // 答えの線（決まり「答え」）。答えを描いた版の上の線を、いちばん新しい版の上の所に動かして出す（答えの線も、一緒に付いてくる）
+  const answerLinesOnNewest: Line[] =
+    answerVersion?.move && current
+      ? current.answers.flatMap((answer) => {
+          const drawnOn = appearancesOf(current).find((one) => one.versionNumber === answer.versionNumber)
+          return drawnOn && answerVersion.move ? moveLines(answer.lines, composeMoves(invertMove(drawnOn.move), answerVersion.move)) : []
+        })
+      : []
   function send(event: DrawEvent): boolean {
     const next = draw(drawing.current, event)
     if (next === drawing.current) return false
@@ -132,7 +192,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
     setShown(next)
     return true
   }
-  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
+  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, (layer.current ?? event.currentTarget).getBoundingClientRect())
   function startLine(event: PointerEvent<HTMLDivElement>) {
     const started = send({ type: 'down', pointerId: event.pointerId, point: pointOf(event), pen: answerPen, canDraw, mainButton: event.button === 0, onMark: false })
     if (!started) return
@@ -157,6 +217,11 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
       drawing.current = { ...drawing.current, stroke: null }
       setShown(drawing.current)
     }
+    if (!drawingAnswer && answerVersion?.htmlWidth) {
+      // HTML は、最初の状態に戻し終わるまで描けない
+      setResetKey((key) => key + 1)
+      setShownImage('')
+    }
     setDrawingAnswer((now) => !now)
   }
 
@@ -171,15 +236,16 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
     placing.current = true
     setAnswerMessage('')
     try {
-      setChanged(await placeAnswer(place.id, notice.number, step.answer, step.name))
+      setChanged(await placeAnswer(place.id, notice.number, step.answer, step.name, answerVersion?.number))
       // 置いた線は、置く前の線から除く。一言の欄は、送った時のままなら、空にする
       drawing.current = afterPlaced(drawing.current, step.answer.lines)
       setShown(drawing.current)
       setAnswerWord((now) => wordAfterPlaced(now, step.answer.word))
       if (drawing.current.lines.length === 0) setDrawingAnswer(false)
-    } catch {
-      // 置けなかった時は、線と一言を残して、もう一度押せるようにする
-      setAnswerMessage(answerMessages.failed)
+    } catch (error) {
+      // 置けなかった時は、線と一言を残して、もう一度押せるようにする。
+      // 描いている間に新しい版ができていた時は、押し直しても置けないので、開き直すように言う
+      setAnswerMessage(error instanceof Error && error.message === 'stale_version' ? answerMessages.stale : answerMessages.failed)
     } finally {
       placing.current = false
     }
@@ -204,6 +270,32 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
           // 答えを描くのは、その気づきが出ている、いちばん新しい版の画面だけ
           const answerHere = version === answerVersion
           const classes = [styles.screen, version.fileUrl ? styles.hasImage : '', answerHere && drawingAnswer ? styles.drawing : ''].filter(Boolean).join(' ')
+          // 画面の上の線。気づきの線（その版の上の所）。いちばん新しい版には、置いた答えの線と、置く前の答えの線も
+          const overlay = (
+            <>
+              <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="気づきの線">
+                {version.lines ? (
+                  version.lines.map((line, index) => <DrawnLine key={index} line={line} />)
+                ) : (
+                  <ellipse cx="40" cy="35" rx="14" ry="10" fill="none" stroke="#e53935" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                )}
+              </svg>
+              {answerHere && answerLinesOnNewest.length > 0 && (
+                <svg className={styles.lines} data-part="placed-answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="答えの線">
+                  {answerLinesOnNewest.map((line, index) => (
+                    <DrawnLine key={index} line={line} />
+                  ))}
+                </svg>
+              )}
+              {answerHere && answerLines.length > 0 && (
+                <svg className={styles.lines} data-part="answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="置く前の答えの線">
+                  {answerLines.map((line, index) => (
+                    <DrawnLine key={index} line={line} />
+                  ))}
+                </svg>
+              )}
+            </>
+          )
           return (
             <figure key={version.number} className={styles.version} data-part="version">
               <figcaption>{`版 ${version.number}`}</figcaption>
@@ -213,9 +305,27 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                 data-answer-screen={answerHere || undefined}
                 role="group"
                 aria-label={`版 ${version.number} の画面`}
+                // HTML は、選んだ幅より大きくはしない（レビューの場と同じ）
+                style={version.htmlWidth ? { maxWidth: HTML_SIZES[version.htmlWidth].width } : undefined}
                 {...(answerHere && drawingAnswer ? drawHandlers : {})}
               >
-                {version.fileUrl && (
+                {/* HTML の版は、HTML のまま出す（決まり「HTML の置き方」）。線は、中身と一緒に動く層に置く */}
+                {version.fileUrl && version.htmlWidth && (
+                  <VersionHtml
+                    src={version.fileUrl}
+                    width={version.htmlWidth}
+                    title={`版 ${version.number} の画面（${version.fileName}）`}
+                    touchable={!(answerHere && drawingAnswer)}
+                    resetKey={answerHere ? resetKey : 0}
+                    onLoad={() => {
+                      if (answerHere) setShownImage(version.fileUrl)
+                    }}
+                    layerRef={answerHere ? layer : undefined}
+                  >
+                    {overlay}
+                  </VersionHtml>
+                )}
+                {version.fileUrl && !version.htmlWidth && (
                   <img
                     className={styles.image}
                     src={version.fileUrl}
@@ -225,20 +335,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                     onLoad={answerHere ? () => setShownImage(version.fileUrl) : undefined}
                   />
                 )}
-                <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="気づきの線">
-                  {version.lines ? (
-                    version.lines.map((line, index) => <DrawnLine key={index} line={line} />)
-                  ) : (
-                    <ellipse cx="40" cy="35" rx="14" ry="10" fill="none" stroke="#e53935" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  )}
-                </svg>
-                {answerHere && answerLines.length > 0 && (
-                  <svg className={styles.lines} data-part="answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="置く前の答えの線">
-                    {answerLines.map((line, index) => (
-                      <DrawnLine key={index} line={line} />
-                    ))}
-                  </svg>
-                )}
+                {!version.htmlWidth && overlay}
               </div>
             </figure>
           )
@@ -287,7 +384,9 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
         <ol className={styles.answerList} data-part="answers">
           {answers.map((answer) => {
             // 線がある答えは、線を描いた版の画面を小さく出し、その上に線を出す
-            const version = answer.lines.length > 0 ? place?.versions.find((one) => one.number === answer.versionNumber) : undefined
+            const found = answer.lines.length > 0 ? place?.versions.find((one) => one.number === answer.versionNumber) : undefined
+            // HTML の版は、小さな画面には出さない（線だけを出す）
+            const version = found?.kind === 'html' ? undefined : found
             return (
               <li key={answer.number} data-part="answer">
                 {answer.lines.length > 0 && (
@@ -335,6 +434,13 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
           {answerMessage}
         </p>
       </section>
+
+      {/* 明かりが点いた時の案内役。画面の右下の端に出て、3秒で消える */}
+      {guideShown && (
+        <figure className={styles.guide} data-part="light-guide" role="status" aria-label="明かりが点きました">
+          <img src={guide} alt="案内役のキャラクター" width={96} height={96} />
+        </figure>
+      )}
     </main>
   )
 }
