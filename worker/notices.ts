@@ -40,7 +40,7 @@ const toData = (row: NoticeRow): NoticeData => ({
 
 /**
  * 気づきを置く。POST /api/places/:placeId/notices
- * 本文は JSON（{ lines, word }）。X-Name は、置く人の名前（encodeURIComponent した物）。
+ * 本文は JSON（{ lines, word, versionNumber }）。versionNumber は、描いた版（無くてもよい）。X-Name は、置く人の名前（encodeURIComponent した物）。
  * 置くのは、その場の、いちばん新しい版。番号は、その場で置いた順に 1 から。
  */
 export async function placeNotice(placeId: string, request: Request, env: Env): Promise<Response> {
@@ -63,20 +63,28 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
   const checked = checkNotice(value)
   if (!checked.ok) return refuse(400, checked.error)
 
+  // 描いた版（versionNumber）。送られた時は、それがまだ、いちばん新しい版の時だけ置く（決まり「直した画面」）
+  const { versionNumber } = value as { versionNumber?: unknown }
+  if (versionNumber !== undefined && !(Number.isInteger(versionNumber) && (versionNumber as number) > 0)) return refuse(400, 'bad_notice')
+
   const latest = await env.DB.prepare('SELECT MAX(number) AS number FROM versions WHERE place_id = ?')
     .bind(placeId)
     .first<{ number: number | null }>()
   if (latest?.number == null) return refuse(404, 'not_found')
+  const drawnOn = (versionNumber as number | undefined) ?? latest.number
 
-  // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）
+  // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）。
+  // 描いた版が、書く時にもまだ、いちばん新しい版かも、同じ文で確かめる（その間にほかの人が版を足したら、書かない）
   const row = await env.DB.prepare(
     `INSERT INTO notices (place_id, number, version_number, lines, word, created_at, created_by)
-     VALUES (?, (SELECT COALESCE(MAX(number), 0) + 1 FROM notices WHERE place_id = ?), ?, ?, ?, ?, ?)
+     SELECT ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM notices WHERE place_id = ?), ?, ?, ?, ?, ?
+     WHERE (SELECT MAX(number) FROM versions WHERE place_id = ?) = ?
      RETURNING ${NOTICE_COLUMNS}`,
   )
-    .bind(placeId, placeId, latest.number, JSON.stringify(checked.notice.lines), checked.notice.word, new Date().toISOString(), createdBy)
+    .bind(placeId, placeId, drawnOn, JSON.stringify(checked.notice.lines), checked.notice.word, new Date().toISOString(), createdBy, placeId, drawnOn)
     .first<NoticeRow>()
-  if (!row) throw new Error('気づきを書けませんでした')
+  // 描いた後に、新しい版が足された
+  if (!row) return refuse(409, 'stale_version')
   return Response.json(toData(row), { status: 201 })
 }
 
