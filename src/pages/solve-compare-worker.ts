@@ -10,12 +10,15 @@ export type CompareImagesResponse = { comparison: Comparison | null }
 async function pixelsOf(file: Blob): Promise<Pixels | null> {
   try {
     const bitmap = await createImageBitmap(file)
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-    const context = canvas.getContext('2d')
-    if (!context) return null
-    context.drawImage(bitmap, 0, 0)
-    bitmap.close()
-    return context.getImageData(0, 0, canvas.width, canvas.height)
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const context = canvas.getContext('2d')
+      if (!context) return null
+      context.drawImage(bitmap, 0, 0)
+      return context.getImageData(0, 0, canvas.width, canvas.height)
+    } finally {
+      bitmap.close()
+    }
   } catch {
     return null
   }

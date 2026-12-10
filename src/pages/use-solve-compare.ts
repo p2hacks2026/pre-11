@@ -43,27 +43,35 @@ export type SolveCompare = {
   measuring: boolean
 }
 
+/** 画像を比べるのを待つ長さ。過ぎたら、比べるのをやめる（候補は空になる） */
+const IMAGE_WAIT_MS = 30_000
+
 /** 前の版のファイルを読む */
-async function readBefore(version: Version): Promise<Blob> {
-  const response = await fetch(version.fileUrl)
-  if (!response.ok) throw new Error(`file ${response.status}`)
-  return response.blob()
+function readBeforeWith(signal: AbortSignal): CompareTools['readBefore'] {
+  return async (version) => {
+    const response = await fetch(version.fileUrl, { signal })
+    if (!response.ok) throw new Error(`file ${response.status}`)
+    return response.blob()
+  }
 }
 
-/** 画像を2つ、Web Worker で比べる。止めた時は、Worker を止めて、断る */
+/** 画像を2つ、Web Worker で比べる。止めた時と、時間が過ぎた時は、Worker を止めて、断る */
 function compareImagesIn(signal: AbortSignal): CompareTools['compareImages'] {
   return (before, after, notices) =>
     new Promise<Comparison>((resolve, reject) => {
+      if (signal.aborted) return reject(new Error('aborted'))
       const worker = new Worker(new URL('./solve-compare-worker.ts', import.meta.url), { type: 'module' })
+      const timer = setTimeout(() => fail('timeout'), IMAGE_WAIT_MS)
       const finish = () => {
+        clearTimeout(timer)
         worker.terminate()
         signal.removeEventListener('abort', stop)
       }
-      const stop = () => {
+      const fail = (reason: string) => {
         finish()
-        reject(new Error('aborted'))
+        reject(new Error(reason))
       }
-      if (signal.aborted) return stop()
+      const stop = () => fail('aborted')
       signal.addEventListener('abort', stop)
       worker.addEventListener('message', (event: MessageEvent<CompareImagesResponse>) => {
         finish()
@@ -71,10 +79,8 @@ function compareImagesIn(signal: AbortSignal): CompareTools['compareImages'] {
         if (comparison) resolve(comparison)
         else reject(new Error('failed'))
       })
-      worker.addEventListener('error', () => {
-        finish()
-        reject(new Error('failed'))
-      })
+      worker.addEventListener('error', () => fail('failed'))
+      worker.addEventListener('messageerror', () => fail('failed'))
       const request: CompareImagesRequest = { before, after, notices }
       worker.postMessage(request)
     })
@@ -88,7 +94,7 @@ export function useSolveCompare({ before, after, bulbs }: CompareInput): SolveCo
   const [done, setDone] = useState<Done | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    const tools: CompareTools = { readBefore, layoutOf: measureHtml, compareImages: compareImagesIn(controller.signal) }
+    const tools: CompareTools = { readBefore: readBeforeWith(controller.signal), layoutOf: measureHtml, compareImages: compareImagesIn(controller.signal) }
     const finish = (comparison: Comparison | null) => {
       if (!controller.signal.aborted) setDone({ before, after, notices, comparison })
     }

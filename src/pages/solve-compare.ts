@@ -37,6 +37,8 @@ export async function compareScreens(before: Version, after: AfterScreen, notice
   }
   const file = await tools.readBefore(before)
   if (after.kind === 'image') return tools.compareImages(file, after.file, notices)
-  const [prev, next] = await Promise.all([tools.layoutOf(file, before.htmlWidth ?? 'phone'), tools.layoutOf(after.file, after.htmlWidth ?? 'phone')])
+  // 修正後の出る幅が無い時は、前の版と同じ幅（版にする時の決め方 htmlWidthFor と同じ）
+  const beforeWidth = before.htmlWidth ?? 'phone'
+  const [prev, next] = await Promise.all([tools.layoutOf(file, beforeWidth), tools.layoutOf(after.file, after.htmlWidth ?? beforeWidth)])
   return compareVersions({ kind: 'html', layout: prev }, { kind: 'html', layout: next }, notices)
 }

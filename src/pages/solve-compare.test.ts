@@ -102,6 +102,12 @@ describe('比べる物を集める', () => {
     expect(result.candidates).toEqual([1])
   })
 
+  it('修正後に出る幅が無い時は、前の版と同じ幅で測る（版にする時と同じ）', async () => {
+    const { calls, made } = tools(layout(button('送る')), layout(button('送る')))
+    await compareScreens(version('html', 'pc'), afterOf('html'), toCandidateNotices([onButton]), made)
+    expect(calls).toEqual(['read 3', 'layout before pc', 'layout after pc'])
+  })
+
   it('HTML の地図を測れなかった時は、比べない（候補は空）', async () => {
     const { made } = tools(layout(button('送る')), null)
     const result = await compareScreens(version('html', 'phone'), afterOf('html', 'phone'), toCandidateNotices([onButton]), made)
