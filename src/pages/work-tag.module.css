@@ -3,6 +3,7 @@
 
 .wrap {
   display: inline-flex;
+  max-width: 100%;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
@@ -16,6 +17,7 @@
   border-radius: 4px;
   font: inherit;
   font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }
 
 .tag {

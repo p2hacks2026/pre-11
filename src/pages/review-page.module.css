@@ -288,13 +288,17 @@
   outline: 3px solid var(--light);
 }
 
-/* 札の置き場所（「取り組み中」など）。カードの右上に出る */
+/* 札の置き場所（「取り組み中」など）。カードの右上に、上の端にかけて出る。
+   長い名前の札が折り返しても、番号や一言を隠さないように、下の中身を押し下げる */
 .cardTags {
-  position: absolute;
-  top: -14px;
-  right: 0;
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
+  margin-top: -14px;
+}
+
+.cardTags:empty {
+  display: none;
 }
 
 .cardBody {
