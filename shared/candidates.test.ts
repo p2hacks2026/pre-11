@@ -1,0 +1,234 @@
+import { describe, expect, test } from 'vitest'
+import { type CandidateNotice, type CandidateVersion, type Pixels, MAX_PIXELS, candidateNumbers, judgeCandidates, partAt, workingSize } from './candidates.ts'
+import type { Layout, Part } from './layout.ts'
+
+// ---------------------------------------------------------------- 画像の版の見本
+
+/** 種を決めた乱数（mulberry32） */
+function random(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+type Rgb = [number, number, number]
+const WHITE: Rgb = [255, 255, 255]
+const PAPER: Rgb = [0xef, 0xe9, 0xdc]
+const MAIN: Rgb = [0x62, 0x68, 0xce]
+const NIGHT: Rgb = [0x34, 0x38, 0x57]
+const LIGHT: Rgb = [0xff, 0xe9, 0x33]
+const INK: Rgb = [40, 40, 40]
+
+const W = 360
+const H = 640
+/** カード i の四角（画面の見本は、頭の帯と、カード5枚） */
+const card = (i: number) => ({ x: 16, y: 80 + i * 110, w: 328, h: 90 })
+/** カード i の真ん中の、割合の点 */
+const cardCenter = (i: number): [number, number] => {
+  const c = card(i)
+  return [((c.x + c.w / 2) / W) * 100, ((c.y + c.h / 2) / H) * 100]
+}
+
+/** 画面の見本を描く。fills はカードごとの地の色。band は、上に足す帯の高さ（全体が下へずれる） */
+function screen({ fills = {}, band = 0 }: { fills?: Record<number, Rgb>; band?: number } = {}): Pixels {
+  const page = new Uint8ClampedArray(W * H * 4)
+  const put = (x: number, y: number, [r, g, b]: Rgb) => {
+    const p = (y * W + x) * 4
+    page[p] = r
+    page[p + 1] = g
+    page[p + 2] = b
+    page[p + 3] = 255
+  }
+  const rect = (x0: number, y0: number, w: number, h: number, color: Rgb) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) put(x, y, color)
+  }
+  // 字のような点の並び（行ごとに、ばらばらの長さの「語」）
+  const text = (x0: number, y0: number, w: number, rows: number, color: Rgb, seed: number) => {
+    const r = random(seed)
+    for (let row = 0; row < rows; row++) {
+      let x = x0
+      const y = y0 + row * 16
+      while (x < x0 + w - 8) {
+        const word = 4 + Math.floor(r() * 6)
+        for (let k = 0; k < word && x < x0 + w; k++, x += 7) {
+          for (let dy = 0; dy < 10; dy++) for (let dx = 0; dx < 5; dx++) if (r() < 0.55) put(x + dx, y + dy, color)
+        }
+        x += 9
+      }
+    }
+  }
+  rect(0, 0, W, H, WHITE)
+  rect(0, 0, W, 56, MAIN)
+  text(16, 20, 200, 1, WHITE, 1)
+  for (let i = 0; i < 5; i++) {
+    const c = card(i)
+    rect(c.x, c.y, c.w, c.h, fills[i] ?? PAPER)
+    text(c.x + 12, c.y + 14, c.w - 24, 4, INK, 10 + i)
+  }
+  if (band === 0) return { width: W, height: H, data: page }
+  // 上に帯を足し、全体を下へずらす（下の端は切れる）
+  const out = new Uint8ClampedArray(W * H * 4)
+  const bandPage = new Uint8ClampedArray(W * band * 4)
+  for (let i = 0; i < W * band; i++) bandPage.set([...NIGHT, 255], i * 4)
+  out.set(bandPage, 0)
+  out.set(page.subarray(0, W * (H - band) * 4), W * band * 4)
+  return { width: W, height: H, data: out }
+}
+
+/** 縦と横を k 倍にした画像（画素を k×k に並べる） */
+function enlarge(pixels: Pixels, k: number): Pixels {
+  const { width, height, data } = pixels
+  const out = new Uint8ClampedArray(width * k * height * k * 4)
+  for (let y = 0; y < height * k; y++) {
+    for (let x = 0; x < width * k; x++) {
+      const s = ((Math.floor(y / k) * width) + Math.floor(x / k)) * 4
+      out.set([data[s], data[s + 1], data[s + 2], data[s + 3]], (y * width * k + x) * 4)
+    }
+  }
+  return { width: width * k, height: height * k, data: out }
+}
+
+const image = (pixels: Pixels): CandidateVersion => ({ kind: 'image', pixels })
+const notice = (number: number, point: [number, number]): CandidateNotice => ({ number, point })
+
+// 気づき 1 はカード 1、2 はカード 3、3 はカード 4 の真ん中。4 は頭の帯、5 はカード 2 と 3 の間の白い所（どのカードからも 10 画素）
+const NOTICES = [notice(1, cardCenter(1)), notice(2, cardCenter(3)), notice(3, cardCenter(4)), notice(4, [80, 4]), notice(5, [50, ((80 + 3 * 110 - 10) / H) * 100])]
+
+describe('画像の版（決まり「解決の候補」）', () => {
+  test('確かめる項目: 電球の下の四角の色だけを変えた → その気づきが選ばれている', () => {
+    const result = judgeCandidates(image(screen()), image(screen({ fills: { 1: LIGHT } })), NOTICES)
+    expect(result.find((j) => j.number === 1)).toEqual({ number: 1, verdict: 'changed', reason: 'near_change' })
+    expect(candidateNumbers(image(screen()), image(screen({ fills: { 1: LIGHT } })), NOTICES)).toEqual([1])
+  })
+
+  test('確かめる項目: 電球から離れた所だけを変えた → その気づきは選ばれていない', () => {
+    // カード 4 だけを変える。気づき 1（カード 1）は選ばれず、カード 4 の上の気づき 3 だけが選ばれる
+    const result = judgeCandidates(image(screen()), image(screen({ fills: { 4: LIGHT } })), NOTICES)
+    expect(result.find((j) => j.number === 1)).toEqual({ number: 1, verdict: 'unchanged', reason: 'far' })
+    expect(candidateNumbers(image(screen()), image(screen({ fills: { 4: LIGHT } })), NOTICES)).toEqual([3])
+  })
+
+  test('確かめる項目: 上に帯を足して、全体が下へずれただけ → どの気づきも選ばれていない', () => {
+    const result = judgeCandidates(image(screen()), image(screen({ band: 40 })), NOTICES)
+    expect(result.filter((j) => j.verdict === 'changed')).toEqual([])
+    // 頭の帯とカードの上の気づきは、ずれを測って「変わっていない」と決まる
+    expect(result.find((j) => j.number === 1)?.verdict).toBe('unchanged')
+    expect(result.find((j) => j.number === 4)?.verdict).toBe('unchanged')
+  })
+
+  test('帯でずれ、電球の下の四角の色も変えた → ずれを戻して、その気づきだけが選ばれる', () => {
+    const before = screen()
+    const after = screen({ band: 40, fills: { 1: LIGHT } })
+    expect(candidateNumbers(image(before), image(after), NOTICES)).toEqual([1])
+  })
+
+  test('帯で、画面の下へ押し出された所の気づきは、ずれを測れなかった所として選ばれない', () => {
+    // 前の画面のいちばん下の 40 画素は、後の画面に無い
+    const bottom = notice(9, [50, 99.5])
+    expect(judgeCandidates(image(screen()), image(screen({ band: 40 })), [bottom])).toEqual([{ number: 9, verdict: 'unsure', reason: 'unseen' }])
+  })
+
+  test('同じ画像 → どの気づきも選ばれない', () => {
+    expect(candidateNumbers(image(screen()), image(screen()), NOTICES)).toEqual([])
+  })
+
+  test('縦と横が2倍の、同じ絵の画像 → 同じ大きさに縮めて比べ、選ばれない。色を変えた所は選ばれる', () => {
+    expect(candidateNumbers(image(screen()), image(enlarge(screen(), 2)), NOTICES)).toEqual([])
+    expect(candidateNumbers(image(screen()), image(enlarge(screen({ fills: { 4: LIGHT } }), 2)), NOTICES)).toEqual([3])
+  })
+
+  test('大きい画像は、MAX_PIXELS 以下に縮めてから測る', () => {
+    const big = enlarge(screen(), 3)
+    const size = workingSize(big.width, big.height)
+    expect(size.width * size.height).toBeLessThanOrEqual(MAX_PIXELS * 1.01)
+    expect(candidateNumbers(image(big), image(enlarge(screen({ fills: { 1: LIGHT } }), 3)), NOTICES)).toEqual([1])
+  })
+
+  test('縦横の比が違う画像 → 重ねられないので、決められない', () => {
+    const tall: Pixels = { width: W, height: H + 100, data: new Uint8ClampedArray(W * (H + 100) * 4).fill(255) }
+    expect(judgeCandidates(image(screen()), image(tall), [NOTICES[0]])).toEqual([{ number: 1, verdict: 'unsure', reason: 'size_mismatch' }])
+  })
+
+  test('画素が無い版 → 決められない', () => {
+    expect(judgeCandidates(image(screen()), { kind: 'image', pixels: null }, [NOTICES[0]])).toEqual([{ number: 1, verdict: 'unsure', reason: 'no_pixels' }])
+  })
+})
+
+// ---------------------------------------------------------------- HTML の版の見本
+
+const part = (tag: string, text: string, x: number, y: number, w: number, h: number): Part => ({ tag, text, x, y, w, h })
+const layout = (...parts: Part[]): Layout => ({ width: 400, height: 800, parts })
+const html = (l: Layout | null): CandidateVersion => ({ kind: 'html', layout: l })
+// 電球は、ボタン (100, 200, 120, 40) の上。気づき 2 は、文字の段落の上
+const BUTTON = part('button', '新しく始める', 100, 200, 120, 40)
+const PARAGRAPH = part('p', '説明の文', 20, 400, 360, 60)
+const PREV = layout(BUTTON, PARAGRAPH)
+const ON_BUTTON = notice(1, [(160 / 400) * 100, (220 / 800) * 100])
+const ON_PARAGRAPH = notice(2, [(200 / 400) * 100, (430 / 800) * 100])
+
+describe('HTML の版（決まり「解決の候補」）', () => {
+  test('確かめる項目: ボタンの文字だけを変えた → 選ばれている', () => {
+    const next = layout(part('button', '始める', 100, 200, 120, 40), PARAGRAPH)
+    expect(judgeCandidates(html(PREV), html(next), [ON_BUTTON, ON_PARAGRAPH])).toEqual([
+      { number: 1, verdict: 'changed', reason: 'gone' },
+      { number: 2, verdict: 'unchanged', reason: 'same' },
+    ])
+  })
+
+  test('確かめる項目: ボタンを消した → 選ばれている', () => {
+    expect(candidateNumbers(html(PREV), html(layout(PARAGRAPH)), [ON_BUTTON, ON_PARAGRAPH])).toEqual([1])
+  })
+
+  test('確かめる項目: ボタンを動かしただけ → 選ばれていない', () => {
+    const next = layout(part('button', '新しく始める', 180, 520, 120, 40), PARAGRAPH)
+    expect(judgeCandidates(html(PREV), html(next), [ON_BUTTON])).toEqual([{ number: 1, verdict: 'unchanged', reason: 'moved' }])
+  })
+
+  test('確かめる項目: ボタンの大きさだけを変えた → 選ばれている', () => {
+    const next = layout(part('button', '新しく始める', 100, 200, 160, 48), PARAGRAPH)
+    expect(judgeCandidates(html(PREV), html(next), [ON_BUTTON])).toEqual([{ number: 1, verdict: 'changed', reason: 'resized' }])
+  })
+
+  test('大きさの小数の測り違い（1px 未満）は、変わったと数えない', () => {
+    const next = layout(part('button', '新しく始める', 100.4, 200, 120.6, 40.3), PARAGRAPH)
+    expect(candidateNumbers(html(PREV), html(next), [ON_BUTTON])).toEqual([])
+  })
+
+  test('背景だけの所の気づきは、部品が無いので選ばない', () => {
+    expect(judgeCandidates(html(PREV), html(layout(PARAGRAPH)), [notice(3, [5, 5])])).toEqual([{ number: 3, verdict: 'unchanged', reason: 'background' }])
+  })
+
+  test('気づきに結び付いた部品（anchor）を持っている時は、点からでなく、それで決める', () => {
+    // 点は段落の上だが、結び付いた部品はボタン（付いてきた先など）。ボタンを消すと選ばれる
+    const withAnchor: CandidateNotice = { number: 2, point: ON_PARAGRAPH.point, anchor: BUTTON }
+    expect(candidateNumbers(html(PREV), html(layout(PARAGRAPH)), [withAnchor])).toEqual([2])
+    // 背景だけ（null）と分かっている気づきは、点の下に部品があっても選ばない
+    expect(candidateNumbers(html(PREV), html(layout()), [{ number: 1, point: ON_BUTTON.point, anchor: null }])).toEqual([])
+  })
+
+  test('部品の地図が無い版 → 決められない', () => {
+    expect(judgeCandidates(html(PREV), html(null), [ON_BUTTON])).toEqual([{ number: 1, verdict: 'unsure', reason: 'no_layout' }])
+  })
+
+  test('押した所に重なる部品のうち、いちばん小さい物に結び付く', () => {
+    const inner = part('span', '小さい', 140, 210, 40, 20)
+    expect(partAt(layout(BUTTON, inner), ON_BUTTON.point)).toBe(inner)
+    expect(partAt(layout(BUTTON, inner), [1, 1])).toBeNull()
+  })
+})
+
+describe('種類が違う時', () => {
+  test('画像 → HTML、HTML → 画像 は、道具は選ばない（「解決」を押したカードの気づきだけが、画面の側で選ばれる）', () => {
+    expect(candidateNumbers(image(screen()), html(PREV), [ON_BUTTON])).toEqual([])
+    expect(judgeCandidates(html(PREV), image(screen()), [ON_BUTTON])).toEqual([{ number: 1, verdict: 'unsure', reason: 'kind_mismatch' }])
+  })
+
+  test('気づきが無い時は、空', () => {
+    expect(candidateNumbers(image(screen()), image(screen({ band: 40 })), [])).toEqual([])
+  })
+})
