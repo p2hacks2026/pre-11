@@ -73,6 +73,18 @@ describe('決まり「ミニメモ」（受け口）', () => {
     expect(await sketchOf(env, placeId)).toEqual([pen('#000000'), pen('#1e88e5', 30), pen('#fdd835', 50)])
   })
 
+  it('気づきの線が大きくて、足すと表の1行に入りきらない時も、500 ではなく、409 と memo_full', async () => {
+    const { env } = fakeEnv()
+    const placeId = await placeWithNotice(env)
+    // 置いた線が、とても大きい気づき（受け口に直接送った物など）
+    await env.DB.prepare('UPDATE notices SET lines = ? WHERE place_id = ? AND number = 1')
+      .bind(JSON.stringify([{ color: '#e53935', width: 2, points: Array.from({ length: 150_000 }, () => [10, 10]) }]), placeId)
+      .run()
+    const refused = await handle(memo(placeId, [pen('#000000')]), env)
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: 'memo_full' })
+  })
+
   it('200本あるミニメモに、もう1本足そうとすると、どの線も足されず、409 と memo_full', async () => {
     const { env } = fakeEnv()
     const placeId = await placeWithNotice(env)

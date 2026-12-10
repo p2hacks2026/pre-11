@@ -26,7 +26,7 @@ export type NoticeInput = { lines: Line[]; word: string; sketch: Line[] }
 /** ミニメモの線の数の上限（決まり「ミニメモ」）。1つのミニメモに、200本まで */
 export const MEMO_MAX_LINES = 200
 
-/** ミニメモの絵の大きさの上限（バイト。線の点が、とても多い時に、表の1行に入りきらなくならないように） */
+/** ミニメモに描き足せる、気づき1行の大きさの上限（線・一言・絵の合計。線の点が、とても多い時に、表の1行に入りきらなくならないように） */
 export const MEMO_MAX_BYTES = 1_500_000
 
 /**

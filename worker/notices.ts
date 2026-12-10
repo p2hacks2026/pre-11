@@ -458,7 +458,7 @@ export async function addMemo(placeId: string, noticeNumber: number, request: Re
   const now = new Date().toISOString()
   const updated = await env.DB.prepare(
     `UPDATE notices SET sketch = CASE WHEN json_array_length(sketch) = 0 THEN ?1 ELSE substr(sketch, 1, length(sketch) - 1) || ',' || substr(?1, 2) END
-     WHERE place_id = ?2 AND number = ?3 AND json_array_length(sketch) + ?4 <= ?5 AND length(sketch) + length(?1) <= ?6
+     WHERE place_id = ?2 AND number = ?3 AND json_array_length(sketch) + ?4 <= ?5 AND length(lines) + length(word) + length(sketch) + length(?1) <= ?6
      RETURNING number`,
   )
     .bind(added, placeId, noticeNumber, checked.lines.length, MEMO_MAX_LINES, MEMO_MAX_BYTES)
