@@ -15,7 +15,7 @@ function boxIn(element: Element, origin: { left: number; top: number }): Box {
 }
 
 /** 面の中の、版ごとの印とカードを測る */
-function measure(board: HTMLElement): { lines: GlowLine[]; width: number; height: number } {
+function measure(board: HTMLElement, layer: SVGSVGElement | null): { lines: GlowLine[]; width: number; height: number } {
   const rect = board.getBoundingClientRect()
   // 面を送った分を足して、送っても変わらない座標にする
   const origin = { left: rect.left + board.clientLeft - board.scrollLeft, top: rect.top + board.clientTop - board.scrollTop }
@@ -39,7 +39,17 @@ function measure(board: HTMLElement): { lines: GlowLine[]; width: number; height
       },
     ]
   })
-  return { lines: glowLines(versions), width: board.scrollWidth, height: board.scrollHeight }
+  // 面の中身の大きさ。層そのものの大きさを数えないように、測る間だけ、層を 0 にする（面が狭くなった時に、層が面を広げたままにしない）
+  if (layer) {
+    layer.style.width = '0'
+    layer.style.height = '0'
+  }
+  const size = { width: board.scrollWidth, height: board.scrollHeight }
+  if (layer) {
+    layer.style.width = ''
+    layer.style.height = ''
+  }
+  return { lines: glowLines(versions), ...size }
 }
 
 export default function GlowLines({ board }: Props) {
@@ -55,7 +65,7 @@ export default function GlowLines({ board }: Props) {
       frame = 0
       // 後から足された版やカードの大きさも見る（同じ物を2度見ても、1つと数える）
       for (const child of element.querySelectorAll('[data-part="version"], [data-part="version-screen"], [data-part="cards"]')) sizes.observe(child)
-      const next = measure(element)
+      const next = measure(element, layer.current)
       // 変わった時だけ描き直す（描き直しで、また測り直さないように）
       const key = JSON.stringify(next)
       if (key === last) return
