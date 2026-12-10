@@ -59,7 +59,7 @@ export function bulbsOnLatest(notices: Notice[], latestNumber: number | undefine
 }
 
 /** 割合を、画面の中（0〜100）に収める（動かした先が、画面の外に出た時も、電球は画面の端に出す） */
-const clampPoint = ([x, y]: Point): Point => [Math.min(100, Math.max(0, x)), Math.min(100, Math.max(0, y))]
+export const clampPoint = ([x, y]: Point): Point => [Math.min(100, Math.max(0, x)), Math.min(100, Math.max(0, y))]
 
 /** 気づきの数（解決していない物）と、灯った明かりの数（解決した物）。いくつもの版に出ている気づきも、1つと数える */
 export function countNotices(notices: Notice[]): { open: number; lit: number } {

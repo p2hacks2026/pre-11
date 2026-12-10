@@ -220,21 +220,6 @@ export async function placeNotice(placeId: string, notice: NoticeInput, name: st
   return data as Notice
 }
 
-/** 「直す!」を付ける（fixed が true）・外す（false）。変えた後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function setFixed(placeId: string, noticeNumber: number, fixed: boolean, name: string): Promise<Notice> {
-  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/fix`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Name': encodeURIComponent(name),
-    },
-    body: JSON.stringify({ fixed }),
-  })
-  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
-  if (!response.ok || typeof data.fixed !== 'boolean') throw new Error(data.error ?? 'failed')
-  return data as Notice
-}
-
 /** 「!」を足す。足した後の気づきを返す（同じ名前の2回目は、数が変わらない気づきが返る）。断られた時は、理由（error の語）を持ったエラーを投げる */
 export async function addBang(placeId: string, noticeNumber: number, name: string): Promise<Notice> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/bangs`, {

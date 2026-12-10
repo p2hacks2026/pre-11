@@ -1,6 +1,6 @@
 /* 画面「気づきの詳細」の見た目。レビューの場の上に重ねて出す（ポップアップ）。
-   詳細の絵が無いので、色と形は、レビューの場（#58 で絵に合わせた物）に揃える（#343857・#EFE9DC・#6268CE）。
-   並び: 上に番号と「閉じる」（送っても見える）、版の画面、気づきの一言と数とボタン、答え、答えを置く所。 */
+   詳細の絵が無いので、色と形は、レビューの場に揃える（夜 #343857、紙 #EFE9DC、主 #6268CE、明かり #FFE933）。
+   並び: 上に番号と「閉じる」（送っても見える）、前と後の画面、気づきの一言と名前と数、返信。 */
 
 /* 後ろのレビューの場を暗くする所。重ねた物は、この中で縦に送る */
 .backdrop {
@@ -62,105 +62,90 @@
   box-sizing: border-box;
 }
 
-.page button,
-.linkButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--blue);
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-/* 番号と「閉じる」。重ねた物を送っても、上に残る */
 .header {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 1;
   display: flex;
-  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  margin: 0 -16px;
-  padding: 12px 16px;
-  border-radius: 12px 12px 0 0;
-  background: var(--night);
-  color: var(--paper);
-}
-
-@media (max-width: 600px) {
-  .header {
-    margin: 0 -12px;
-    padding: 10px 12px;
-    border-radius: 0;
-  }
+  gap: 12px;
+  padding: 12px 0;
+  background: var(--paper);
 }
 
 .noticeNumber {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
 }
 
-/* 2つの版の画面が、横に並ぶ。狭い時は、縦に並ぶ */
-.versions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.linkButton {
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
 }
 
-.version {
-  flex: 1 1 280px;
-  min-width: 0;
+.message {
   margin: 0;
+  font-weight: 700;
 }
 
-.version figcaption {
-  margin-bottom: 4px;
-  font-weight: 600;
+/* 前の画面と、後の画面を並べる */
+.versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
 }
 
-.screen {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border: 1px dashed #888;
-  background: #fff;
-}
-
-/* 版の画像がある時は、画像の形に合わせる */
-.hasImage {
-  aspect-ratio: auto;
-}
-
-.image {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.lines {
+.bulb {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+  line-height: 0;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 6px #ffe933) drop-shadow(0 1px 2px rgb(0 0 0 / 50%));
 }
 
 .notice,
 .answers {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.word {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.facts div {
+  display: flex;
   gap: 8px;
-  padding: 12px;
-  border-radius: 10px;
-  background: #fff;
+}
+
+.facts dt {
+  color: #6b6d85;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.sketch {
+  width: min(240px, 100%);
 }
 
 .answers h2 {
@@ -168,143 +153,22 @@
   font-size: 1rem;
 }
 
-.word {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin: 0;
-}
-
-.facts div {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-}
-
-.facts dt {
-  font-size: 0.85rem;
-  color: #555;
-}
-
-.facts dd {
-  margin: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.buttons,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: flex-end;
-}
-
 .answerList {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
-  padding-left: 1.5em;
+  padding: 0;
+  list-style: none;
+}
+
+.answerList li {
+  padding-top: 10px;
+  border-top: 1px solid rgb(52 56 87 / 20%);
 }
 
 .author {
-  font-size: 0.85rem;
-  color: #555;
-}
-
-.field {
-  display: flex;
-  flex: 1 1 220px;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.85rem;
-  color: #555;
-}
-
-.field input {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px;
-  border: 1px solid #888;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 1rem;
-  color: #222;
-}
-
-/* 明かりを変えられなかった時の文。出ていない時は、場所を取らない */
-.message {
-  margin: 0;
-  font-size: 0.9rem;
-  color: #c62828;
-}
-
-.message:empty {
-  display: none;
-}
-
-/* 答えを描いている間の画面。指でなぞっても、画面が動かない（2本の指で広げるのは、できる） */
-.drawing {
-  outline: 3px solid #1e88e5;
-  outline-offset: 2px;
-  cursor: crosshair;
-  touch-action: pinch-zoom;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-/* 答えの一覧の、線を描いた版の小さな画面 */
-.answerScreen {
-  max-width: 240px;
-}
-
-/* 「答えを描く」を押している間 */
-.actions button[aria-pressed='true'] {
-  outline: 3px solid #1e88e5;
-  outline-offset: 2px;
-}
-
-/* 明かりが点いた時の案内役（決まり「案内役」）。画面の右下の端に出る */
-.guide {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 10;
-  margin: 0;
-  pointer-events: none;
-}
-
-.guide img {
   display: block;
-  width: 96px;
-  height: 96px;
-}
-
-/* 「直す!」の札（決まり「「直す!」」）。番号の横に出る */
-.fixTag {
-  display: inline-block;
-  margin-left: 10px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #2e7d32;
-  color: #fff;
+  color: #6b6d85;
   font-size: 0.8rem;
-  font-weight: 700;
-  vertical-align: middle;
-}
-
-/* ミニスペースの絵（決まり「ミニスペース」）。絵が無い時は、何も出ない */
-.sketch {
-  max-width: 320px;
-}
-
-.sketch:empty {
-  display: none;
 }

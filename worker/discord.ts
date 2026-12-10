@@ -10,7 +10,6 @@ export type DiscordEvent =
   | { kind: 'place_created'; by: string }
   | { kind: 'notice_placed'; by: string; notice: number }
   | { kind: 'answer_placed'; by: string; notice: number }
-  | { kind: 'fix_added'; by: string; notice: number }
   | { kind: 'solved'; by: string; notice: number }
   | { kind: 'version_added'; by: string; version: number }
   | { kind: 'latest_imported'; by: string; version: number }
@@ -24,8 +23,6 @@ function whatOf(event: DiscordEvent): string {
       return `気づき ${event.notice} を置きました`
     case 'answer_placed':
       return `気づき ${event.notice} に返信を置きました`
-    case 'fix_added':
-      return `気づき ${event.notice} に「直す!」を付けました`
     case 'solved':
       return `気づき ${event.notice} を解決しました`
     case 'version_added':

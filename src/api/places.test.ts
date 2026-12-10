@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CreatePlaceError, addBang, createPlace, fetchHistory, fetchPlace, openPlace, placeNotice, setFixed } from './places.ts'
+import { CreatePlaceError, addBang, createPlace, fetchHistory, fetchPlace, openPlace, placeNotice } from './places.ts'
 
 // 通信（fetch）を、まねに差し替えて、何を送るか・返事をどう読むかを確かめる。
 
@@ -103,25 +103,6 @@ describe('場を読む（fetchPlace）', () => {
   it('ほかの失敗（500 など）は、エラーを投げる', async () => {
     fakeFetch(Response.json({ error: 'broken' }, { status: 500 }))
     await expect(fetchPlace('abc123')).rejects.toThrow('場を読めませんでした')
-  })
-})
-
-describe('「直す!」を付ける・外す（setFixed）', () => {
-  it('{ fixed } を JSON にして、PUT /api/places/:placeId/notices/:number/fix に送り、変えた後の気づきを返す', async () => {
-    const notice = { number: 2, versionNumber: 1, lines: [], word: '', createdAt: '', createdBy: '見る人', lit: false, fixed: true, bangs: 1 }
-    const calls = fakeFetch(Response.json(notice))
-    expect(await setFixed('a/b', 2, true, '別の 人')).toEqual(notice)
-    expect(calls[0].url).toBe('/api/places/a%2Fb/notices/2/fix')
-    expect(calls[0].init?.method).toBe('PUT')
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ fixed: true })
-    expect(headersOf(calls[0]).get('X-Name')).toBe(encodeURIComponent('別の 人'))
-  })
-
-  it('断られた時と、返事が読めない時は、エラーを投げる', async () => {
-    fakeFetch(Response.json({ error: 'not_found' }, { status: 404 }))
-    await expect(setFixed('abc', 9, true, '見る人')).rejects.toThrow('not_found')
-    fakeFetch(new Response('壊れた返事', { status: 200 }))
-    await expect(setFixed('abc', 1, true, '見る人')).rejects.toThrow('failed')
   })
 })
 

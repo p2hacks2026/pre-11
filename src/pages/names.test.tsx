@@ -10,7 +10,7 @@ import HomePage from './HomePage.tsx'
 import NewPage from './NewPage.tsx'
 import { ReviewView } from './ReviewPage.tsx'
 
-// 決まり「名前の出方」: 気づき、答え、変更の履歴には、それをやった人が入れた名前が出る。GitHub の名前は出ない
+// 決まり「名前の出方」: 気づき、返信、解決した人、変更の履歴には、それをやった人が入れた名前が出る。GitHub の名前は出ない
 
 const notice: Notice = {
   number: 1,
@@ -19,6 +19,10 @@ const notice: Notice = {
   word: '端が切れている',
   createdAt: '',
   createdBy: '置いた人の名前',
+  // 詳細は、解決した気づきを見る画面
+  fixed: true,
+  solvedVersion: 2,
+  solvedBy: '解決した人の名前',
   lit: false,
   bangs: 1,
   answers: [{ number: 1, versionNumber: 1, lines: [], word: '直しました', createdAt: '', createdBy: '答えた人の名前' }],
@@ -41,12 +45,16 @@ describe('名前の出方', () => {
     expect(detail).not.toContain('（置いた人の名前）')
   })
 
-  it('読んでいる間は、見本の名前を出さない', () => {
-    expect(textOf(inRouter('/review/abc123/detail/1', <DetailView placeId="abc123" noticeId="1" place={null} loading />), 'notice-author')).toBe('')
+  it('読んでいる間は、名前を出さない', () => {
+    expect(inRouter('/review/abc123/detail/1', <DetailView placeId="abc123" noticeId="1" place={null} loading />)).not.toContain('data-part="notice-author"')
   })
 
   it('答えに、置いた人が入れた名前が出る（AT-2）', () => {
     expect(textOf(detail, 'answer-author')).toBe('答えた人の名前')
+  })
+
+  it('気づきの詳細に、解決した人が入れた名前が出る', () => {
+    expect(textOf(detail, 'notice-solver')).toBe('解決した人の名前')
   })
 
   it('変更の履歴に、それをやった人が入れた名前が出る', () => {
