@@ -1,6 +1,8 @@
-import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { HTML_SIZES, HTML_TYPE, type HtmlWidth, htmlContentType } from '../../shared/files.ts'
-import { htmlParts, layerShift, readFrameReport, scrollOrder } from './html-frame.ts'
+import { FRAME_HASH_NAME } from '../../shared/frame.ts'
+import { htmlParts, isPong, layerShift, pingOrder, readFrameReport, scrollOrder } from './html-frame.ts'
+import { type MoveReport, readMoveReport, samePageHash } from './link-move.ts'
 import styles from './review-page.module.css'
 
 // HTML の版の画面（決まり「HTML の置き方」「描くと触る」「線と画面の位置」）。
@@ -30,6 +32,8 @@ type Props = {
   lazy?: boolean
   /** 見せたい所（中身の高さの割合 y）。at が変わるたびに、その所が枠の真ん中に来るまで、中身を送る（カードを押した時の電球） */
   reveal?: { y: number; at: number } | null
+  /** HTML が別のファイルへ移ろうとした時（決まり「リンクで移る」）。この画面を離れる時は true を返す。そうでなければ、HTML は出たまま */
+  onMove?: (report: MoveReport) => boolean
 }
 
 /** 見える所から、どれだけ手前で読み始めるか（左右の px） */
@@ -37,6 +41,9 @@ const LAZY_MARGIN = '0px 600px'
 
 /** 知らせを送ってこない HTML（中でスクリプトを止めている物など）を、待つ長さ。過ぎたら、画面1つ分だけを、送れない形で出す */
 const REPORT_WAIT_MS = 1500
+
+/** 枠が読み直された後、足したスクリプトの返事を待つ長さ。過ぎたら、別のサイトへ移ったと見る */
+const PONG_WAIT_MS = 1000
 
 /** 版のファイルを読み、端末の中だけの URL にする。読めなかった時と、HTML でなかった時は null */
 async function toLocalUrl(src: string, signal: AbortSignal): Promise<string | null> {
@@ -46,7 +53,7 @@ async function toLocalUrl(src: string, signal: AbortSignal): Promise<string | nu
   return URL.createObjectURL(new Blob(htmlParts(bytes), { type: htmlContentType(bytes) }))
 }
 
-export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null }: Props) {
+export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null, onMove }: Props) {
   const size = HTML_SIZES[width]
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -64,8 +71,17 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   const heightNow = useRef<number | null>(null)
   const readyNow = useRef(false)
   const latestOnLoad = useRef(onLoad)
+  const latestOnMove = useRef(onMove)
+  // スクリプトで移った枠を、元の HTML に戻す回数と、戻した後に飛ぶ所（同じ画面の中へ移った時の # から後ろ）
+  const [back, setBack] = useState({ count: 0, hash: '', resetKey })
+  // 今の枠が、何を読み込んだか。同じ枠が、もう一度読み込んだら、中が移った
+  const loadedNow = useRef<{ element: HTMLIFrameElement; url: string; gone: boolean } | null>(null)
+  // 足したスクリプトが、知らせを送ってきたか（送ってこない HTML には、返事を聞かない）
+  const spoke = useRef(false)
+  const pongTimer = useRef<number | undefined>(undefined)
   useEffect(() => {
     latestOnLoad.current = onLoad
+    latestOnMove.current = onMove
     heightNow.current = height
   })
 
@@ -115,13 +131,41 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   // 読み直すたびに、まだ描けない形に戻す
   useEffect(() => {
     readyNow.current = false
-  }, [resetKey, localUrl])
+    spoke.current = false
+    return () => window.clearTimeout(pongTimer.current)
+  }, [resetKey, back.count, localUrl])
+
+  // 枠の中が移った時（決まり「リンクで移る」）。この画面を離れないなら、枠を作り直して、元の HTML を出す（送った位置は戻る）
+  const frameLeft = useCallback(
+    (report: MoveReport) => {
+      window.clearTimeout(pongTimer.current)
+      if (loadedNow.current) loadedNow.current.gone = true
+      const hash = samePageHash(report, window.location.origin)
+      if (hash === null && latestOnMove.current?.(report)) return
+      // 同じ画面の中へ飛ぶ時は、送った位置は戻さず、飛んだ先にする
+      if (hash) {
+        scrollNow.current = 0
+        setScroll(0)
+      }
+      setBack((now) => ({ count: now.count + 1, hash: hash ?? '', resetKey }))
+    },
+    [resetKey],
+  )
 
   // 枠から届く知らせを受け取る。この枠から届いた物だけを見る
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       const target = frame.current?.contentWindow
       if (!target || event.source !== target) return
+      const move = readMoveReport(event.data)
+      if (move) {
+        window.clearTimeout(pongTimer.current)
+        // 枠の中で止めた物（リンクなど）は、HTML はそのまま。移ってしまった物は、戻す
+        if (move.raw === null) frameLeft(move)
+        else latestOnMove.current?.(move)
+        return
+      }
+      if (isPong(event.data)) return window.clearTimeout(pongTimer.current)
       const report = readFrameReport(event.data, size.height)
       if (!report) return
       if (report.height === undefined) {
@@ -129,6 +173,8 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
         setScroll(report.scroll)
         return
       }
+      window.clearTimeout(pongTimer.current)
+      spoke.current = true
       // 開き終えた。初めての時は、高さを決める。読み直した時は、送った位置に戻す
       if (heightNow.current === null) {
         heightNow.current = report.height
@@ -143,7 +189,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
     }
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
-  }, [size.height, src])
+  }, [size.height, src, frameLeft])
 
   // 見せたい所まで、中身を送る。送れない形で出している時と、高さを測る前は、何もしない
   const revealAt = reveal?.at
@@ -157,9 +203,19 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealAt])
 
-  function loaded() {
+  function loaded(element: HTMLIFrameElement) {
     // 何も入っていない枠も「出た」と知らせるので、HTML を入れた後だけ見る
     if (!localUrl) return
+    const before = loadedNow.current
+    if (before?.element === element && before.url === localUrl) {
+      // 同じ枠が、もう一度読み込んだ = 中が移った。足したスクリプトの返事が無ければ、別のサイト
+      if (before.gone || !spoke.current) return
+      window.clearTimeout(pongTimer.current)
+      element.contentWindow?.postMessage(pingOrder(), '*')
+      pongTimer.current = window.setTimeout(() => frameLeft({ url: '', raw: null }), PONG_WAIT_MS)
+      return
+    }
+    loadedNow.current = { element, url: localUrl, gone: false }
     // 知らせを送ってこない時は、画面1つ分だけを、送れない形で出す（中身だけが動いて、線とずれないように）
     window.setTimeout(() => {
       if (readyNow.current) return
@@ -176,8 +232,9 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   return (
     <div ref={box} className={styles.htmlBox} style={{ aspectRatio: `${size.width} / ${size.height}` }}>
       <iframe
-        key={resetKey}
+        key={`${resetKey}:${back.count}`}
         ref={frame}
+        name={back.hash && back.resetKey === resetKey ? `${FRAME_HASH_NAME}${back.hash}` : undefined}
         className={touchable ? `${styles.html} ${styles.touchable}` : styles.html}
         src={localUrl ?? undefined}
         title={title}
@@ -189,7 +246,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
         style={{ transform: `scale(${scale})` }}
         tabIndex={touchable ? 0 : -1}
         data-part="version-html"
-        onLoad={loaded}
+        onLoad={(event) => loaded(event.currentTarget)}
       />
       <div
         ref={layerRef}

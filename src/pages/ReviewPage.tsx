@@ -9,6 +9,8 @@ import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
+import { type MoveReport, moveTarget } from './link-move.ts'
+import { reviewPath } from './new-place.ts'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice } from './review-notices.ts'
@@ -82,6 +84,9 @@ const htmlWidthOf = (version: Version | undefined) => (version?.kind === 'html' 
 
 /** 電球を運ぶ動きの長さ（決まり「案内役」） */
 const CARRY_MS = 700
+
+/** HTML が移ろうとした時の文を、出しておく長さ（決まり「リンクで移る」） */
+const MOVE_NOTE_MS = 6000
 
 /** 場を読んだ結果を受け取って、レビューの場を描く */
 export function ReviewView({ placeId, place, loading, newVersion = false, onShowNewVersion }: ReviewViewProps) {
@@ -171,6 +176,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
     setDraft(null)
     setHot(null)
     setMessage('')
+    setMoveNote(null)
     if (htmlWidth) {
       setResetKey((key) => key + 1)
       setReadySrc('')
@@ -302,6 +308,25 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
     )
   }
 
+  // HTML が別のファイルへ移ろうとした時（決まり「リンクで移る」）。同じ名前のタブがあれば替え、無ければ文を出す。
+  // 「気づきを追加」を押している間と、気づきの詳細を重ねている間は、何もしない
+  const [moveNote, setMoveNote] = useState<{ text: string } | null>(null)
+  useEffect(() => {
+    if (!moveNote) return
+    const timer = window.setTimeout(() => setMoveNote(null), MOVE_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [moveNote])
+  function move(report: MoveReport): boolean {
+    if (!place || !placeId || adding || detailOpen) return false
+    const target = moveTarget(report, place.tabs ?? [], placeId, window.location.origin)
+    if (target.do === 'switch') {
+      navigate(reviewPath(target.placeId))
+      return true
+    }
+    setMoveNote(target.do === 'show' ? { text: target.message } : null)
+    return false
+  }
+
   // 画面の上の電球。HTML の版では、中身と一緒に動く層に置く（決まり「電球と画面の位置」）
   const overlay = (
     <>
@@ -384,6 +409,11 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
           {adding && !draft && !carry ? bulbMessages.hint : ''}
         </p>
 
+        {/* HTML が移ろうとして、替わらなかった時の文（決まり「リンクで移る」） */}
+        <p className={styles.moveNote} role="status" data-part="move-note">
+          {moveNote?.text ?? ''}
+        </p>
+
         {/* 作業の面。画面と、カードの列と、電球とカードをつなぐ線 */}
         <section ref={work} className={styles.work} aria-label="画面と気づき" data-part="work">
           <div className={styles.screenColumn} style={htmlWidth ? { maxWidth: HTML_SIZES[htmlWidth].width } : undefined}>
@@ -407,6 +437,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
                   resetKey={resetKey}
                   onLoad={() => setReadySrc(latest.fileUrl)}
                   layerRef={layer}
+                  onMove={move}
                 >
                   {overlay}
                 </VersionHtml>

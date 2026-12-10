@@ -1,9 +1,10 @@
-import { FRAME_MESSAGE, FRAME_MOVE_PATH } from './html-frame.ts'
+import { FRAME_MESSAGE, FRAME_MOVE_BASE_PATH, FRAME_MOVE_PATH } from './html-frame.ts'
 
 // 決まり「リンクで移る」: HTML が別のファイルへ移ろうとした時に、どのタブに替えるか（替えない時は、出す文）を決める。
-// 枠の中のスクリプト（html-frame.ts）から届く知らせは、2つの形がある。
-//   - リンクを押した時・フォームを送った時・window.open: { move: 行き先（解決した URL）, raw: 書いてあった行き先 }。枠の中で止めてある
-//   - スクリプトが行き先を変えた時: 枠は /api/frame-move/ の下へ移り、そこの小さなページが { moved: 移った先の URL } を知らせる
+// 枠から届く知らせは、2つの形がある。
+//   - リンクを押した時・フォームの送るボタン・window.open: { move: 行き先（解決した URL）, raw: 書いてあった行き先 }。枠の中で止めてある
+//   - スクリプトが行き先を変えた時: 枠はこのサイトへ移り、移った先（/api/frame-move/ の下の小さなページか、index.html）が
+//     { moved: 移った先の URL } を知らせる。別のサイトへ移った時は知らせが来ないので、URL が空の知らせにする（VersionHtml.tsx）
 // 枠の中は、ほかの人が作った HTML なので、届いた値は、形を確かめてから使う。
 
 export const messages = {
@@ -55,6 +56,24 @@ export function lastName(path: string): string {
 }
 
 /**
+ * スクリプトが、同じ画面の中へ移った時（`location.href = '#x'` や `'?x'`）の、`#` から後ろ（無い時は ''）。ほかの時は null。
+ * 足した <base> のせいで、枠は移ってしまうので、読み直して、そこまで飛ぶ
+ */
+export function samePageHash(report: MoveReport, origin: string): string | null {
+  if (report.raw !== null) return null
+  const url = parse(report.url)
+  return url && url.origin === origin && url.pathname === FRAME_MOVE_BASE_PATH ? url.hash : null
+}
+
+function parse(url: string): URL | null {
+  try {
+    return new URL(url)
+  } catch {
+    return null
+  }
+}
+
+/**
  * 移ろうとした時に、すること。tabs は、つながった場のタブ（作った順）。currentPlaceId は、今見ている場。origin は、このサイトの場所。
  * 同じ名前のタブが2つある時は、作った順で、先の方（仕様書「まだ決めていないこと」の仮の答え）
  */
@@ -64,24 +83,25 @@ export function moveTarget(
   currentPlaceId: string,
   origin: string,
 ): MoveTarget {
-  let name: string
-  if (report.raw !== null) {
+  // `?x` だけ・空のリンクは、同じ画面
+  if (report.raw !== null && /^\s*([?#]|$)/.test(report.raw)) return { do: 'stay' }
+  const url = parse(report.url)
+  // 解決した先が、足した <base> の下なら、相対の行き先（HTML が a.href を読んで、書き直した時も）
+  const underBase = url !== null && url.origin === origin && url.pathname.startsWith(FRAME_MOVE_PATH)
+  let path: string
+  if (report.raw !== null && !underBase) {
     // リンクなどに書いてあった行き先。相対の物だけが、つながった場の画面へ移れる
     if (isAbsolute(report.raw)) return { do: 'show', message: messages.outside }
-    name = lastName(report.raw.trim())
+    path = report.raw.trim()
   } else {
-    // スクリプトで移った時。このサイトの /api/frame-move/ の下でない時は、別のサイト
-    let url: URL
-    try {
-      url = new URL(report.url)
-    } catch {
-      return { do: 'show', message: messages.outside }
-    }
-    if (url.origin !== origin || !url.pathname.startsWith(FRAME_MOVE_PATH)) return { do: 'show', message: messages.outside }
-    name = lastName(url.pathname)
+    // スクリプトで移った時。このサイトでない時は、別のサイト
+    if (!url || url.origin !== origin) return { do: 'show', message: messages.outside }
+    // このサイトの「/」は、index.html（/index.html へ移ると、置き場所が「/」に直すため）
+    path = underBase ? url.pathname.slice(FRAME_MOVE_PATH.length).replace(/^(_\/)+/, '') : url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
   }
-  const tab = tabs.find((one) => one.fileName === name)
-  if (!tab) return { do: 'show', message: messages.missing(name || report.raw || '') }
+  const name = lastName(path).normalize('NFC')
+  const tab = tabs.find((one) => one.fileName.normalize('NFC') === name)
+  if (!tab) return { do: 'show', message: messages.missing(name || path) }
   if (tab.placeId === currentPlaceId) return { do: 'stay' }
   return { do: 'switch', placeId: tab.placeId }
 }

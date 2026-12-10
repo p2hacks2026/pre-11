@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>びっくりレビュー</title>
+    <!-- 決まり「リンクで移る」: レビューの場の閉じた枠の中の HTML が、「/」で始まる行き先へ移ると、この画面が枠の中で開く。行き先を、外へ知らせる -->
+    <script>
+      if (window.origin === 'null' && parent !== window) parent.postMessage({ kind: 'pre-11:html-frame', moved: location.href }, '*')
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -9,13 +9,18 @@
 // 部品の地図（決まり「気づきが付いてくる」）を測る時（送る前の、見えない枠）だけ、開き終えた時の知らせに、部品の地図も入れる。
 // 版を出す枠では測らない（使わない上に、大きな HTML では重いため）。
 // 別のファイルへ移ろうとした時（決まり「リンクで移る」）は、次のようにして、行き先だけを外へ知らせる（くわしくは link-move.ts）。
-//   4. リンクを押した時と、フォームを送った時は、移らせずに、行き先を外へ知らせる（HTML が自分で止めた時は、何もしない）。
-//      window.open も、開かせずに、行き先を知らせる。同じ画面の中へ飛ぶリンク（# で始まる物）は、HTML の中で、そのまま飛ぶ
-//      （下の <base> があると、# だけのリンクも別の場所になるので、枠の中で、飛び先だけを変える）
+//   4. リンクを押した時と、行き先（action）のあるフォームの送るボタンを押した時は、移らせずに、行き先を外へ知らせる
+//      （HTML が自分で止めた時は、何もしない。閉じた枠では、フォームは送られないので、ボタンを押した所で拾う）。
+//      window.open も、開かせずに、行き先を知らせる。同じ画面の中へ飛ぶリンク（# で始まる物）は、HTML の中で飛ぶ。
+//      閉じた枠の HTML（blob:）は、ブラウザが、# だけの移動もさせない（Not allowed to load local resource）ので、
+//      URL の書き換え（history.replaceState）と、そこまで送ることと、hashchange の知らせを、こちらでする。
+//      下の <base> があると history.pushState の # も別の場所になるので、枠の中の場所に直す
 //   5. スクリプトが行き先を変えた時（location.href = … など）は、枠の中では止められない。そこで、相対の行き先が、
-//      このサイトの /api/frame-move/ の下になるように、<base> を足しておく。移った先の小さなページが、行き先を外へ知らせる
+//      このサイトの /api/frame-move/ の下になるように、<base> を足しておく。移った先の小さなページが、行き先を外へ知らせる。
+//      / で始まる行き先は、このサイトの画面（index.html）が開くので、そこから知らせる。
+//      別のサイトへ移った時は知らせが来ないので、枠が読み直された時に、外から声をかけて（ping）、返事（pong）が無いことで分かる
 
-import { FRAME_MESSAGE, FRAME_MOVE_PATH } from '../../shared/frame.ts'
+import { FRAME_HASH_NAME, FRAME_MESSAGE, FRAME_MOVE_PATH } from '../../shared/frame.ts'
 import { type Layout, MAX_PARTS, MAX_PART_TEXT, checkLayout } from '../../shared/layout.ts'
 
 export { FRAME_MESSAGE, FRAME_MOVE_PATH }
@@ -33,11 +38,11 @@ export const FRAME_MOVE_BASE_PATH = `${FRAME_MOVE_PATH}${'_/'.repeat(8)}`
 
 // 別のファイルへ移ろうとしたのを拾う（決まり「リンクで移る」）。枠の中の場所は blob: なので、このサイトの場所は、その中から読む。
 // HTML が自分の <base> を持つ時は、足さない（その HTML の、ほかのファイルの読み方を変えないため）
-const move = `function jump(id){let t=null;try{id=decodeURIComponent(id)}catch(x){}if(id)t=document.getElementById(id)||document.getElementsByName(id)[0];if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0)}function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(!a)return;const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw)){jump(raw.trim().slice(1));return}mv(raw,raw)});addEventListener('submit',function(e){if(e.defaultPrevented)return;const f=e.target,s=e.submitter,raw=String((s&&s.getAttribute('formaction'))||f.getAttribute('action')||'');if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(raw.trim())mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
+const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}function own(h){return location.href.split('#')[0]+h}function jump(h){const old=location.href;try{history.replaceState(history.state,'',own(h))}catch(x){}let id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}const t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0);if(location.href!==old){dispatchEvent(new PopStateEvent('popstate',{state:history.state}));dispatchEvent(new HashChangeEvent('hashchange',{oldURL:old,newURL:location.href}))}}try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}try{['pushState','replaceState'].forEach(function(n){const f=history[n];history[n]=function(s,t,u){if(typeof u==='string'&&u.charAt(0)==='#')u=own(u);return f.call(history,s,t,u)}})}catch(x){}try{const n=String(window.name);if(n.indexOf('${FRAME_HASH_NAME}')===0)jump(n.slice(${FRAME_HASH_NAME.length}))}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(a){const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw))jump(raw.trim());else mv(raw,raw);return}const s=e.target.closest('button,input[type=submit],input[type=image]'),f=s&&s.form;if(!f||(s.tagName==='BUTTON'&&s.type!=='submit'))return;const raw=String(s.getAttribute('formaction')||f.getAttribute('action')||'');if(!raw.trim()||/^\\s*(javascript:|#)/i.test(raw)||/^dialog$/i.test(s.getAttribute('formmethod')||f.getAttribute('method')||''))return;if(!f.noValidate&&!s.formNoValidate&&f.checkValidity&&!f.checkValidity())return;e.preventDefault();mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
 
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
 const frameScriptWith = (withSurvey: boolean) =>
-  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source===parent&&m&&m.kind===k&&typeof m.scrollTo==='number')scrollTo(0,m.scrollTo)});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}const m={height:size(),scroll:scrollY};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
+  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source!==parent||!m||m.kind!==k)return;if(typeof m.scrollTo==='number')scrollTo(0,m.scrollTo);if(m.ping===true)send({pong:true})});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}const m={height:size(),scroll:scrollY};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
 const frameScript = frameScriptWith(false)
 const surveyFrameScript = frameScriptWith(true)
 
@@ -92,4 +97,14 @@ export function readLayoutReport(data: unknown, width: number, viewHeight: numbe
 /** 枠に、この位置まで中身を送るように言う知らせ */
 export function scrollOrder(scroll: number): { kind: string; scrollTo: number } {
   return { kind: FRAME_MESSAGE, scrollTo: scroll }
+}
+
+/** 枠に、足したスクリプトがまだ居るかを聞く知らせ（決まり「リンクで移る」: 別のサイトへ移ると、返事が来ない） */
+export function pingOrder(): { kind: string; ping: true } {
+  return { kind: FRAME_MESSAGE, ping: true }
+}
+
+/** 上の知らせへの返事か */
+export function isPong(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === FRAME_MESSAGE && (data as { pong?: unknown }).pong === true
 }
