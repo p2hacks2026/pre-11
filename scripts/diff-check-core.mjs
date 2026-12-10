@@ -3,7 +3,8 @@
 //
 // 手順:
 //   1. 窓ごとに、位相限定相関法（POC）で、前から後へのずれ (dx, dy) を測る（窓の関数はハン窓）
-//   2. 山を点検する（鋭さ・1番目の山 ÷ 2番目の山）。通らない窓は「判定できない」。当てずっぽうのずれは使わない
+//   2. 山を点検する（鋭さ・1番目の山 ÷ 2番目の山・窓の半分ちょうどのずれでない・ほかの山のずれで同じくらい合わない）。
+//      通らない窓は「判定できない」。当てずっぽうのずれは使わない
 //   3. 画素ごとに、その画素を覆う、点検を通った窓のずれで、前の絵を動かして差を取る（ずれが複数あれば、差のいちばん小さい物）。
 //      色（RGB）も渡された時は、差は R・G・B の差の大きい方。明るさの同じ色どうしの変更（青→赤など）も見えるように
 //   4. 差を、大津の方法で2つに分ける（しきい値に下限を付ける）
@@ -33,9 +34,18 @@ export const DEFAULTS = Object.freeze({
   // 窓の明るさの標準偏差が、前も後もこれ未満なら「平ら」。平らで明るさの平均の差が minOtsuThreshold 未満なら、
   // どうずらしても同じ絵なので「変わっていない（平ら）」と判定する（ずれは測らない）。白い余白の多い画面のため。
   flatStd: 2,
-  // 変わった画素どうしを、この距離（画素。縦横斜めの最大）までなら、同じかたまりにまとめる。
+  // 変わった画素どうしを、この距離（画素。縦と横の差の大きい方）までなら、同じかたまりにまとめる。
   // 字の変更は、線がばらばらの小さな点になるので、1語を1つのかたまりにするため。
-  mergeDistance: 3,
+  // 【点検の後で直した】最初は 3 と書いていたが、コードは実際には 7 までまとめていた（両側へ 3 太らせていた）。
+  // 確かめた時と同じ動きのまま、書いた値とコードを合わせるため、7 にした。
+  mergeDistance: 7,
+  // 【点検の後で足した】繰り返しの点検。山の面で、1番目の山のほかに高い山（上位 8 つ）のずれでも前を動かしてみて、
+  // 明るさの差の平均が「1番目の山のずれの差 + この値」以下になるずれがあれば、どこに合うか決められないので「判定できない」。
+  // 市松模様や同じ行の並ぶ一覧は、ハン窓を掛けると 1番÷2番 が 2 を超える事があるため。値は、明るさ 0〜255 の差の平均。
+  repeatTolerance: 1,
+  // 【点検の後で足した】場所の中で、比べられた画素がこの割合未満なら、変わった所が無くても「変わっていない」と言わず
+  // 「判定できない」にする。スクロールで新しく見えた細い帯くらいは許し、大きな穴は許さないため。
+  minRegionJudged: 0.9,
   // かたまりの下限（変わった画素の数）。これ未満は捨てる。点滅するカーソル（約 2×20 画素）や、字の縁の滲みを数えないため。
   // 字1つの変更（14px の字で、変わる画素が 40〜80 くらい）は残したいので 40。Python で試した時の 60（結果を見た後に
   // 決めた仮の値）より、少し下げた。
@@ -240,12 +250,32 @@ export function inspectPeak(surface, n, exclusion) {
   const std = Math.sqrt(Math.max(0, sum2 / count - mean * mean));
   const sharpness = std > 0 ? (peak - mean) / std : peak > mean ? Infinity : 0;
   const ratio = second > 0 ? peak / second : peak > 0 ? Infinity : 0;
+  // 山の周りの外の、高い山（周りの 8 画素以上の値の点）を、高い順に 8 つ
+  const others = [];
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (near(y, py) && near(x, px)) continue;
+      const v = surface[y * n + x];
+      let top = true;
+      for (let ddy = -1; ddy <= 1 && top; ddy++) {
+        for (let ddx = -1; ddx <= 1; ddx++) {
+          if ((ddx || ddy) && surface[((y + ddy + n) % n) * n + ((x + ddx + n) % n)] > v) {
+            top = false;
+            break;
+          }
+        }
+      }
+      if (top) others.push({ dx: x < n / 2 ? x : x - n, dy: y < n / 2 ? y : y - n, value: v });
+    }
+  }
+  others.sort((a, b) => b.value - a.value);
   return {
     dx: px < n / 2 ? px : px - n,
     dy: py < n / 2 ? py : py - n,
     peak,
     sharpness,
     ratio,
+    others: others.slice(0, 8),
   };
 }
 
@@ -306,15 +336,17 @@ export function otsuThreshold(hist) {
  * 返す物: かたまりごとの四角（x, y, width, height）と、印の付いた画素の数 pixels、と画素ごとの番号 labels（0 は無し）。
  */
 export function labelBlobs(mask, width, height, merge) {
-  // まとめるため、印を merge だけ太らせる（縦と横に分けて最大を取る）
+  // まとめるため、印を右と下へ merge − 1 だけ太らせる（縦と横に分けて）。縦横斜めのつながりで数えると、
+  // 元の画素どうしの距離（縦と横の差の大きい方）が merge 以下の時だけ、ちょうどつながる
   let grown = mask;
-  if (merge > 0) {
+  const k = merge - 1;
+  if (k > 0) {
     const tmp = new Uint8Array(width * height);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         if (!mask[y * width + x]) continue;
-        const x0 = Math.max(0, x - merge);
-        const x1 = Math.min(width - 1, x + merge);
+        const x0 = x;
+        const x1 = Math.min(width - 1, x + k);
         for (let xx = x0; xx <= x1; xx++) tmp[y * width + xx] = 1;
       }
     }
@@ -322,8 +354,8 @@ export function labelBlobs(mask, width, height, merge) {
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         if (!tmp[y * width + x]) continue;
-        const y0 = Math.max(0, y - merge);
-        const y1 = Math.min(height - 1, y + merge);
+        const y0 = y;
+        const y1 = Math.min(height - 1, y + k);
         for (let yy = y0; yy <= y1; yy++) grown[yy * width + x] = 1;
       }
     }
@@ -379,6 +411,54 @@ export function labelBlobs(mask, width, height, merge) {
   };
 }
 
+// ---------------------------------------------------------------- 窓の点検の続き
+
+/** 色（1画素 3 つ）の窓の、R・G・B それぞれの標準偏差の、いちばん大きい物 */
+function colorStd(rgb, width, x0, y0, n) {
+  let worst = 0;
+  for (let c = 0; c < 3; c++) {
+    let sum = 0;
+    let sum2 = 0;
+    for (let y = y0; y < y0 + n; y++) {
+      for (let x = x0; x < x0 + n; x++) {
+        const v = rgb[(y * width + x) * 3 + c];
+        sum += v;
+        sum2 += v * v;
+      }
+    }
+    const mean = sum / (n * n);
+    worst = Math.max(worst, Math.sqrt(Math.max(0, sum2 / (n * n) - mean * mean)));
+  }
+  return worst;
+}
+
+/** 窓の中で、前を (dx, dy) 動かした時の、明るさの差の平均。比べられる画素が窓の半分未満なら Infinity */
+function meanShiftedDiff(before, after, width, height, win, dx, dy) {
+  let sum = 0;
+  let count = 0;
+  for (let y = win.y; y < win.y + win.size; y++) {
+    const sy = y - dy;
+    if (sy < 0 || sy >= height) continue;
+    for (let x = win.x; x < win.x + win.size; x++) {
+      const sx = x - dx;
+      if (sx < 0 || sx >= width) continue;
+      sum += Math.abs(after[y * width + x] - before[sy * width + sx]);
+      count++;
+    }
+  }
+  return count * 2 >= win.size * win.size ? sum / count : Infinity;
+}
+
+/** 1番目の山のずれと、ほぼ同じくらい合うずれが、ほかの高い山にあるか（繰り返し模様） */
+function isRepeated(before, after, width, height, win, peak, tolerance) {
+  const main = meanShiftedDiff(before, after, width, height, win, peak.dx, peak.dy);
+  for (const o of peak.others) {
+    if (o.dx === -win.size / 2 || o.dy === -win.size / 2) continue;
+    if (meanShiftedDiff(before, after, width, height, win, o.dx, o.dy) <= main + tolerance) return true;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- 全体
 
 function checkInput(before, after, width, height) {
@@ -402,10 +482,12 @@ function regionToPixels(region, width, height) {
       region.x + region.width > 1 + 1e-9 || region.y + region.height > 1 + 1e-9) {
     throw new Error('場所は、絵の中に収まる割合（0〜1）で渡してください');
   }
-  const x0 = Math.floor(region.x * width);
-  const y0 = Math.floor(region.y * height);
-  const x1 = Math.min(width, Math.ceil((region.x + region.width) * width));
-  const y1 = Math.min(height, Math.ceil((region.y + region.height) * height));
+  // 0.1 + 0.2 のような小数の誤差で、1 画素はみ出さないよう、整数のすぐ近くは整数に揃える
+  const snap = (v) => (Math.abs(v - Math.round(v)) < 1e-6 ? Math.round(v) : v);
+  const x0 = Math.floor(snap(region.x * width));
+  const y0 = Math.floor(snap(region.y * height));
+  const x1 = Math.min(width, Math.ceil(snap((region.x + region.width) * width)));
+  const y1 = Math.min(height, Math.ceil(snap((region.y + region.height) * height)));
   return { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
 }
 
@@ -438,7 +520,9 @@ export function measureChanges(before, after, width, height, options = {}) {
       const b = cutWindow(before, width, x0, y0, n);
       const a = cutWindow(after, width, x0, y0, n);
       const win = { x: x0, y: y0, size: n, status: 'unsure', reason: null, dx: null, dy: null, sharpness: null, ratio: null };
-      if (b.std < settings.flatStd && a.std < settings.flatStd) {
+      const colorFlat = !color || (colorStd(color.before, width, x0, y0, n) < settings.flatStd &&
+        colorStd(color.after, width, x0, y0, n) < settings.flatStd);
+      if (b.std < settings.flatStd && a.std < settings.flatStd && colorFlat) {
         if (Math.abs(a.mean - b.mean) < settings.minOtsuThreshold) {
           win.status = 'flat';
         } else {
@@ -453,6 +537,11 @@ export function measureChanges(before, after, width, height, options = {}) {
           win.reason = 'not_sharp';
         } else if (p.ratio < settings.minPeakRatio) {
           win.reason = 'second_peak';
+        } else if (p.dx === -n / 2 || p.dy === -n / 2) {
+          // 窓の半分ちょうどのずれは、右へも左へも同じ山になり、向きが決まらない
+          win.reason = 'out_of_range';
+        } else if (isRepeated(before, after, width, height, win, p, settings.repeatTolerance)) {
+          win.reason = 'repeated';
         } else {
           win.status = 'ok';
           win.dx = p.dx;
@@ -507,7 +596,7 @@ export function measureChanges(before, after, width, height, options = {}) {
   const threshold = Math.max(otsu, settings.minOtsuThreshold);
   const mask = new Uint8Array(width * height);
   for (let i = 0; i < width * height; i++) {
-    if (minDiff[i] !== Infinity && minDiff[i] > threshold) mask[i] = 1;
+    if (minDiff[i] !== Infinity && Math.min(255, Math.round(minDiff[i])) > threshold) mask[i] = 1;
   }
 
   // 5. かたまりにして、小さすぎる物を捨てる
@@ -518,20 +607,34 @@ export function measureChanges(before, after, width, height, options = {}) {
   let region = null;
   if (regionPx) {
     const insideIds = new Set();
-    for (let y = regionPx.y; y < regionPx.y + regionPx.height; y++) {
-      for (let x = regionPx.x; x < regionPx.x + regionPx.width; x++) {
+    const outsideIds = new Set();
+    let judgedInside = 0;
+    for (let y = 0; y < height; y++) {
+      const rowIn = y >= regionPx.y && y < regionPx.y + regionPx.height;
+      for (let x = 0; x < width; x++) {
         const i = y * width + x;
-        if (mask[i]) insideIds.add(labels[i]);
+        const isIn = rowIn && x >= regionPx.x && x < regionPx.x + regionPx.width;
+        if (isIn && minDiff[i] !== Infinity) judgedInside++;
+        if (!mask[i]) continue;
+        (isIn ? insideIds : outsideIds).add(labels[i]);
       }
     }
     const inside = kept.filter((b) => insideIds.has(b.id));
+    const outside = kept.filter((b) => outsideIds.has(b.id));
+    const judgedFraction = judgedInside / (regionPx.width * regionPx.height);
     region = {
       box: regionPx,
-      changedInside: inside.length > 0,
+      // true: 変わった。false: 変わっていない。null: 比べられた所が少なく、判定できない
+      changedInside: inside.length > 0 ? true : judgedFraction >= settings.minRegionJudged ? false : null,
+      judgedFraction: round(judgedFraction),
       insideCount: inside.length,
-      outsideCount: kept.length - inside.length,
+      // 画素が1つでも場所の外にあるかたまりの数（場所をまたぐ物も数える）
+      outsideCount: outside.length,
     };
-    for (const b of kept) b.inRegion = insideIds.has(b.id);
+    for (const b of kept) {
+      b.inside = insideIds.has(b.id);
+      b.outside = outsideIds.has(b.id);
+    }
   }
 
   return {

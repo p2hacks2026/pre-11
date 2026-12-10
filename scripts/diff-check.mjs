@@ -37,8 +37,9 @@ export function parseArgs(argv) {
     if (arg === '--region') {
       const value = argv[++i];
       if (value === undefined) throw new Error(`--region の後に、x,y,width,height を書いてください\n${USAGE}`);
-      const nums = value.split(',').map((s) => Number(s.trim()));
-      if (nums.length !== 4 || nums.some((v) => !Number.isFinite(v))) {
+      const parts = value.split(',').map((s) => s.trim());
+      const nums = parts.map(Number);
+      if (nums.length !== 4 || parts.some((s) => s === '') || nums.some((v) => !Number.isFinite(v))) {
         throw new Error(`--region は、4つの数（0〜1 の割合）をコンマで区切って書いてください（${value}）`);
       }
       region = { x: nums[0], y: nums[1], width: nums[2], height: nums[3] };
@@ -83,13 +84,14 @@ export function summaryLines(result) {
   lines.push(`判定できた面積: ${(result.judgedFraction * 100).toFixed(1)}%　差のしきい値: ${result.threshold.used}（大津 ${result.threshold.otsu}）`);
   lines.push(`変わった所: ${result.changes.length} 個（小さくて捨てた物 ${result.droppedSmall} 個）`);
   for (const b of result.changes.slice(0, 10)) {
-    const where = b.inRegion === undefined ? '' : b.inRegion ? '　場所の中' : '　場所の外';
+    const where = b.inside === undefined ? '' : b.inside && b.outside ? '　場所をまたぐ' : b.inside ? '　場所の中' : '　場所の外';
     lines.push(`  x=${b.x} y=${b.y} 幅=${b.width} 高さ=${b.height}（${b.pixels} 画素）${where}`);
   }
   if (result.changes.length > 10) lines.push(`  ほか ${result.changes.length - 10} 個`);
   if (result.region) {
     const r = result.region;
-    lines.push(`場所の中: ${r.changedInside ? '変わった' : '変わっていない'}　場所の外で変わった所: ${r.outsideCount} 個`);
+    const state = r.changedInside === true ? '変わった' : r.changedInside === false ? '変わっていない' : '判定できない';
+    lines.push(`場所の中: ${state}（比べられた所 ${(r.judgedFraction * 100).toFixed(1)}%）　場所の外で変わった所: ${r.outsideCount} 個`);
   }
   return lines;
 }

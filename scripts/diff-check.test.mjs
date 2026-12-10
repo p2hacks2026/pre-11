@@ -70,10 +70,11 @@ function chunk(type, data) {
 /**
  * PNG を作る。pixels は、1画素 channels バイトの並び。行ごとにフィルタ 0〜4 を順に使う（読む側の外し方を全部試すため）。
  */
-function encodePng(width, height, colorType, pixels, { bitDepth = 8, interlace = 0 } = {}) {
+function encodePng(width, height, colorType, pixels, { bitDepth = 8, interlace = 0, extra = [], padRows = 0 } = {}) {
   const channels = { 0: 1, 2: 3, 3: 1, 6: 4 }[colorType];
   const stride = width * channels;
-  const raw = Buffer.alloc((stride + 1) * height);
+  // padRows: 幅と高さより多い行を、わざと足す（壊れたファイルを作るため）
+  const raw = Buffer.alloc((stride + 1) * (height + padRows));
   for (let y = 0; y < height; y++) {
     const filter = y % 5;
     raw[y * (stride + 1)] = filter;
@@ -105,6 +106,7 @@ function encodePng(width, height, colorType, pixels, { bitDepth = 8, interlace =
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
+    ...extra.map(([type, data]) => chunk(type, data)),
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
@@ -124,6 +126,10 @@ test('条件の値は、作り始める時に決めた値のまま', () => {
   assert.equal(DEFAULTS.windowSize, 128);
   assert.equal(DEFAULTS.windowStep, 64);
   assert.equal(DEFAULTS.minBlobPixels, 40);
+  // 点検の後で足した・直した値（PR の備考に書いた）
+  assert.equal(DEFAULTS.mergeDistance, 7);
+  assert.equal(DEFAULTS.repeatTolerance, 1);
+  assert.equal(DEFAULTS.minRegionJudged, 0.9);
 });
 
 test('FFT は、そのまま計算した DFT と同じ値になり、逆変換で元に戻る', () => {
@@ -177,6 +183,22 @@ test('かたまり: 近い点はまとまり、離れた点は分かれる。画
     [[2, 2, 4, 1, 2], [18, 8, 1, 1, 1]],
   );
   assert.equal(labelBlobs(mask, w, h, 0).blobs.length, 3);
+});
+
+test('かたまり: まとめる距離は、ちょうど merge まで（点検の後で足した）', () => {
+  const w = 20;
+  const h = 20;
+  const count = (pairs) => {
+    const mask = new Uint8Array(w * h);
+    for (const [x, y] of pairs) mask[y * w + x] = 1;
+    return labelBlobs(mask, w, h, 3).blobs.length;
+  };
+  assert.equal(count([[5, 5], [8, 5]]), 1, '横に 3');
+  assert.equal(count([[5, 5], [9, 5]]), 2, '横に 4');
+  assert.equal(count([[5, 5], [8, 8]]), 1, '斜めに 3');
+  assert.equal(count([[5, 8], [8, 5]]), 1, '逆の斜めに 3');
+  assert.equal(count([[5, 5], [9, 6]]), 2, '横に 4、縦に 1');
+  assert.equal(count([[9, 5], [5, 7]]), 2, '左へ 4、下へ 2');
 });
 
 test('ずれの向き: 左へ 5、下へ 3 動かした絵は (-5, 3)', () => {
@@ -338,6 +360,77 @@ test('入力の誤り: 配列の長さ、小さすぎる絵、絵からはみ出
   assert.throws(() => measureChanges(img, img, 64, 64, { region: { x: 0.5, y: 0.5, width: 0.6, height: 0.1 } }), /収まる/);
 });
 
+test('繰り返し: 同じ市松模様が2枚 → ずれを採用しない（点検の後で足した）', () => {
+  const W = 256;
+  const H = 256;
+  const img = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) img[y * W + x] = (Math.floor(x / 10) + Math.floor(y / 10)) % 2 ? 230 : 30;
+  const result = measureChanges(img, Float32Array.from(img), W, H);
+  assert.equal(result.windowCounts.ok, 0);
+  assert.ok(result.windows.every((w) => w.reason === 'repeated' || w.reason === 'second_peak'));
+});
+
+test('窓の半分ちょうどのずれは、向きが決まらないので採用しない（点検の後で足した）', () => {
+  const big = texture(260, 200, 12);
+  const before = crop(big, 260, 0, 0, 192, 192);
+  const after = crop(big, 260, 32, 0, 192, 192); // 左へ 32。窓 64 の半分
+  // ハン窓のため、半分ずれた窓の山は低く、ふつうは鋭さ（30）で落ちる。ここでは、半分の決まりだけを確かめるため、
+  // 鋭さと 1番÷2番 の下限を 0 にする
+  const settings = { windowSize: 64, windowStep: 32, minSharpness: 0, minPeakRatio: 0 };
+  const result = measureChanges(before, after, 192, 192, { settings });
+  assert.ok(result.windows.every((w) => w.status !== 'ok' || Math.abs(w.dx) !== 32));
+  assert.ok(result.windows.some((w) => w.reason === 'out_of_range'));
+  assert.ok(measureChanges(before, after, 192, 192, { settings: { windowSize: 64, windowStep: 32 } }).windows.every((w) => w.reason === 'not_sharp'), 'ふつうの条件では、鋭さで落ちる');
+});
+
+test('平ら: 明るさは平らでも色の違う模様は「平ら」にしない（点検の後で足した）', () => {
+  const W = 192;
+  const H = 192;
+  // 青 (30,120,220) と 赤 (220,60,60) の縞（明るさは 104.5 と 107.8）を、右へ 5 動かす
+  const paint = (offset) => {
+    const rgb = new Uint8Array(W * H * 3);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) rgb.set(Math.floor((x - offset + 1000) / 6) % 2 ? [30, 120, 220] : [220, 60, 60], (y * W + x) * 3);
+    return rgb;
+  };
+  const rgbBefore = paint(0);
+  const rgbAfter = paint(5);
+  const lum = (rgb) => Float32Array.from({ length: W * H }, (_, i) => 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]);
+  const result = measureChanges(lum(rgbBefore), lum(rgbAfter), W, H, { color: { before: rgbBefore, after: rgbAfter } });
+  assert.equal(result.windowCounts.flat, 0);
+  assert.equal(result.changes.length, 0, '動いただけの縞を、変わった所と言わない');
+});
+
+test('場所: またぐかたまりは外にも数え、比べられない場所は「判定できない」、小数の誤差ではみ出さない（点検の後で足した）', () => {
+  const { W, H, before, after } = AT3;
+  // 四角 (150, 90, 40, 30) の左半分だけを囲む場所
+  const half = measureChanges(before, after, W, H, { region: { x: 140 / W, y: 80 / H, width: 30 / W, height: 50 / H } });
+  assert.equal(half.region.changedInside, true);
+  assert.equal(half.region.outsideCount, 1);
+  assert.deepEqual([half.changes[0].inside, half.changes[0].outside], [true, true]);
+
+  // AT-1 と同じ下へ 40 のずれ。上の 40 行は前の絵に無いので比べられない
+  const big = texture(256, 360, 1);
+  const shiftedBefore = crop(big, 256, 0, 40, 256, 256);
+  const shiftedAfter = crop(big, 256, 0, 0, 256, 256);
+  const top = measureChanges(shiftedBefore, shiftedAfter, 256, 256, { region: { x: 0, y: 0, width: 1, height: 30 / 256 } });
+  assert.equal(top.region.judgedFraction, 0);
+  assert.equal(top.region.changedInside, null);
+
+  const box = measureChanges(texture(100, 64, 13), texture(100, 64, 13), 100, 64, { region: { x: 0.1, y: 0, width: 0.2, height: 1 } }).region.box;
+  assert.deepEqual(box, { x: 10, y: 0, width: 20, height: 64 });
+});
+
+test('大津: しきい値は、度数分布と同じ丸めた値で当てる（点検の後で足した）', () => {
+  const W = 192;
+  const H = 192;
+  const r = random(14);
+  const before = Float32Array.from({ length: W * H }, () => Math.floor(r() * 200));
+  const after = before.map((v) => v + 20.25);
+  for (let y = 60; y < 90; y++) for (let x = 60; x < 100; x++) after[y * W + x] = before[y * W + x] + 100;
+  const result = measureChanges(before, after, W, H);
+  assert.deepEqual(result.changes, [{ x: 60, y: 60, width: 40, height: 30, pixels: 1200 }]);
+});
+
 // ---------------------------------------------------------------- PNG の読み取り
 
 test('PNG: 色の型 0・2・6 を、全部のフィルタの型で読める', () => {
@@ -376,6 +469,10 @@ test('PNG: 読めない型・壊れたファイルは、理由の文を付けて
   broken[broken.length - 20] ^= 0xff; // IDAT の中を壊す
   assert.throws(() => decodePng(broken), /壊れています/);
   assert.throws(() => decodePng(encodePng(4, 4, 0, px).subarray(0, 30)), /途中で切れています/);
+  // 点検の後で足した: 透明の色（tRNS）付き、幅と高さより多い絵のデータ
+  assert.throws(() => decodePng(encodePng(4, 4, 2, new Uint8Array(48), { extra: [['tRNS', Buffer.from([0, 0, 0, 0, 0, 0])]] })), /tRNS/);
+  assert.throws(() => decodePng(encodePng(4, 4, 0, px, { padRows: 1000 })), /幅と高さより多い/);
+  assert.throws(() => decodePng(encodePng(4, 4, 0, px, { padRows: 1 })), /幅と高さより多い|長さが、幅と高さと合いません/);
 });
 
 // ---------------------------------------------------------------- コマンド
@@ -392,6 +489,7 @@ test('コマンドの引数: 2枚と場所を読み、誤りは断る', () => {
   assert.throws(() => parseArgs(['a.png', 'b.png', '--window', '16']), /2 の累乗/);
   assert.throws(() => parseArgs(['a.png']), /2枚/);
   assert.throws(() => parseArgs(['a.png', 'b.png', '--region', '0.1,0.2']), /4つの数/);
+  assert.throws(() => parseArgs(['a.png', 'b.png', '--region', ',0,0.2,1']), /4つの数/);
   assert.throws(() => parseArgs(['a.png', 'b.png', '--nope']), /知らない指定/);
 });
 
@@ -409,6 +507,7 @@ test('コマンド: 2枚の PNG を測り、JSON とまとめを出して 0 で�
     assert.equal(json.changes.length, 1);
     assert.equal(json.region.changedInside, true);
     assert.match(ok.stderr, /変わった所: 1 個/);
+    assert.match(ok.stderr, /場所の中: 変わった（比べられた所 100.0%）/);
 
     // AT-8: 大きさの違う絵
     const small = join(dir, 'small.png');

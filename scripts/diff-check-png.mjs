@@ -44,6 +44,8 @@ export function decodePng(bytes) {
         colorType: data[9],
         interlace: data[12],
       };
+    } else if (type === 'tRNS') {
+      throw new Error('この PNG は読めません（透明の色 tRNS 付き。透明を使う時は、色の型 6（RGBA）で保存してください）');
     } else if (type === 'IDAT') {
       idat.push(data);
     } else if (type === 'IEND') {
@@ -65,14 +67,19 @@ export function decodePng(bytes) {
   if (interlace !== 0) throw new Error('この PNG は読めません（インターレース。インターレース無しで保存してください）');
   if (idat.length === 0) throw new Error('PNG が壊れています（IDAT がありません）');
 
+  const stride = width * channels;
+  const expected = (stride + 1) * height;
   let raw;
   try {
-    raw = inflateSync(Buffer.concat(idat));
-  } catch {
+    // 展開した大きさは、幅と高さから決まる長さまで（それより長いデータで、記憶を使い切らないため）
+    raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expected });
+  } catch (e) {
+    if (e instanceof RangeError || e?.code === 'ERR_BUFFER_TOO_LARGE') {
+      throw new Error('PNG が壊れています（絵のデータが、幅と高さより多い）');
+    }
     throw new Error('PNG が壊れています（絵のデータを展開できません）');
   }
-  const stride = width * channels;
-  if (raw.length < (stride + 1) * height) throw new Error('PNG が壊れています（絵のデータが足りません）');
+  if (raw.length !== expected) throw new Error('PNG が壊れています（絵のデータの長さが、幅と高さと合いません）');
 
   const pixels = unfilter(raw, width, height, channels);
   const luminance = new Float32Array(width * height);
