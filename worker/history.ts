@@ -6,15 +6,22 @@ import { refuse } from './requests.ts'
 /** 残す1行。気づきに関わる時は notice、版に関わる時は version を入れる */
 type Entry = { kind: HistoryKind; notice?: number; version?: number; at: string; by: string }
 
+const INSERT_HISTORY = 'INSERT INTO history (place_id, kind, notice_number, version_number, created_at, created_by)'
+
+const historyValues = (placeId: string, entry: Entry) => [placeId, entry.kind, entry.notice ?? null, entry.version ?? null, entry.at, entry.by] as const
+
 /** 1行を残す文（D1 の batch にも入れられるように、文のまま返す） */
 export function historyStatement(env: Env, placeId: string, entry: Entry): D1PreparedStatement {
-  return env.DB.prepare('INSERT INTO history (place_id, kind, notice_number, version_number, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)').bind(
+  return env.DB.prepare(`${INSERT_HISTORY} VALUES (?, ?, ?, ?, ?, ?)`).bind(...historyValues(placeId, entry))
+}
+
+/** 版 number が、このファイル（fileKey）で入った時だけ、1行を残す文（版を足すのと同じ batch に入れる） */
+export function historyStatementIfVersion(env: Env, placeId: string, entry: Entry, number: number, fileKey: string): D1PreparedStatement {
+  return env.DB.prepare(`${INSERT_HISTORY} SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM versions WHERE place_id = ? AND number = ? AND file_key = ?)`).bind(
+    ...historyValues(placeId, entry),
     placeId,
-    entry.kind,
-    entry.notice ?? null,
-    entry.version ?? null,
-    entry.at,
-    entry.by,
+    number,
+    fileKey,
   )
 }
 

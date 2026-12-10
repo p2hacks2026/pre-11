@@ -6,16 +6,14 @@ import type { Line, Point } from './notices.ts'
 //
 // 決まりの文（仕様書 docs/spec.md の文そのまま）:
 //   決まり「気づきが付いてくる」:
-//     新しい版ができた時（「直した画面を足す」でも、「最新を取り込む」でも）、それまでのいちばん新しい版に出ていて、
-//     明かりが消えている気づきは、新しい版にも出る。HTML の版では、気づきは、線を描いた所にある部品（ボタン、文字、画像など）に
-//     結び付いていて、新しい版でその部品が別の場所に動いていたら、線と印は、形を変えずに、動いた先に出る。
-//     その部品が新しい版に無い時は、付いてこず、前の版にだけ残る。明かりが点いた気づきは、付いてこず、前の版に残る。
-//     （中略）線で囲んだ時は、囲みの中の部品に結び付く。画像の版では、気づきは、新しい画像の、左上からの幅と高さの割合が
-//     同じ所に出る（画像の大きさが違っても、割合で合わせる）。
+//     新しい版ができた時（「ファイルから選ぶ」でも、「GitHub の最新を取り込む」でも）、解決していない気づきは、全部、
+//     新しい版の画面にも出る。HTML の版では、気づきが結び付いた部品が、新しい版で別の場所に動いていたら、電球は、動いた先に出る。
+//     その部品が新しい版に無い時は、電球は、前と同じ割合の所（画面の左上からの、幅と高さの割合）に出る。画像の版では、電球は、
+//     新しい画像の、左上からの幅と高さの割合が同じ所に出る（画像の大きさが違っても、割合で合わせる）。解決した気づきは、新しい版には出ない。
 //   まだ決めていないこと（仮の答え）:
 //     新しい版で、同じ部品を決める方法: 部品の種類と、中の文字が同じ物を、同じ部品とする。2つ以上ある時は、元の場所にいちばん近い物
-//     気づきを、どの部品に結び付けるか（HTML の版）: 気づき1つは、部品1つに結び付く。線の全部を囲む四角の、真ん中にいちばん近い部品。
-//       部品が無い所（背景だけ）に描いた気づきは、画像の版と同じに、新しい版の、左上からの幅と高さの割合が同じ所に出る
+//     気づきを、どの部品に結び付けるか（HTML の版）: 気づき1つは、部品1つに結び付く。押した所に重なる部品のうち、いちばん小さい物。
+//       部品が無い所（背景だけ）に置いた気づきは、画像の版と同じに、新しい版の、左上からの幅と高さの割合が同じ所に出る
 //     画像の版と HTML の版が、続いた時: 前の版と新しい版で、種類が違う時（画像の次に HTML、HTML の次に画像）は、
 //       気づきは、新しい版の、左上からの幅と高さの割合が同じ所に出る
 //
@@ -33,6 +31,7 @@ import type { Line, Point } from './notices.ts'
 //   - 付いてきた気づきは、次の版でも、付いてきた先の部品（または「背景だけ」）に結び付いたまま。線から部品を決め直さない
 //     （点検の指摘で足した決め。決め直すと、付いてきた先で線の下に別の小さい部品が増えた時に、結び付く部品が替わるため）。
 //     結び付いた部品が分からない時（割合が同じ所に出した後）だけ、その版の上の線から決める
+//   - 結び付いた部品が新しい版に無くて、割合が同じ所に出した後は、「分からない」にする（次の版では、その版の上の所から決め直す）
 //
 // 入力と出力:
 //   followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; fixed: boolean; anchor?: Part | null }): FollowResult
@@ -40,7 +39,7 @@ import type { Line, Point } from './notices.ts'
 //     notice.anchor は、prev の上で結び付いている部品（null は「背景だけ」。無い時は、線から決める）
 //     付いてくる時は { followed: true, move, anchor }。move は、prev の上の割合 → next の上の割合 に直す形。
 //       anchor は、next の上で結び付いた部品（null は「背景だけ」。部品が分からない時は無い）
-//     付いてこない時は { followed: false }
+//     付いてこないのは、解決した気づきだけ（{ followed: false }）
 
 /** 線を動かす形。割合（%）の点 (x, y) を、(x × sx + tx, y × sy + ty) へ動かす */
 export type Move = { sx: number; sy: number; tx: number; ty: number }
@@ -140,7 +139,7 @@ const sameRatio = (): FollowResult => ({ followed: true, move: stay })
 
 /** 気づきが、新しい版に付いてくるか（入力と出力は、このファイルの頭のとおり） */
 export function followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; fixed: boolean; anchor?: Part | null }): FollowResult {
-  // 「直す!」が付いた気づきは、付いてこず、前の版に残る（決まり「気づきが付いてくる」）
+  // 解決した気づきは、新しい版には出ない（決まり「気づきが付いてくる」）
   if (notice.fixed) return { followed: false }
   // 画像の版と、種類が違う時は、割合が同じ所
   if (prev.kind !== 'html' || next.kind !== 'html') return sameRatio()
@@ -151,8 +150,8 @@ export function followNotice(prev: VersionShape, next: VersionShape, notice: { l
   // 部品が無い所（背景だけ）に描いた気づきは、割合が同じ所。次の版でも、背景だけのまま
   if (!part) return { followed: true, move: stay, anchor: null }
   const moved = samePart(part, next.layout)
-  // 結び付いた部品が、新しい版に無い時は、付いてこない
-  if (!moved) return { followed: false }
+  // 結び付いた部品が、新しい版に無い時は、前と同じ割合の所
+  if (!moved) return sameRatio()
   // 部品の真ん中が動いた分だけ、形を変えずに動かす。割合は、前の版の地図の大きさ → 新しい版の地図の大きさ で直す
   const [ox, oy] = centerOf(part)
   const [nx, ny] = centerOf(moved)

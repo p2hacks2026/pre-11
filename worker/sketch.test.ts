@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handle } from './index.ts'
-import { fakeEnv } from './testing/fakes.ts'
+import { fakeEnv, solving } from './testing/fakes.ts'
 
 // 決まり「ミニスペース」。気づきを置く時に、ミニスペースの絵も、その気づきの物として残る
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
@@ -84,7 +84,7 @@ describe('ミニスペースの絵（POST /api/places/:placeId/notices の sketc
       new Request(`https://example.test/api/places/${placeId}/versions`, {
         method: 'POST',
         body: other,
-        headers: { 'Content-Type': 'image/png', 'Content-Length': String(other.byteLength), 'X-File-Name': 'b.png', 'X-Name': encodeURIComponent('作る人') },
+        headers: { 'Content-Type': 'image/png', 'Content-Length': String(other.byteLength), 'X-File-Name': 'b.png', 'X-Name': encodeURIComponent('作る人'), ...solving(env, placeId) },
       }),
       env,
     )

@@ -16,6 +16,9 @@ import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, 
 import { addNotice } from './review-notices.ts'
 import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
+import { solveMessages } from './review-solve.ts'
+import SolveFlow, { type Solved } from './SolveFlow.tsx'
+import SolveShow from './SolveShow.tsx'
 import { usePlace } from './use-place.ts'
 import { useRefresh } from './use-refresh.ts'
 import { versionSource } from './version-source.ts'
@@ -24,6 +27,7 @@ import VersionHtml from './VersionHtml.tsx'
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
 // 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所（card-tools）と、札の置き場所（card-tags）は、後の Issue が中身を足す。
+// カードの「解決」を押すと、SolveFlow.tsx が上に重ねて出る。解決にできたら、SolveShow.tsx の演出が出る。
 // 計算（電球の所、カードの順、数、置く時の判断）は、review-bulbs.ts にある。
 
 // 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
@@ -56,7 +60,7 @@ type ReviewViewProps = {
   place: Place | null
   /** 場を読んでいる間は true */
   loading: boolean
-  /** 場を読み直す（版を足した後）。読めなかった時は、エラーを投げる */
+  /** 場を読み直す（解決にした後）。読めなかった時は、エラーを投げる */
   onReload?: () => Promise<void>
   /** ほかの人が足した、まだ出していない版があるか（決まり「更新」） */
   newVersion?: boolean
@@ -89,7 +93,7 @@ const CARRY_MS = 700
 const MOVE_NOTE_MS = 6000
 
 /** 場を読んだ結果を受け取って、レビューの場を描く */
-export function ReviewView({ placeId, place, loading, newVersion = false, onShowNewVersion }: ReviewViewProps) {
+export function ReviewView({ placeId, place, loading, onReload, newVersion = false, onShowNewVersion }: ReviewViewProps) {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
@@ -274,6 +278,36 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
     }
   }
 
+  // 解決（決まり「解決」「解決した後」）。solving は、「解決」を押したカードの気づきの番号。done は、解決にできた後の演出に出す物
+  const [solving, setSolving] = useState<number | null>(null)
+  const [done, setDone] = useState<Solved | null>(null)
+  const [solveNotice, setSolveNotice] = useState('')
+  function startSolve(number: number) {
+    if (!place || !latest || putting) return
+    stopAdding()
+    setHot(number)
+    setSolveNotice('')
+    setSolving(number)
+  }
+  // 場を読み直す（解決の演出が消えた後と、ほかの人が先に画面を新しくしていた時）
+  function reload() {
+    onReload?.().catch(() => setSolveNotice(solveMessages.notShown))
+  }
+  function cancelSolve(stale: boolean) {
+    setSolving(null)
+    if (stale) reload()
+  }
+  function solved(result: Solved) {
+    setSolving(null)
+    setHot(null)
+    setDone(result)
+  }
+  // 画面を修正後に差し替えて、解決した電球とカードを無くすのは、演出が消えた後（決まり「解決した後」）
+  function closeShow() {
+    setDone(null)
+    reload()
+  }
+
   // カードの並び。置く途中のカードも、電球の所の順に入れる
   type Row = { kind: 'card'; bulb: BulbOnScreen } | { kind: 'draft'; draft: Draft }
   const rows: Row[] = bulbs.map((bulb) => ({ kind: 'card', bulb }))
@@ -282,7 +316,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
     rows.splice(at === -1 ? rows.length : at, 0, { kind: 'draft', draft })
   }
 
-  /** カード1枚（決まり「気づきのカード」）。ボタンは、後の Issue が card-tools に足す */
+  /** カード1枚（決まり「気づきのカード」）。ほかのボタンは、後の Issue が card-tools の「解決」の前に足す */
   function card({ notice }: BulbOnScreen) {
     const isHot = hot === notice.number
     return (
@@ -302,8 +336,12 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
             {notice.word}
           </span>
         </button>
-        {/* カードのボタンが並ぶ所（主の色）。「たしかに」「へんしん」「かく」「ひろげる」「取り組む」「解決」は、後の Issue が足す */}
-        <div className={styles.cardTools} data-part="card-tools" />
+        {/* カードのボタンが並ぶ所（主の色）。「たしかに」「へんしん」「かく」「ひろげる」「取り組む」は、後の Issue が足す。「解決」は右の端 */}
+        <div className={styles.cardTools} data-part="card-tools">
+          <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
+            解決
+          </button>
+        </div>
       </li>
     )
   }
@@ -363,7 +401,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
   const source = versionSource(latest)
   return (
     <>
-      <main data-screen="review" className={styles.page} inert={detailOpen}>
+      <main data-screen="review" className={styles.page} inert={detailOpen || solving !== null || done !== null}>
         <title>レビューの場</title>
 
         {/* 上の帯（主の色）。場の URL と合言葉、数、変更の履歴 */}
@@ -406,7 +444,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
 
         {/* 置く状態の時の案内（電球を置く所を押す前だけ） */}
         <p className={styles.message} role="status" data-part="notice-message">
-          {adding && !draft && !carry ? bulbMessages.hint : ''}
+          {adding && !draft && !carry ? bulbMessages.hint : solveNotice}
         </p>
 
         {/* HTML が移ろうとして、替わらなかった時の文（決まり「リンクで移る」） */}
@@ -508,6 +546,8 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
           </div>
         )}
       </main>
+      {solving !== null && place && <SolveFlow place={place} pressed={solving} bulbs={bulbs} onCancel={cancelSolve} onSolved={solved} />}
+      {done && <SolveShow done={done} onClose={closeShow} />}
       {/* 気づきの詳細（行き先が detail/:noticeId の時だけ）。場の上に重ねて出る */}
       <Outlet context={detailContext} />
     </>

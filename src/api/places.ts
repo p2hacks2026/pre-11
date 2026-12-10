@@ -24,6 +24,10 @@ export type Notice = {
   fixed?: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いたばかりの気づきは 1 */
   bangs: number
+  /** 解決した時にできた版の番号（決まり「解決」）。解決していない時と、7版より前の「直す!」の気づきは null */
+  solvedVersion?: number | null
+  /** 解決した人が入れた名前（決まり「名前の出方」） */
+  solvedBy?: string | null
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: Answer[]
   /**
@@ -158,13 +162,22 @@ export async function createPlace(
 }
 
 /**
- * 直した画面を、新しい版として足す（決まり「直した画面」）。できた版の番号を返す。
+ * 解決にする（決まり「解決」）。修正後の画面を新しい版にして、numbers の気づきを解決にする。できた版の番号を返す。
+ * base は、前の画面にした版の番号（その間にほかの人が版を足していたら、断られる）。
  * github は、「最新を取り込む」の時の出どころ（決まり「最新を取り込む」）。HTML の時は、端末のファイルと同じく、部品の地図を測ってから送る。
  * 断られた時は、理由（error の語）を持ったエラー（CreatePlaceError）を投げる
  */
-export async function addVersion(placeId: string, file: File, name: string, htmlWidth: HtmlWidth, github: GithubSource | null = null): Promise<number> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth, '', github)
-  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body })
+export async function addVersion(
+  placeId: string,
+  file: File,
+  name: string,
+  htmlWidth: HtmlWidth,
+  solve: { numbers: number[]; base: number },
+  github: GithubSource | null = null,
+): Promise<number> {
+  const upload = await uploadBody(file, name, htmlWidth, '', github)
+  const headers = { ...upload.headers, 'X-Solve': solve.numbers.join(','), 'X-Base-Version': String(solve.base) }
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body: upload.body })
   const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new CreatePlaceError(data.error ?? 'failed')
   return data.number

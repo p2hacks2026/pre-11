@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../shared/files.ts'
 import { handle } from './index.ts'
-import { fakeEnv } from './testing/fakes.ts'
+import { fakeEnv, solving } from './testing/fakes.ts'
 
-// 決まり「直した画面」の、Worker の側。POST /api/places/:placeId/versions
+// 決まり「版」の、Worker の側。POST /api/places/:placeId/versions（版が増えるのは、解決の時だけ。解決は solve.test.ts）
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
 const png2 = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9, 9])
@@ -30,10 +30,10 @@ async function newPlace() {
   return { ...made, placeId, versions: `/api/places/${placeId}/versions` }
 }
 
-describe('直した画面を足す（POST /api/places/:placeId/versions）', () => {
+describe('版を足す（POST /api/places/:placeId/versions）', () => {
   it('画像を送ると、次の番号の版ができて、場を読むと、古い順に並んで返る', async () => {
     const { env, placeId, versions } = await newPlace()
-    const response = await handle(upload(versions, png2, { 'X-File-Name': encodeURIComponent('直した.png') }), env)
+    const response = await handle(upload(versions, png2, { 'X-File-Name': encodeURIComponent('直した.png'), ...solving(env, placeId) }), env)
     expect(response.status).toBe(201)
     expect(await response.json()).toEqual({ number: 2 })
 
@@ -48,25 +48,24 @@ describe('直した画面を足す（POST /api/places/:placeId/versions）', () 
 
   it('版の番号は、足した順に、1 から。3つにすると、1、2、3', async () => {
     const { env, placeId, versions } = await newPlace()
-    await handle(upload(versions, png2), env)
-    await handle(upload(versions, png2), env)
+    await handle(upload(versions, png2, solving(env, placeId)), env)
+    await handle(upload(versions, png2, solving(env, placeId)), env)
     const place = (await (await handle(get(`/api/places/${placeId}`), env)).json()) as { versions: { number: number }[] }
     expect(place.versions.map((version) => version.number)).toEqual([1, 2, 3])
   })
 
-  it('同時に足しても、番号がぶつからず、ファイルも入れ替わらない', async () => {
-    const { env, DB, FILES, versions } = await newPlace()
-    const results = await Promise.all([handle(upload(versions, png2), env), handle(upload(versions, png), env)])
-    expect(results.map((result) => result.status)).toEqual([201, 201])
+  it('同じ画面を見て同時に足すと、先の1つだけが版になり、後の方は 409 と stale_version。ファイルも残さない', async () => {
+    const { env, DB, FILES, versions, placeId } = await newPlace()
+    const results = await Promise.all([handle(upload(versions, png2, solving(env, placeId)), env), handle(upload(versions, png, solving(env, placeId)), env)])
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409])
     const rows = DB.rows('SELECT number, file_key FROM versions ORDER BY number') as { number: number; file_key: string }[]
-    expect(rows.map((row) => row.number)).toEqual([1, 2, 3])
-    expect(new Set(rows.map((row) => row.file_key)).size).toBe(3)
-    expect(FILES.files.size).toBe(3)
+    expect(rows.map((row) => row.number)).toEqual([1, 2])
+    expect(FILES.files.size).toBe(2)
   })
 
   it('HTML も、出る幅と一緒に、新しい版になる', async () => {
     const { env, placeId, versions } = await newPlace()
-    const response = await handle(upload(versions, html, { 'Content-Type': 'text/html', 'X-File-Name': 'a.html', 'X-Html-Width': 'pc' }), env)
+    const response = await handle(upload(versions, html, { 'Content-Type': 'text/html', 'X-File-Name': 'a.html', 'X-Html-Width': 'pc', ...solving(env, placeId) }), env)
     expect(response.status).toBe(201)
     const place = (await (await handle(get(`/api/places/${placeId}`), env)).json()) as { versions: unknown[] }
     expect(place.versions).toMatchObject([{ number: 1, kind: 'image' }, { number: 2, kind: 'html', htmlWidth: 'pc' }])
@@ -74,7 +73,7 @@ describe('直した画面を足す（POST /api/places/:placeId/versions）', () 
 
   it('足した後に置いた気づきは、いちばん新しい版に置かれる', async () => {
     const { env, versions, placeId } = await newPlace()
-    await handle(upload(versions, png2), env)
+    await handle(upload(versions, png2, solving(env, placeId)), env)
     const body = JSON.stringify({ lines: [{ color: '#e53935', width: 2, points: [[1, 1], [2, 2]] }], word: '' })
     const notice = await handle(
       new Request(`https://example.test/api/places/${placeId}/notices`, {
@@ -101,27 +100,29 @@ describe('直した画面を足す（POST /api/places/:placeId/versions）', () 
       )
     }
     expect((await put(1)).status).toBe(201)
-    await handle(upload(`/api/places/${placeId}/versions`, png2), env)
+    await handle(upload(`/api/places/${placeId}/versions`, png2, solving(env, placeId)), env)
     const stale = await put(1)
     expect(stale.status).toBe(409)
     expect(await stale.json()).toEqual({ error: 'stale_version' })
     expect((await put(2)).status).toBe(201)
     expect((await put(0)).status).toBe(400)
     expect((await put('2')).status).toBe(400)
+    // 番号 2 は、版を足すために入れた「解決にする気づき」
     expect(DB.rows('SELECT number, version_number FROM notices ORDER BY number')).toEqual([
       { number: 1, version_number: 1 },
-      { number: 2, version_number: 2 },
+      { number: 2, version_number: 1 },
+      { number: 3, version_number: 2 },
     ])
   })
 
   it('画像の確かめの途中で失敗した時も、置いたファイルを片付ける', async () => {
-    const { env, FILES, versions } = await newPlace()
+    const { env, FILES, versions, placeId } = await newPlace()
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const get = FILES.get
     FILES.get = async () => {
       throw new Error('読めない')
     }
-    const response = await handle(upload(versions, png2), env)
+    const response = await handle(upload(versions, png2, solving(env, placeId)), env)
     FILES.get = get
     logged.mockRestore()
     expect(response.status).toBe(500)
@@ -138,8 +139,9 @@ describe('直した画面を足す（POST /api/places/:placeId/versions）', () 
   })
 
   it('中身が画像でない時と、画像でも HTML でもない時は、断って、版もファイルも残さない', async () => {
-    const { env, DB, FILES, versions } = await newPlace()
-    for (const request of [upload(versions, html), upload(versions, png2, { 'Content-Type': 'application/pdf' })]) {
+    const { env, DB, FILES, versions, placeId } = await newPlace()
+    const solve = solving(env, placeId)
+    for (const request of [upload(versions, html, solve), upload(versions, png2, { 'Content-Type': 'application/pdf', ...solve })]) {
       const response = await handle(request, env)
       expect(response.status).toBe(415)
       expect(await response.json()).toEqual({ error: 'unsupported_type' })

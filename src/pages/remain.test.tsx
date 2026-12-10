@@ -91,11 +91,11 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
 
     // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」（カードのボタンは、後の Issue が足す）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'add-notice', 'tab', 'tab-plus']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-solve', 'add-notice', 'tab', 'tab-plus']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
     expect(cards).toHaveLength(1)
-    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-select'])
+    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-select', 'card-solve'])
 
     // 気づきの詳細: 閉じる・「!」を足す・「直す!」を付ける／外す・答えを描いて置く。置いた答えの所には、押せる物が無い
     for (const id of ['1', '2']) {
