@@ -68,7 +68,9 @@ describe('画面「気づきの詳細」', () => {
     expect(textOf(html, 'notice-author')).toBe('置いた人の名前')
     expect(textOf(html, 'notice-solver')).toBe('解決した人の名前')
     expect(textOf(html, 'bang-count')).toBe('4')
-    expect(html).toContain('data-part="sketch"')
+    expect(html).toContain('data-part="memo-picture"')
+    // ここでは、何も足せない（ミニメモは、絵だけで、色や「のせる」は出ない）
+    expect(html).not.toContain('data-part="memo-tools"')
     expect(html.indexOf('一つ目の返信')).toBeGreaterThan(0)
     expect(html.indexOf('二つ目の返信')).toBeGreaterThan(html.indexOf('一つ目の返信'))
     expect(html).toContain('返信した人2')

@@ -8,6 +8,7 @@ import {
   afterPosted,
   firstMemoTool,
   memoColors,
+  newerSketch,
   penOf,
   postFailedMessage,
   viewPoints,
@@ -39,6 +40,21 @@ describe('ミニメモの道具', () => {
   it('点は、ミニメモの左上からの割合なので、横4・縦3の四角の中で、同じ割合の所に出る。太さも、四角の幅に対する割合', () => {
     expect(viewPoints(line('#000000'))).toBe('0,0 100,75')
     expect(viewWidth(MEMO_ERASER_WIDTH)).toBe(6)
+  })
+})
+
+describe('出すミニメモの絵', () => {
+  const [a, b] = [line('#212121'), line('#e53935')]
+
+  it('「のせる」で返ってきた絵は、場を読み直すまでの間も出る', () => {
+    expect(newerSketch([a], [a, b])).toEqual([a, b])
+    expect(newerSketch(undefined, [a])).toEqual([a])
+  })
+
+  it('読み直した場に、ほかの人の線が足されていたら、そちらを出す（線は減らないので、多い方が新しい）', () => {
+    expect(newerSketch([a, b, a], [a, b])).toHaveLength(3)
+    expect(newerSketch([a], undefined)).toEqual([a])
+    expect(newerSketch(undefined, undefined)).toEqual([])
   })
 })
 

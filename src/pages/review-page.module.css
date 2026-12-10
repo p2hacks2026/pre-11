@@ -349,6 +349,34 @@
   color: #fff;
 }
 
+/* 左から並ぶボタン（「かく」など） */
+.toolButton {
+  margin: 6px 0 6px 8px;
+  padding: 4px 14px;
+  border: 1.5px solid rgb(255 255 255 / 60%);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.toolButton[aria-expanded='true'] {
+  border-color: #fff;
+  background: #fff;
+  color: var(--main);
+}
+
+.toolButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ミニメモは、カードのボタンの下 */
+.cardMemo {
+  padding-top: 6px;
+}
+
 /* 「解決」は、右の端 */
 .solveButton {
   margin: 6px 8px 6px auto;

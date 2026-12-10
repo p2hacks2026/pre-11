@@ -2,8 +2,8 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import guide from '../../design/guide.png'
 import { HTML_SIZES } from '../../shared/files.ts'
-import type { Point } from '../../shared/notices.ts'
-import { type Notice, type Place, type Version, placeNotice } from '../api/places.ts'
+import type { Line, Point } from '../../shared/notices.ts'
+import { type Notice, type Place, type Version, addMemo, placeNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
@@ -11,6 +11,8 @@ import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
 import { type MoveReport, moveTarget } from './link-move.ts'
+import { newerSketch } from './mini-memo.ts'
+import MiniMemo from './MiniMemo.tsx'
 import { reviewPath } from './new-place.ts'
 import { addCarried } from './night-city.ts'
 import NightCity from './NightCity.tsx'
@@ -311,6 +313,27 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     reload()
   }
 
+  // ミニメモ（決まり「ミニメモ」）。openMemos は、一度「かく」を押したカード（true なら出ている）。
+  // 閉じても、部品は残して隠すだけにする（まだ「のせる」を押していない線が、消えないように）
+  const [openMemos, setOpenMemos] = useState<Record<number, boolean>>({})
+  // この画面で「のせる」を押して返ってきた絵（次に場を読み直すまで、これを出す）
+  const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
+  function toggleMemo(number: number) {
+    setHot(number)
+    setOpenMemos((now) => ({ ...now, [number]: !now[number] }))
+  }
+  async function postMemo(number: number, lines: Line[]) {
+    if (!place) throw new Error('failed')
+    const name = readName()
+    if (!name) {
+      // 名前を入れたら、この場に戻る
+      navigate('/name', { state: { from: placePath } })
+      throw new Error('no_name')
+    }
+    const notice = await addMemo(place.id, number, lines, name)
+    setPostedSketches((now) => ({ ...now, [number]: notice.sketch ?? [] }))
+  }
+
   // カードの並び。置く途中のカードも、電球の所の順に入れる
   type Row = { kind: 'card'; bulb: BulbOnScreen } | { kind: 'draft'; draft: Draft }
   const rows: Row[] = bulbs.map((bulb) => ({ kind: 'card', bulb }))
@@ -339,12 +362,21 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             {notice.word}
           </span>
         </button>
-        {/* カードのボタンが並ぶ所（主の色）。「たしかに」「へんしん」「かく」「ひろげる」「取り組む」は、後の Issue が足す。「解決」は右の端 */}
+        {/* カードのボタンが並ぶ所（主の色）。「たしかに」「へんしん」「ひろげる」「取り組む」は、後の Issue が足す。「解決」は右の端 */}
         <div className={styles.cardTools} data-part="card-tools">
+          <button type="button" className={styles.toolButton} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
+            かく
+          </button>
           <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
             解決
           </button>
         </div>
+        {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度押すと、隠れる */}
+        {openMemos[notice.number] !== undefined && (
+          <div className={styles.cardMemo} hidden={!openMemos[notice.number]}>
+            <MiniMemo number={notice.number} sketch={newerSketch(notice.sketch, postedSketches[notice.number])} onPost={(lines) => postMemo(notice.number, lines)} />
+          </div>
+        )}
       </li>
     )
   }
