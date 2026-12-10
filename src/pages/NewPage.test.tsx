@@ -19,6 +19,7 @@ describe('画面「新しく始める」', () => {
     for (const text of [
       '画像を選ぶ',
       'HTML を選ぶ',
+      'Kotlin を選ぶ',
       'GitHub から取り込む',
       '選んだ物の名前',
       'スマホの幅',
@@ -29,7 +30,7 @@ describe('画面「新しく始める」', () => {
     ]) {
       expect(html, text).toContain(text)
     }
-    for (const part of ['choose-image', 'choose-html', 'choose-github', 'chosen-name', 'html-note', 'html-width', 'discord', 'create-place', 'back']) {
+    for (const part of ['choose-image', 'choose-html', 'choose-kotlin', 'choose-github', 'chosen-name', 'html-note', 'html-width', 'discord', 'create-place', 'back']) {
       expect(count(part), part).toBe(1)
     }
     expect(html.split('name="html-width"').length - 1).toBe(2)

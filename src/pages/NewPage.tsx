@@ -4,14 +4,16 @@ import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, isHtmlWidth } from '../../share
 import { fileNameOfPath } from '../../shared/github.ts'
 import { GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
+import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, beforeCreate, githubChoiceOf, githubPlaceholder, messages, refuseReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, beforeCreate, githubChoiceOf, githubPlaceholder, messages, refuseKotlinReason, refuseReason, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
 // HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせ先を入れて作ると、決まり「Discord への知らせ」で、知らせが出る。
+// Kotlin（zip か .kt）は、「場を作る」を押した時に、端末の中で HTML にまとめて送る（決まり「Kotlin の取り込み」）。
 // GitHub から選んだファイルは、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、ファイルの場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
 
@@ -20,6 +22,7 @@ export default function NewPage() {
   const location = useLocation()
   const imageInput = useRef<HTMLInputElement>(null)
   const htmlInput = useRef<HTMLInputElement>(null)
+  const kotlinInput = useRef<HTMLInputElement>(null)
   // HTML の出る幅（決まり「HTML の置き方」）。最初は、スマホの幅
   const [htmlWidth, setHtmlWidth] = useState<HtmlWidth>('phone')
   const [file, setFile] = useState<File | null>(null)
@@ -34,13 +37,16 @@ export default function NewPage() {
   const sending = useRef<AbortController | null>(null)
   useEffect(() => () => sending.current?.abort(), [])
 
-  // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す
-  function chooseFile(event: ChangeEvent<HTMLInputElement>) {
+  // 選んだ物が Kotlin か。Kotlin の時は、HTML の幅は選べず、スマホの幅
+  const kotlin = !github && file !== null && isKotlinFileName(file.name)
+
+  // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す。Kotlin は、受け取れる名前が違う
+  function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseReason) {
     const chosen = event.target.files?.[0] ?? null
     // 同じファイルを、もう一度選べるように、空に戻す
     event.target.value = ''
     if (!chosen) return
-    const next = afterChoose(chosen)
+    const next = afterChoose(chosen, refuse)
     setFile(next.file)
     setGithub(null)
     setMessage(next.message)
@@ -53,7 +59,7 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
-    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', discord)
+    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', discord, kotlin ? refuseKotlinReason : refuseReason)
     if (step.do === 'show') {
       setMessage(step.message)
       return
@@ -76,11 +82,18 @@ export default function NewPage() {
         if (reason) throw new CreatePlaceError(reason === messages.tooLarge ? 'too_large' : 'unsupported_type')
       }
       if (!sendFile) throw new CreatePlaceError('failed')
-      const placeId = await createPlace(sendFile, step.name, controller.signal, htmlWidth, discord, github)
+      // Kotlin は、まとめた HTML を版にする。動かせない時は、場を作らない
+      if (kotlin) sendFile = await kotlinToVersionFile(sendFile, { signal: controller.signal })
+      const placeId = await createPlace(sendFile, step.name, controller.signal, kotlin ? 'phone' : htmlWidth, discord, github)
       if (controller.signal.aborted) return
       navigate(reviewPath(placeId))
     } catch (error) {
       if (controller.signal.aborted) return
+      if (error instanceof KotlinError) {
+        setMessage(error.message)
+        setCreating(false)
+        return
+      }
       const reason = error instanceof CreatePlaceError || error instanceof GithubError ? error.reason : ''
       const failed = afterFailed(reason)
       if (!failed.keepFile) {
@@ -106,12 +119,23 @@ export default function NewPage() {
             accept={IMAGE_TYPES.join(',')}
             hidden
             data-part="image-file"
-            onChange={chooseFile}
+            onChange={(event) => chooseFile(event)}
           />
           <button type="button" data-part="choose-html" onClick={() => htmlInput.current?.click()} disabled={creating}>
             HTML を選ぶ
           </button>
-          <input ref={htmlInput} type="file" accept={`${HTML_TYPE},.html,.htm`} hidden data-part="html-file" onChange={chooseFile} />
+          <input ref={htmlInput} type="file" accept={`${HTML_TYPE},.html,.htm`} hidden data-part="html-file" onChange={(event) => chooseFile(event)} />
+          <button type="button" data-part="choose-kotlin" onClick={() => kotlinInput.current?.click()} disabled={creating}>
+            Kotlin を選ぶ
+          </button>
+          <input
+            ref={kotlinInput}
+            type="file"
+            accept=".zip,.kt,application/zip,application/x-zip-compressed"
+            hidden
+            data-part="kotlin-file"
+            onChange={(event) => chooseFile(event, refuseKotlinReason)}
+          />
           <Link to="/github" className={styles.linkButton} data-part="choose-github">
             GitHub から取り込む
           </Link>
@@ -126,14 +150,14 @@ export default function NewPage() {
           ほかのファイルを読む HTML は、崩れて出ることがあります
         </p>
 
-        <fieldset className={styles.group} data-part="html-width">
+        <fieldset className={styles.group} data-part="html-width" disabled={kotlin}>
           <legend>HTML の幅</legend>
           <label>
-            <input type="radio" name="html-width" value="phone" checked={htmlWidth === 'phone'} onChange={chooseWidth} />
+            <input type="radio" name="html-width" value="phone" checked={kotlin || htmlWidth === 'phone'} onChange={chooseWidth} />
             スマホの幅
           </label>
           <label>
-            <input type="radio" name="html-width" value="pc" checked={htmlWidth === 'pc'} onChange={chooseWidth} />
+            <input type="radio" name="html-width" value="pc" checked={!kotlin && htmlWidth === 'pc'} onChange={chooseWidth} />
             PC の幅
           </label>
         </fieldset>

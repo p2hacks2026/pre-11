@@ -27,7 +27,7 @@ describe('新しく始めるで、HTML を選ぶ', () => {
     expect(fileTypeOf({ type: '', name: '画面.htm' })).toBe('text/html')
     expect(fileTypeOf({ type: '', name: '資料.txt' })).toBe('')
     expect(fileTypeOf({ type: '', name: 'xhtml' })).toBe('')
-    expect(refuseReason({ size: 10, type: '', name: '資料.txt' })).toBe('画像か HTML を選んでください')
+    expect(refuseReason({ size: 10, type: '', name: '資料.txt' })).toBe('画像か HTML か Kotlin を選んでください')
   })
 
   it('「HTML を選ぶ」で、HTML のファイルを選べる', () => {

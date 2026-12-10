@@ -3,8 +3,8 @@ import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { afterChoose, afterFailed, beforeCreate, refuseReason, reviewPath } from './new-place.ts'
 
 describe('選んだファイルの確かめ（決まり「場の作り方」）', () => {
-  it('何も選んでいない時は、「画像か HTML を選んでください」', () => {
-    expect(refuseReason(null)).toBe('画像か HTML を選んでください')
+  it('何も選んでいない時は、「画像か HTML か Kotlin を選んでください」', () => {
+    expect(refuseReason(null)).toBe('画像か HTML か Kotlin を選んでください')
   })
 
   it('上限より大きいファイルは、「ファイルが大きすぎます」', () => {
@@ -22,7 +22,7 @@ describe('選んだファイルの確かめ（決まり「場の作り方」）'
   })
 
   it('画像でない物は、選んでいない時と同じ文', () => {
-    expect(refuseReason({ size: 10, type: 'application/pdf' })).toBe('画像か HTML を選んでください')
+    expect(refuseReason({ size: 10, type: 'application/pdf' })).toBe('画像か HTML か Kotlin を選んでください')
   })
 })
 
@@ -39,19 +39,19 @@ describe('ファイルを選んだ時（決まり「場の作り方」）', () =
     expect(afterChoose(tooLarge)).toEqual({ file: null, message: 'ファイルが大きすぎます' })
   })
 
-  it('画像でない物は、選んだ物にならず、「画像か HTML を選んでください」と出る', () => {
-    expect(afterChoose(pdf)).toEqual({ file: null, message: '画像か HTML を選んでください' })
+  it('画像でない物は、選んだ物にならず、「画像か HTML か Kotlin を選んでください」と出る', () => {
+    expect(afterChoose(pdf)).toEqual({ file: null, message: '画像か HTML か Kotlin を選んでください' })
   })
 })
 
 describe('「場を作る」を押した時（決まり「場の作り方」）', () => {
-  it('何も選んでいない時は、送らずに、「画像か HTML を選んでください」と出す', () => {
-    expect(beforeCreate(null, '見る人')).toEqual({ do: 'show', message: '画像か HTML を選んでください' })
+  it('何も選んでいない時は、送らずに、「画像か HTML か Kotlin を選んでください」と出す', () => {
+    expect(beforeCreate(null, '見る人')).toEqual({ do: 'show', message: '画像か HTML か Kotlin を選んでください' })
   })
 
   it('受け取れないファイルを持っていた時も、送らずに、文を出す', () => {
     expect(beforeCreate(tooLarge, '見る人')).toEqual({ do: 'show', message: 'ファイルが大きすぎます' })
-    expect(beforeCreate(pdf, '見る人')).toEqual({ do: 'show', message: '画像か HTML を選んでください' })
+    expect(beforeCreate(pdf, '見る人')).toEqual({ do: 'show', message: '画像か HTML か Kotlin を選んでください' })
   })
 
   it('名前を入れていない端末は、送らずに、名前を入れる画面へ移る', () => {
@@ -60,7 +60,7 @@ describe('「場を作る」を押した時（決まり「場の作り方」）'
   })
 
   it('何も選んでいない時は、名前が無くても、先に文を出す', () => {
-    expect(beforeCreate(null, '')).toEqual({ do: 'show', message: '画像か HTML を選んでください' })
+    expect(beforeCreate(null, '')).toEqual({ do: 'show', message: '画像か HTML か Kotlin を選んでください' })
   })
 
   it('画像を選んでいて、名前がある時は、その画像と名前を送る', () => {
@@ -81,8 +81,8 @@ describe('場を作った後（決まり「場の作り方」）', () => {
     expect(afterFailed('too_large')).toEqual({ message: 'ファイルが大きすぎます', keepFile: true })
   })
 
-  it('中身が画像でないと断られた時は、選んでいない形に戻して、「画像か HTML を選んでください」と出す', () => {
-    expect(afterFailed('unsupported_type')).toEqual({ message: '画像か HTML を選んでください', keepFile: false })
+  it('中身が画像でないと断られた時は、選んでいない形に戻して、「画像か HTML か Kotlin を選んでください」と出す', () => {
+    expect(afterFailed('unsupported_type')).toEqual({ message: '画像か HTML か Kotlin を選んでください', keepFile: false })
   })
 
   it('ほかの失敗は、選んだ物を覚えたまま、「場を作れませんでした」と出す', () => {

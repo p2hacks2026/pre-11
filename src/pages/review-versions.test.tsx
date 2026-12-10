@@ -20,8 +20,8 @@ describe('「直した画面を足す」で選んだ時', () => {
     expect(beforeAdd({ ...png, size: MAX_FILE_BYTES + 1 }, '直す人')).toEqual({ do: 'show', message: 'ファイルが大きすぎます' })
   })
 
-  it('画像でも HTML でもない物は、送らずに「画像か HTML を選んでください」', () => {
-    expect(beforeAdd({ size: 10, type: 'application/pdf', name: '資料.pdf' }, '直す人')).toEqual({ do: 'show', message: '画像か HTML を選んでください' })
+  it('画像でも HTML でもない物は、送らずに「画像か HTML か Kotlin を選んでください」', () => {
+    expect(beforeAdd({ size: 10, type: 'application/pdf', name: '資料.pdf' }, '直す人')).toEqual({ do: 'show', message: '画像か HTML か Kotlin を選んでください' })
   })
 
   it('名前を入れていない端末は、名前を入れる画面へ', () => {
@@ -30,7 +30,7 @@ describe('「直した画面を足す」で選んだ時', () => {
 
   it('断られた時の文', () => {
     expect(afterAddFailed('too_large')).toBe('ファイルが大きすぎます')
-    expect(afterAddFailed('unsupported_type')).toBe('画像か HTML を選んでください')
+    expect(afterAddFailed('unsupported_type')).toBe('画像か HTML か Kotlin を選んでください')
     expect(afterAddFailed('failed')).toBe('直した画面を足せませんでした')
   })
 })
