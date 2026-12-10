@@ -1,4 +1,4 @@
-import { placeNotice } from './notices.ts'
+import { placeNotice, setLight } from './notices.ts'
 import { addVersion, createPlace, getPlace, getVersionFile } from './places.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
@@ -36,6 +36,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   // /api/places/:placeId/notices
   if (sub === 'notices' && number === undefined) {
     return request.method === 'POST' ? placeNotice(placeId, request, env) : notFound()
+  }
+
+  // /api/places/:placeId/notices/:number/light（決まり「明かり」）
+  if (sub === 'notices' && leaf === 'light' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
+    return request.method === 'PUT' ? setLight(placeId, Number(number), request, env) : notFound()
   }
 
   // /api/places/:placeId/versions（直した画面を足す）

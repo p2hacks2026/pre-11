@@ -1,13 +1,17 @@
-import { Link, useParams } from 'react-router'
-import type { Place } from '../api/places.ts'
+import { useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { type Place, setLight } from '../api/places.ts'
+import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
+import { beforeLight, lightMessages } from './detail-light.ts'
 import styles from './detail-page.module.css'
 import { DrawnLine } from './ReviewPage.tsx'
 import { usePlace } from './use-place.ts'
 
 // 画面「気づきの詳細」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
 // 置いた気づきの、版の画面と線、番号、一言は、決まり「気づきの置き方」で出す。
-// 動き（「!」を足す、答えを描いて置く、明かりを点ける・消す、2つの版の画面を並べる）は、決まりごとの Issue で付ける。
+// 明かりを点ける・消すは、決まり「明かり」で動く。
+// ほかの動き（「!」を足す、答えを描いて置く、2つの版の画面を並べる）は、決まりごとの Issue で付ける。
 // 下の名前、答え、数は、置き場所が見えるようにするための見本。本物は、それぞれの決まりの Issue で出す。
 // 場が無い時は、版、線、一言も、見本を出す。
 
@@ -57,6 +61,32 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
       ? []
       : [sampleNotice.oldestVersion, sampleNotice.newestVersion].map((number) => ({ number, fileUrl: '', fileName: '', lines: null }))
   const word = notice ? notice.word : loading || place ? '' : sampleNotice.word
+
+  // 明かり（決まり「明かり」）。押して変えた明かりは、送れたら、この画面でも変える
+  const navigate = useNavigate()
+  const [changedLit, setChangedLit] = useState<{ noticeNumber: number; lit: boolean } | null>(null)
+  const [lightMessage, setLightMessage] = useState('')
+  const sending = useRef(false)
+  const lit = notice ? (changedLit?.noticeNumber === notice.number ? changedLit.lit : notice.lit) : sampleNotice.lit
+  async function toggleLight() {
+    const step = beforeLight({ lit, name: readName() ?? '', hasNotice: Boolean(notice && place), sending: sending.current })
+    if (step.do === 'none' || !notice || !place) return
+    if (step.do === 'go') {
+      // 名前を入れたら、この気づきの詳細に戻る
+      navigate(step.to, { state: { from: `${placePath}/detail/${notice.number}` } })
+      return
+    }
+    sending.current = true
+    setLightMessage('')
+    try {
+      const changed = await setLight(place.id, notice.number, step.lit, step.name)
+      setChangedLit({ noticeNumber: changed.number, lit: changed.lit })
+    } catch {
+      setLightMessage(lightMessages.failed)
+    } finally {
+      sending.current = false
+    }
+  }
 
   return (
     <main data-screen="detail" className={styles.page}>
@@ -115,17 +145,20 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
           <button type="button" data-part="add-bang">
             「!」を足す
           </button>
-          {/* 点ける・消すは、明かりの今の見た目で、どちらか1つだけ出す */}
-          {sampleNotice.lit ? (
-            <button type="button" data-part="light-off">
+          {/* 点ける・消すは、明かりの今の見た目で、どちらか1つだけ出す。確かめの問いは出さない */}
+          {lit ? (
+            <button type="button" data-part="light-off" onClick={toggleLight}>
               明かりを消す
             </button>
           ) : (
-            <button type="button" data-part="light-on">
+            <button type="button" data-part="light-on" onClick={toggleLight}>
               明かりを点ける
             </button>
           )}
         </div>
+        <p className={styles.message} role="alert" data-part="light-message">
+          {lightMessage}
+        </p>
       </section>
 
       <section className={styles.answers} aria-label="この気づきに付いた答え">

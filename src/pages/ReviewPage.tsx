@@ -5,9 +5,11 @@ import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
-import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
+import { type DrawEvent, type Drawing, type Line, type Pen, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
 import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './review-notices.ts'
+import { firstPen, penColors, penWidths, withColor, withWidth } from './review-pen.ts'
 import styles from './review-page.module.css'
+import { undoLast } from './review-undo.ts'
 import { usePlace } from './use-place.ts'
 import VersionHtml from './VersionHtml.tsx'
 import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
@@ -16,21 +18,6 @@ import { afterAddFailed, beforeAdd, htmlWidthFor, messages as addMessages } from
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
 // 下の見本の数と印と線は、場が無い時に、置き場所が見えるようにするための物。本物の場では、置いた気づきを出す。
-
-// ペンの色は6つ、太さは3つ（色と名前は仮）
-const penColors = [
-  { name: '赤', color: '#e53935' },
-  { name: 'だいだい', color: '#fb8c00' },
-  { name: '黄', color: '#fdd835' },
-  { name: '緑', color: '#43a047' },
-  { name: '青', color: '#1e88e5' },
-  { name: '黒', color: '#212121' },
-]
-const penWidths = [
-  { name: '細い', width: 2 },
-  { name: 'ふつう', width: 5 },
-  { name: '太い', width: 10 },
-]
 
 // 見本の印（消えた見た目と、点いた見た目を1つずつ）。x と y は、版の画面の左上からの割合（%）
 const sampleMarks = [
@@ -102,10 +89,11 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
     const grouped = new Map<number, { notices: Notice[]; marks: Mark[] }>()
     for (const notice of notices) {
       const group = grouped.get(notice.versionNumber) ?? { notices: [], marks: [] }
-      // 印は、線のそばに1つ。明かりと「!」の数は、置いたばかりの見た目（決まり「明かり」「「!」を足す」で動かす）
+      // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。置いたばかりの気づきは、消えている）。
+      // 「!」の数は、置いたばかりの見た目（決まり「「!」を足す」で動かす）
       const [x, y] = markPoint(notice.lines)
       group.notices.push(notice)
-      group.marks.push({ noticeId: notice.number, lit: false, bangs: 1, x, y })
+      group.marks.push({ noticeId: notice.number, lit: notice.lit, bangs: 1, x, y })
       grouped.set(notice.versionNumber, group)
     }
     return { allNotices: notices, byVersion: grouped }
@@ -124,8 +112,8 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
   const [shown, setShown] = useState<Drawing>(noDrawing)
   const lines = shown.lines
   const current = shown.stroke?.line ?? null
-  // 色と太さは、最初に選ばれている物。選べるようにするのは、決まり「ペン」
-  const pen = { color: penColors[0].color, width: penWidths[0].width }
+  // 選んでいるペン（決まり「ペン」）。線は、描き始めた時のペンの色と太さを持つので、変えても前の線は変わらない
+  const [pen, setPen] = useState<Pen>(firstPen)
 
   // 「描く」と「触る」（決まり「描くと触る」）。「触る」の時は、線は出ず、なぞると面が送られ、HTML の中を押せる。
   // 「触る」から「描く」に切り替えると、HTML を最初の状態に戻す（読み直す）。送った位置は、そのまま残る
@@ -158,6 +146,13 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
     drawing.current = next
     setShown(next)
     return true
+  }
+  // 「1つ戻す」（決まり「描き直し」）。置く前の線のうち、最後に描いた1本を消す。置いた気づきの線は、消えない
+  function undo() {
+    const next = undoLast(drawing.current)
+    if (next === drawing.current) return
+    drawing.current = next
+    setShown(next)
   }
   // 「気づきとして置く」。押した時に何をするかの判断は、review-notices.ts にある
   const [word, setWord] = useState('')
@@ -435,22 +430,29 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
           </fieldset>
           <fieldset className={styles.group} data-part="pen-color">
             <legend>ペンの色</legend>
-            {penColors.map(({ name, color }, index) => (
+            {penColors.map(({ name, color }) => (
               <label key={color} className={styles.swatch} style={{ backgroundColor: color }}>
-                <input type="radio" name="pen-color" value={color} defaultChecked={index === 0} aria-label={name} />
+                <input
+                  type="radio"
+                  name="pen-color"
+                  value={color}
+                  checked={pen.color === color}
+                  onChange={() => setPen((now) => withColor(now, color))}
+                  aria-label={name}
+                />
               </label>
             ))}
           </fieldset>
           <fieldset className={styles.group} data-part="pen-width">
             <legend>ペンの太さ</legend>
-            {penWidths.map(({ name, width }, index) => (
+            {penWidths.map(({ name, width }) => (
               <label key={width}>
-                <input type="radio" name="pen-width" value={width} defaultChecked={index === 0} />
+                <input type="radio" name="pen-width" value={width} checked={pen.width === width} onChange={() => setPen((now) => withWidth(now, width))} />
                 {name}
               </label>
             ))}
           </fieldset>
-          <button type="button" data-part="undo">
+          <button type="button" data-part="undo" onClick={undo}>
             1つ戻す
           </button>
         </div>

@@ -102,9 +102,10 @@ describe('気づきを置く時に、描いた版を送る（placeNotice）', ()
 })
 
 describe('レビューの場に、全部の版を並べる', () => {
-  const notice = (number: number, versionNumber: number): Notice => ({
+  const notice = (number: number, versionNumber: number, lit = false): Notice => ({
     number,
     versionNumber,
+    lit,
     lines: [{ color: '#e53935', width: 2, points: [[10 * number, 20], [10 * number + 5, 25]] }],
     word: '',
     createdAt: '2026-12-10T00:00:00.000Z',
@@ -115,7 +116,7 @@ describe('レビューの場に、全部の版を並べる', () => {
     createdAt: '2026-12-10T00:00:00.000Z',
     createdBy: '作る人',
     versions: [version(1), version(2, { kind: 'html', htmlWidth: 'phone', fileName: '画面2.html' }), version(3)],
-    notices: [notice(1, 1), notice(2, 1), notice(3, 3)],
+    notices: [notice(1, 1), notice(2, 1, true), notice(3, 3)],
   }
   const shown = renderToString(
     <StaticRouter location="/review/abc123">
@@ -132,7 +133,9 @@ describe('レビューの場に、全部の版を並べる', () => {
 
   it('版ごとの見出しに、その版の気づきの数と、明かりが点いた数が出る', () => {
     expect(cards.map((card) => /<span>(気づき \d+)<\/span>/.exec(card)?.[1])).toEqual(['気づき 2', '気づき 0', '気づき 1'])
-    expect(cards.map((card) => /<span>(明かり \d+)<\/span>/.exec(card)?.[1])).toEqual(['明かり 0', '明かり 0', '明かり 0'])
+    expect(cards.map((card) => /<span>(明かり \d+)<\/span>/.exec(card)?.[1])).toEqual(['明かり 1', '明かり 0', '明かり 0'])
+    // 上の帯の数は、全部の版を合わせた数
+    expect(/data-part="lit-count"[^>]*>(\d+)</.exec(shown)?.[1]).toBe('1')
   })
 
   it('前の版の画面にも、そこに置いた気づきの印が出る', () => {
