@@ -6,6 +6,7 @@ import markOn from '../../design/mark-on.png'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
+import { countNotices } from './review-counts.ts'
 import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './review-notices.ts'
 import styles from './review-page.module.css'
 import { usePlace } from './use-place.ts'
@@ -84,7 +85,7 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   // 置いた気づき（決まり「気づきの置き方」）。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
   // 線をなぞるたびに描き直すので、置いた気づきが変わった時だけ、作り直す
-  const { shownNotices, placedMarks } = useMemo(() => {
+  const { shownNotices, placedMarks, placeCounts } = useMemo(() => {
     const notices = place ? added.reduce(addNotice, place.notices) : []
     const shown = notices.filter((notice) => notice.versionNumber === firstVersion?.number)
     // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。置いたばかりの気づきは、消えている）。
@@ -93,11 +94,15 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
       const [x, y] = markPoint(notice.lines)
       return { noticeId: notice.number, lit: notice.lit, bangs: 1, x, y }
     })
-    return { shownNotices: shown, placedMarks: placed }
+    // 場の数は、全部の版を合わせて数える（決まり「数」）
+    return { shownNotices: shown, placedMarks: placed, placeCounts: countNotices(notices) }
   }, [place, added, firstVersion?.number])
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
   const marks = loading ? [] : place ? placedMarks : sampleMarks
+  // 版の見出しの数は、その版に出ている印から（版ごとの数は、決まり「直した画面」）
   const litCount = marks.filter((mark) => mark.lit).length
+  // 場の数（上の帯）。見本の時は、見本の印を数える
+  const counts = loading ? { notices: 0, lit: 0 } : place ? placeCounts : countNotices(sampleMarks.map((mark) => ({ number: mark.noticeId, lit: mark.lit })))
 
   // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
   // 置く前の線は、この端末の中だけにある（ほかの端末には、出ない）。
@@ -191,11 +196,11 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
         <dl className={styles.counts}>
           <div>
             <dt>気づきの数</dt>
-            <dd data-part="notice-count">{marks.length}</dd>
+            <dd data-part="notice-count">{counts.notices}</dd>
           </div>
           <div>
             <dt>明かりが点いた数</dt>
-            <dd data-part="lit-count">{litCount}</dd>
+            <dd data-part="lit-count">{counts.lit}</dd>
           </div>
           <div>
             <dt>付いてこなかった気づきの数</dt>
