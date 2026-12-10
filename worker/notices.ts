@@ -1,6 +1,6 @@
 import { type Move, type VersionShape, composeMoves, followNotice, moveLines, stay } from '../shared/follow.ts'
 import { type Part, checkLayout } from '../shared/layout.ts'
-import { type Line, MAX_NOTICE_BYTES, checkAnswer, checkNotice } from '../shared/notices.ts'
+import { type Line, MAX_NOTICE_BYTES, MEMO_MAX_BYTES, MEMO_MAX_LINES, checkAnswer, checkMemo, checkNotice } from '../shared/notices.ts'
 import { notifyDiscord } from './discord.ts'
 import { recordHistory } from './history.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
@@ -422,6 +422,54 @@ export async function addBang(placeId: string, noticeNumber: number, request: Re
     .first<{ name: string }>()
   // 変更の履歴に「「!」を足した」を残す（足せた時だけ。決まり「変更の履歴」）
   if (added) await recordHistory(env, placeId, { kind: 'bang_added', notice: noticeNumber, at: now, by: name })
+  const notice = await readNotice(placeId, noticeNumber, env)
+  if (!notice) return refuse(404, 'not_found')
+  return Response.json(notice)
+}
+
+/**
+ * ミニメモに描き足す（決まり「ミニメモ」）。POST /api/places/:placeId/notices/:number/memo
+ * 本文は JSON（{ lines }）。X-Name は、描く人の名前（encodeURIComponent した物）。その場を開ける人なら、誰でも描き足せる。
+ * 線は、そのミニメモに足すだけ（消せない。消しゴムは、紙の色の太い線を足す物）。ミニメモの絵は、気づきの sketch に入っている
+ * （6版の「ミニスペース」の絵も、そのまま、ミニメモの絵として読む）。
+ * 足すと 200 本を超える時（と、絵が大きすぎる時）は、どの線も足さず、409 と memo_full。足した後の気づきが返る。
+ * 変更の履歴に「ミニメモに描いた」を残す。Discord には知らせない
+ */
+export async function addMemo(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+  const name = readHeader(request, 'X-Name')
+  if (!name) return refuse(400, 'no_name')
+  if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
+
+  const size = Number(request.headers.get('Content-Length') ?? '')
+  if (!Number.isInteger(size) || size <= 0) return refuse(400, 'bad_memo')
+  if (size > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
+  const body = await request.arrayBuffer()
+  if (body.byteLength > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
+  let value: unknown
+  try {
+    value = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    return refuse(400, 'bad_memo')
+  }
+  const checked = checkMemo(value)
+  if (!checked.ok) return refuse(400, checked.error)
+
+  const exists = await readNotice(placeId, noticeNumber, env)
+  if (!exists) return refuse(404, 'not_found')
+  // 足す線と、今の絵を、1つの文の中でつなぐ（同時に描き足されても、どちらの線も残り、上限も超えない）。
+  // 絵は、いつも JSON.stringify で書いた配列なので、終わりの ] を外して、足す線をつなげる
+  const added = JSON.stringify(checked.lines)
+  const now = new Date().toISOString()
+  const updated = await env.DB.prepare(
+    `UPDATE notices SET sketch = CASE WHEN json_array_length(sketch) = 0 THEN ?1 ELSE substr(sketch, 1, length(sketch) - 1) || ',' || substr(?1, 2) END
+     WHERE place_id = ?2 AND number = ?3 AND json_array_length(sketch) + ?4 <= ?5 AND length(sketch) + length(?1) <= ?6
+     RETURNING number`,
+  )
+    .bind(added, placeId, noticeNumber, checked.lines.length, MEMO_MAX_LINES, MEMO_MAX_BYTES)
+    .first<{ number: number }>()
+  if (!updated) return refuse(409, 'memo_full')
+  // 変更の履歴に「ミニメモに描いた」を残す（決まり「変更の履歴」。知らせは出さない）
+  await recordHistory(env, placeId, { kind: 'memo_drawn', notice: noticeNumber, at: now, by: name })
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice)
