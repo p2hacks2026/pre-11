@@ -1,0 +1,576 @@
+// 直しの検算の道具の、計算の部分（絵の読み書きはしない）。
+// 明るさの配列を2つ（前と後）と、幅・高さを受けて、変わった所を返す（色の配列も渡せる）。道具（ライブラリ）は使わない。
+//
+// 手順:
+//   1. 窓ごとに、位相限定相関法（POC）で、前から後へのずれ (dx, dy) を測る（窓の関数はハン窓）
+//   2. 山を点検する（鋭さ・1番目の山 ÷ 2番目の山）。通らない窓は「判定できない」。当てずっぽうのずれは使わない
+//   3. 画素ごとに、その画素を覆う、点検を通った窓のずれで、前の絵を動かして差を取る（ずれが複数あれば、差のいちばん小さい物）。
+//      色（RGB）も渡された時は、差は R・G・B の差の大きい方。明るさの同じ色どうしの変更（青→赤など）も見えるように
+//   4. 差を、大津の方法で2つに分ける（しきい値に下限を付ける）
+//   5. 近い画素をまとめて、かたまりに番号を付け、小さすぎる物を捨てる
+//
+// ずれの向き: 後の絵の (x, y) が、前の絵の (x - dx, y - dy) と同じ。右へ動いたら dx > 0、下へ動いたら dy > 0。
+
+/**
+ * 点検と足切りの条件。計算を書く前に決めた値（PR #101 の本文にも書く）。
+ * テストを通すために後から変えた時は、PR の備考に「何を、どの値からどの値に、なぜ」を書く。
+ */
+export const DEFAULTS = Object.freeze({
+  // 窓の一辺（画素）。FFT のため 2 の累乗。測れるずれは、±(窓の半分 − 1) まで（128 なら ±63）。
+  // 画面のスクロール（数十画素）が入り、動きの違う所が1つの窓に混ざりにくい大きさとして 128。
+  windowSize: 128,
+  // 窓を動かす幅。窓の半分（重なり 50%）。どの画素も、たいてい2つ以上の窓に覆われ、窓の境目の取りこぼしが減る。
+  // 最後の窓は、絵の右端・下端に揃える（端まで届かせる）。
+  windowStep: 64,
+  // 鋭さの下限。鋭さ = (1番目の山 − 山の周りを除いた面の平均) ÷ その面の標準偏差（PSR: peak-to-sidelobe ratio）。
+  minSharpness: 30,
+  // 1番目の山 ÷ 2番目の山 の下限。2番目の山 = 山の周りを除いた面の最大値。繰り返し模様（どこにずらしても合う）を断る。
+  minPeakRatio: 2.0,
+  // 「山の周り」として除く範囲の半径（画素）。11×11 を除く。山の裾（1〜2画素）を2番目の山と数えないため。
+  peakExclusion: 5,
+  // 大津のしきい値の下限（明るさ 0〜255 の差）。差がほとんど無い絵で、細かい揺れを変化と数えないため。
+  minOtsuThreshold: 12,
+  // 窓の明るさの標準偏差が、前も後もこれ未満なら「平ら」。平らで明るさの平均の差が minOtsuThreshold 未満なら、
+  // どうずらしても同じ絵なので「変わっていない（平ら）」と判定する（ずれは測らない）。白い余白の多い画面のため。
+  flatStd: 2,
+  // 変わった画素どうしを、この距離（画素。縦横斜めの最大）までなら、同じかたまりにまとめる。
+  // 字の変更は、線がばらばらの小さな点になるので、1語を1つのかたまりにするため。
+  mergeDistance: 3,
+  // かたまりの下限（変わった画素の数）。これ未満は捨てる。点滅するカーソル（約 2×20 画素）や、字の縁の滲みを数えないため。
+  // 字1つの変更（14px の字で、変わる画素が 40〜80 くらい）は残したいので 40。Python で試した時の 60（結果を見た後に
+  // 決めた仮の値）より、少し下げた。
+  minBlobPixels: 40,
+});
+
+// ---------------------------------------------------------------- FFT
+
+const fftCache = new Map();
+
+function fftTables(n) {
+  let t = fftCache.get(n);
+  if (t) return t;
+  if (n < 2 || (n & (n - 1)) !== 0) throw new Error(`FFT の長さは 2 の累乗にしてください（${n}）`);
+  const bits = Math.log2(n);
+  const rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    let r = 0;
+    for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+    rev[i] = r;
+  }
+  const cos = new Float64Array(n / 2);
+  const sin = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) {
+    cos[i] = Math.cos((2 * Math.PI * i) / n);
+    sin[i] = Math.sin((2 * Math.PI * i) / n);
+  }
+  t = { rev, cos, sin };
+  fftCache.set(n, t);
+  return t;
+}
+
+/**
+ * 1次元の FFT（その場で書き換える）。re と im の、off から stride おきの n 個を使う。
+ * inverse のときは逆変換（1/n は掛けない）。
+ */
+function fft1d(re, im, n, off, stride, inverse, tables) {
+  const { rev, cos, sin } = tables;
+  for (let i = 0; i < n; i++) {
+    const j = rev[i];
+    if (j > i) {
+      const a = off + i * stride;
+      const b = off + j * stride;
+      let t = re[a]; re[a] = re[b]; re[b] = t;
+      t = im[a]; im[a] = im[b]; im[b] = t;
+    }
+  }
+  const sign = inverse ? 1 : -1;
+  for (let size = 2; size <= n; size <<= 1) {
+    const half = size >> 1;
+    const step = n / size;
+    for (let start = 0; start < n; start += size) {
+      for (let k = 0; k < half; k++) {
+        const wr = cos[k * step];
+        const wi = sign * sin[k * step];
+        const a = off + (start + k) * stride;
+        const b = off + (start + k + half) * stride;
+        const xr = re[b] * wr - im[b] * wi;
+        const xi = re[b] * wi + im[b] * wr;
+        re[b] = re[a] - xr;
+        im[b] = im[a] - xi;
+        re[a] += xr;
+        im[a] += xi;
+      }
+    }
+  }
+}
+
+/** 2次元の FFT（n×n、行の順に並んだ配列。その場で書き換える）。逆変換のときは 1/n² を掛ける */
+export function fft2d(re, im, n, inverse = false) {
+  const tables = fftTables(n);
+  for (let y = 0; y < n; y++) fft1d(re, im, n, y * n, 1, inverse, tables);
+  for (let x = 0; x < n; x++) fft1d(re, im, n, x, n, inverse, tables);
+  if (inverse) {
+    const s = 1 / (n * n);
+    for (let i = 0; i < n * n; i++) {
+      re[i] *= s;
+      im[i] *= s;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 位相限定相関法
+
+const hannCache = new Map();
+
+function hann2d(n) {
+  let w = hannCache.get(n);
+  if (w) return w;
+  const h = new Float64Array(n);
+  for (let i = 0; i < n; i++) h[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n);
+  w = new Float64Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) w[y * n + x] = h[y] * h[x];
+  hannCache.set(n, w);
+  return w;
+}
+
+/** 窓を切り出す。平均と標準偏差も返す */
+function cutWindow(img, width, x0, y0, n) {
+  const out = new Float64Array(n * n);
+  let sum = 0;
+  let sum2 = 0;
+  for (let y = 0; y < n; y++) {
+    const row = (y0 + y) * width + x0;
+    for (let x = 0; x < n; x++) {
+      const v = img[row + x];
+      out[y * n + x] = v;
+      sum += v;
+      sum2 += v * v;
+    }
+  }
+  const mean = sum / (n * n);
+  const std = Math.sqrt(Math.max(0, sum2 / (n * n) - mean * mean));
+  return { data: out, mean, std };
+}
+
+/**
+ * 同じ大きさの窓2つ（n×n）の、位相限定相関の面を返す。面の (dx, dy) の値が、前を (dx, dy) 動かすと後に合う度合い。
+ * 平均を引き、ハン窓を掛けてから測る。
+ */
+export function phaseCorrelation(before, after, n) {
+  const w = hann2d(n);
+  const size = n * n;
+  let mb = 0;
+  let ma = 0;
+  for (let i = 0; i < size; i++) {
+    mb += before[i];
+    ma += after[i];
+  }
+  mb /= size;
+  ma /= size;
+  const bRe = new Float64Array(size);
+  const bIm = new Float64Array(size);
+  const aRe = new Float64Array(size);
+  const aIm = new Float64Array(size);
+  for (let i = 0; i < size; i++) {
+    bRe[i] = (before[i] - mb) * w[i];
+    aRe[i] = (after[i] - ma) * w[i];
+  }
+  fft2d(bRe, bIm, n);
+  fft2d(aRe, aIm, n);
+  // 後 × 前の共役 を、大きさで割る（位相だけを残す）
+  let maxMag = 0;
+  for (let i = 0; i < size; i++) {
+    const r = aRe[i] * bRe[i] + aIm[i] * bIm[i];
+    const m = aIm[i] * bRe[i] - aRe[i] * bIm[i];
+    aRe[i] = r;
+    aIm[i] = m;
+    const mag = Math.hypot(r, m);
+    if (mag > maxMag) maxMag = mag;
+  }
+  const eps = maxMag * 1e-12;
+  for (let i = 0; i < size; i++) {
+    const mag = Math.hypot(aRe[i], aIm[i]);
+    if (mag <= eps || mag === 0) {
+      aRe[i] = 0;
+      aIm[i] = 0;
+    } else {
+      aRe[i] /= mag;
+      aIm[i] /= mag;
+    }
+  }
+  fft2d(aRe, aIm, n, true);
+  return aRe;
+}
+
+/**
+ * 相関の面の山を点検する。返す物: ずれ（dx, dy）、鋭さ、1番÷2番。
+ * 面の添字 p は、p < n/2 なら p、そうでなければ p − n のずれ。
+ */
+export function inspectPeak(surface, n, exclusion) {
+  let peak = -Infinity;
+  let pi = 0;
+  for (let i = 0; i < n * n; i++) {
+    if (surface[i] > peak) {
+      peak = surface[i];
+      pi = i;
+    }
+  }
+  const px = pi % n;
+  const py = (pi - px) / n;
+  const near = (a, b) => {
+    const d = Math.abs(a - b);
+    return Math.min(d, n - d) <= exclusion;
+  };
+  let count = 0;
+  let sum = 0;
+  let sum2 = 0;
+  let second = -Infinity;
+  for (let y = 0; y < n; y++) {
+    const ny = near(y, py);
+    for (let x = 0; x < n; x++) {
+      if (ny && near(x, px)) continue;
+      const v = surface[y * n + x];
+      count++;
+      sum += v;
+      sum2 += v * v;
+      if (v > second) second = v;
+    }
+  }
+  const mean = sum / count;
+  const std = Math.sqrt(Math.max(0, sum2 / count - mean * mean));
+  const sharpness = std > 0 ? (peak - mean) / std : peak > mean ? Infinity : 0;
+  const ratio = second > 0 ? peak / second : peak > 0 ? Infinity : 0;
+  return {
+    dx: px < n / 2 ? px : px - n,
+    dy: py < n / 2 ? py : py - n,
+    peak,
+    sharpness,
+    ratio,
+  };
+}
+
+// ---------------------------------------------------------------- 窓の並び
+
+/** 0 から始めて step おきに置き、最後の窓を端に揃えた、窓の左端（上端）の一覧 */
+function windowStarts(length, size, step) {
+  const starts = [];
+  for (let s = 0; s + size <= length; s += step) starts.push(s);
+  const last = length - size;
+  if (starts[starts.length - 1] !== last) starts.push(last);
+  return starts;
+}
+
+/** 絵の大きさに合わせた窓の一辺。絵が窓より小さい時は、入る 2 の累乗まで小さくする（下限 32） */
+export function windowSizeFor(width, height, wanted) {
+  let size = wanted;
+  while (size > Math.min(width, height)) size >>= 1;
+  if (size < 32) throw new Error(`絵が小さすぎます（${width}×${height}）。縦横とも 32 画素以上の絵にしてください`);
+  return size;
+}
+
+// ---------------------------------------------------------------- 大津の二値化
+
+/** 0〜255 の度数分布から、大津のしきい値（クラス0 が ≤ t）を返す。分けられない時は 0 */
+export function otsuThreshold(hist) {
+  let total = 0;
+  let sumAll = 0;
+  for (let i = 0; i < hist.length; i++) {
+    total += hist[i];
+    sumAll += i * hist[i];
+  }
+  if (total === 0) return 0;
+  let w0 = 0;
+  let sum0 = 0;
+  let best = -1;
+  let bestT = 0;
+  for (let t = 0; t < hist.length - 1; t++) {
+    w0 += hist[t];
+    sum0 += t * hist[t];
+    const w1 = total - w0;
+    if (w0 === 0 || w1 === 0) continue;
+    const m0 = sum0 / w0;
+    const m1 = (sumAll - sum0) / w1;
+    const between = w0 * w1 * (m0 - m1) * (m0 - m1);
+    if (between > best) {
+      best = between;
+      bestT = t;
+    }
+  }
+  return bestT;
+}
+
+// ---------------------------------------------------------------- かたまり
+
+/**
+ * 印の付いた画素（mask が 1）を、merge 画素までの距離ならまとめて、かたまりにする。
+ * 返す物: かたまりごとの四角（x, y, width, height）と、印の付いた画素の数 pixels、と画素ごとの番号 labels（0 は無し）。
+ */
+export function labelBlobs(mask, width, height, merge) {
+  // まとめるため、印を merge だけ太らせる（縦と横に分けて最大を取る）
+  let grown = mask;
+  if (merge > 0) {
+    const tmp = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!mask[y * width + x]) continue;
+        const x0 = Math.max(0, x - merge);
+        const x1 = Math.min(width - 1, x + merge);
+        for (let xx = x0; xx <= x1; xx++) tmp[y * width + xx] = 1;
+      }
+    }
+    grown = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!tmp[y * width + x]) continue;
+        const y0 = Math.max(0, y - merge);
+        const y1 = Math.min(height - 1, y + merge);
+        for (let yy = y0; yy <= y1; yy++) grown[yy * width + x] = 1;
+      }
+    }
+  }
+  // 太らせた印を、縦横斜めのつながりで番号付けする（積み上げで塗る）
+  const labels = new Int32Array(width * height);
+  const stack = new Int32Array(width * height);
+  const blobs = [];
+  for (let start = 0; start < width * height; start++) {
+    if (!grown[start] || labels[start]) continue;
+    const id = blobs.length + 1;
+    const blob = { minX: Infinity, minY: Infinity, maxX: -1, maxY: -1, pixels: 0 };
+    let top = 0;
+    stack[top++] = start;
+    labels[start] = id;
+    while (top > 0) {
+      const p = stack[--top];
+      const x = p % width;
+      const y = (p - x) / width;
+      if (mask[p]) {
+        blob.pixels++;
+        if (x < blob.minX) blob.minX = x;
+        if (x > blob.maxX) blob.maxX = x;
+        if (y < blob.minY) blob.minY = y;
+        if (y > blob.maxY) blob.maxY = y;
+      }
+      for (let ddy = -1; ddy <= 1; ddy++) {
+        const yy = y + ddy;
+        if (yy < 0 || yy >= height) continue;
+        for (let ddx = -1; ddx <= 1; ddx++) {
+          const xx = x + ddx;
+          if (xx < 0 || xx >= width) continue;
+          const q = yy * width + xx;
+          if (grown[q] && !labels[q]) {
+            labels[q] = id;
+            stack[top++] = q;
+          }
+        }
+      }
+    }
+    blobs.push(blob);
+  }
+  return {
+    labels,
+    blobs: blobs.map((b, i) => ({
+      id: i + 1,
+      x: b.minX,
+      y: b.minY,
+      width: b.maxX - b.minX + 1,
+      height: b.maxY - b.minY + 1,
+      pixels: b.pixels,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------- 全体
+
+function checkInput(before, after, width, height) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new Error(`幅と高さは、正の整数にしてください（${width}×${height}）`);
+  }
+  if (before.length !== width * height || after.length !== width * height) {
+    throw new Error(
+      `明るさの配列の長さが、幅×高さ（${width * height}）と合いません（前 ${before.length}、後 ${after.length}）`,
+    );
+  }
+}
+
+/** 場所（左上からの割合 { x, y, width, height }、0〜1）を、画素の四角にする */
+function regionToPixels(region, width, height) {
+  const nums = [region.x, region.y, region.width, region.height];
+  if (nums.some((v) => typeof v !== 'number' || !Number.isFinite(v))) {
+    throw new Error('場所は、x, y, width, height の数（0〜1 の割合）で渡してください');
+  }
+  if (region.x < 0 || region.y < 0 || region.width <= 0 || region.height <= 0 ||
+      region.x + region.width > 1 + 1e-9 || region.y + region.height > 1 + 1e-9) {
+    throw new Error('場所は、絵の中に収まる割合（0〜1）で渡してください');
+  }
+  const x0 = Math.floor(region.x * width);
+  const y0 = Math.floor(region.y * height);
+  const x1 = Math.min(width, Math.ceil((region.x + region.width) * width));
+  const y1 = Math.min(height, Math.ceil((region.y + region.height) * height));
+  return { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+}
+
+/**
+ * 絵2枚（明るさ 0〜255 の配列。行の順）を測る。
+ * @param {ArrayLike<number>} before 前の絵の明るさ
+ * @param {ArrayLike<number>} after 後の絵の明るさ
+ * @param {number} width
+ * @param {number} height
+ * @param {{ region?: { x: number, y: number, width: number, height: number }, color?: { before: ArrayLike<number>, after: ArrayLike<number> }, settings?: Partial<typeof DEFAULTS> }} [options]
+ *   region: 頼んだ所（左上からの割合、0〜1）。color: 色（1画素 3 つ、R・G・B の順、0〜255）。ずれは明るさで測り、差は色で取る
+ */
+export function measureChanges(before, after, width, height, options = {}) {
+  checkInput(before, after, width, height);
+  const settings = { ...DEFAULTS, ...(options.settings ?? {}) };
+  const regionPx = options.region ? regionToPixels(options.region, width, height) : null;
+  const color = options.color ?? null;
+  if (color && (color.before?.length !== width * height * 3 || color.after?.length !== width * height * 3)) {
+    throw new Error(`色の配列の長さが、幅×高さ×3（${width * height * 3}）と合いません`);
+  }
+  const n = windowSizeFor(width, height, settings.windowSize);
+  const step = Math.max(1, Math.round((settings.windowStep * n) / settings.windowSize));
+  const xs = windowStarts(width, n, step);
+  const ys = windowStarts(height, n, step);
+
+  // 1〜2. 窓ごとに、ずれを測って点検する
+  const windows = [];
+  for (const y0 of ys) {
+    for (const x0 of xs) {
+      const b = cutWindow(before, width, x0, y0, n);
+      const a = cutWindow(after, width, x0, y0, n);
+      const win = { x: x0, y: y0, size: n, status: 'unsure', reason: null, dx: null, dy: null, sharpness: null, ratio: null };
+      if (b.std < settings.flatStd && a.std < settings.flatStd) {
+        if (Math.abs(a.mean - b.mean) < settings.minOtsuThreshold) {
+          win.status = 'flat';
+        } else {
+          win.reason = 'flat_but_different';
+        }
+      } else {
+        const surface = phaseCorrelation(b.data, a.data, n);
+        const p = inspectPeak(surface, n, settings.peakExclusion);
+        win.sharpness = round(p.sharpness);
+        win.ratio = round(p.ratio);
+        if (p.sharpness < settings.minSharpness) {
+          win.reason = 'not_sharp';
+        } else if (p.ratio < settings.minPeakRatio) {
+          win.reason = 'second_peak';
+        } else {
+          win.status = 'ok';
+          win.dx = p.dx;
+          win.dy = p.dy;
+        }
+      }
+      windows.push(win);
+    }
+  }
+
+  // 3. 画素ごとに、点検を通った窓のずれで差を取り、いちばん小さい差を残す
+  const minDiff = new Float32Array(width * height).fill(Infinity);
+  for (const win of windows) {
+    if (win.status === 'unsure') continue;
+    const dx = win.dx ?? 0;
+    const dy = win.dy ?? 0;
+    for (let y = win.y; y < win.y + n; y++) {
+      const sy = y - dy;
+      if (sy < 0 || sy >= height) continue;
+      for (let x = win.x; x < win.x + n; x++) {
+        const sx = x - dx;
+        if (sx < 0 || sx >= width) continue;
+        const i = y * width + x;
+        const j = sy * width + sx;
+        let d;
+        if (color) {
+          const a = i * 3;
+          const b = j * 3;
+          d = Math.max(
+            Math.abs(color.after[a] - color.before[b]),
+            Math.abs(color.after[a + 1] - color.before[b + 1]),
+            Math.abs(color.after[a + 2] - color.before[b + 2]),
+          );
+        } else {
+          d = Math.abs(after[i] - before[j]);
+        }
+        if (d < minDiff[i]) minDiff[i] = d;
+      }
+    }
+  }
+
+  // 4. 大津のしきい値（下限付き）
+  const hist = new Float64Array(256);
+  let judged = 0;
+  for (let i = 0; i < width * height; i++) {
+    const d = minDiff[i];
+    if (d === Infinity) continue;
+    judged++;
+    hist[Math.min(255, Math.round(d))]++;
+  }
+  const otsu = otsuThreshold(hist);
+  const threshold = Math.max(otsu, settings.minOtsuThreshold);
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) {
+    if (minDiff[i] !== Infinity && minDiff[i] > threshold) mask[i] = 1;
+  }
+
+  // 5. かたまりにして、小さすぎる物を捨てる
+  const { labels, blobs } = labelBlobs(mask, width, height, settings.mergeDistance);
+  const kept = blobs.filter((b) => b.pixels >= settings.minBlobPixels);
+  const dropped = blobs.length - kept.length;
+
+  let region = null;
+  if (regionPx) {
+    const insideIds = new Set();
+    for (let y = regionPx.y; y < regionPx.y + regionPx.height; y++) {
+      for (let x = regionPx.x; x < regionPx.x + regionPx.width; x++) {
+        const i = y * width + x;
+        if (mask[i]) insideIds.add(labels[i]);
+      }
+    }
+    const inside = kept.filter((b) => insideIds.has(b.id));
+    region = {
+      box: regionPx,
+      changedInside: inside.length > 0,
+      insideCount: inside.length,
+      outsideCount: kept.length - inside.length,
+    };
+    for (const b of kept) b.inRegion = insideIds.has(b.id);
+  }
+
+  return {
+    width,
+    height,
+    settings,
+    windowSize: n,
+    windowStep: step,
+    windows,
+    windowCounts: {
+      ok: windows.filter((w) => w.status === 'ok').length,
+      flat: windows.filter((w) => w.status === 'flat').length,
+      unsure: windows.filter((w) => w.status === 'unsure').length,
+    },
+    shifts: shiftSummary(windows),
+    judgedFraction: round(judged / (width * height)),
+    threshold: { otsu, used: threshold },
+    changes: kept.map(({ id: _id, ...rest }) => rest),
+    droppedSmall: dropped,
+    region,
+  };
+}
+
+/** 点検を通った窓のずれを、多い順に数える */
+function shiftSummary(windows) {
+  const counts = new Map();
+  for (const w of windows) {
+    if (w.status !== 'ok') continue;
+    const key = `${w.dx},${w.dy}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([key, count]) => {
+      const [dx, dy] = key.split(',').map(Number);
+      return { dx, dy, windows: count };
+    })
+    .sort((a, b) => b.windows - a.windows);
+}
+
+function round(v) {
+  return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : v;
+}
