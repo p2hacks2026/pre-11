@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../shared/files.ts'
 import { handle } from './index.ts'
-import { newPlaceId } from './places.ts'
+import { newPassword, newPlaceId } from './places.ts'
 import { fakeEnv } from './testing/fakes.ts'
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
@@ -263,5 +263,46 @@ describe('決めていない行き先', () => {
       }
     }
     expect((await handle(get(`/api/places/${placeId}`), env)).status).toBe(200)
+  })
+})
+
+describe('場の URL と合言葉（決まり「場の URL と合言葉」）', () => {
+  it('場を作ると、合言葉（英数字8文字）が決まり、場を読むと返る。読み直しても同じ', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+    const place = (await (await handle(get(`/api/places/${placeId}`), env)).json()) as { password: string }
+    expect(place.password).toMatch(/^[a-z0-9]{8}$/)
+    const again = (await (await handle(get(`/api/places/${placeId}`), env)).json()) as { password: string }
+    expect(again.password).toBe(place.password)
+  })
+
+  it('場を2つ作ると、場の番号も合言葉も違い、1つ目の場を読んでも、2つ目の場の版と気づきは出ない', async () => {
+    const { env } = fakeEnv()
+    const first = ((await (await handle(createRequest(), env)).json()) as { placeId: string }).placeId
+    const second = ((await (await handle(createRequest({ headers: { 'X-File-Name': encodeURIComponent('二つ目.png') } }), env)).json()) as { placeId: string }).placeId
+    expect(second).not.toBe(first)
+    const line = { color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }
+    const body = JSON.stringify({ lines: [line], word: '二つ目の気づき' })
+    await handle(
+      new Request(`https://example.test/api/places/${second}/notices`, {
+        method: 'POST',
+        body,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': String(new TextEncoder().encode(body).byteLength), 'X-Name': encodeURIComponent('見る人') },
+      }),
+      env,
+    )
+    const a = (await (await handle(get(`/api/places/${first}`), env)).json()) as { password: string; versions: { fileName: string }[]; notices: unknown[] }
+    const b = (await (await handle(get(`/api/places/${second}`), env)).json()) as { password: string; versions: { fileName: string }[]; notices: unknown[] }
+    expect(a.password).not.toBe(b.password)
+    expect(a.versions.map((version) => version.fileName)).toEqual(['画面 1.png'])
+    expect(a.notices).toEqual([])
+    expect(b.versions.map((version) => version.fileName)).toEqual(['二つ目.png'])
+    expect(b.notices).toHaveLength(1)
+  })
+
+  it('合言葉は、毎回ちがう、英数字8文字', () => {
+    const passwords = new Set(Array.from({ length: 200 }, newPassword))
+    expect(passwords.size).toBe(200)
+    for (const password of passwords) expect(password).toMatch(/^[a-z0-9]{8}$/)
   })
 })

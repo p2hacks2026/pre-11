@@ -102,6 +102,13 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
   const countIn = (text: string, part: string) => text.split(`data-part="${part}"`).length - 1
   const numberIn = (text: string, part: string) => new RegExp(`data-part="${part}"[^>]*>(\\d+)<`).exec(text)?.[1]
 
+  it('場の URL と、場の合言葉が出る（決まり「場の URL と合言葉」）。合言葉が無い場は、--------', () => {
+    const shown = view({ place: { ...place, password: 'ab12cd34' }, loading: false })
+    expect(shown).toMatch(/data-part="place-url"[^>]*>[^<]*\/review\/abc123</)
+    expect(shown).toMatch(/data-part="place-password"[^>]*>ab12cd34</)
+    expect(view({ place: { ...place, password: null }, loading: false })).toMatch(/data-part="place-password"[^>]*>--------</)
+  })
+
   it('「新しい版があります」は、ほかの人が版を足した時だけ出る（決まり「更新」）', () => {
     expect(countIn(view({ place, loading: false }), 'new-version-notice')).toBe(0)
     const withNew = renderToString(

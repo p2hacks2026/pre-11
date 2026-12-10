@@ -5,17 +5,27 @@ import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
 
-/** 場の番号。推測しにくい、英数字16文字 */
-export function newPlaceId(): string {
+/** 英小文字と数字を、length 文字。推測しにくい */
+function randomLetters(length: number): string {
   const letters = 'abcdefghijklmnopqrstuvwxyz0123456789'
   // 36 で割り切れる 252 より小さい値だけを使う（文字の出やすさを、そろえるため）
   const out: string[] = []
-  while (out.length < 16) {
+  while (out.length < length) {
     for (const byte of crypto.getRandomValues(new Uint8Array(32))) {
-      if (byte < 252 && out.length < 16) out.push(letters[byte % 36])
+      if (byte < 252 && out.length < length) out.push(letters[byte % 36])
     }
   }
   return out.join('')
+}
+
+/** 場の番号。推測しにくい、英数字16文字 */
+export function newPlaceId(): string {
+  return randomLetters(16)
+}
+
+/** 場の合言葉。道具が決める、英数字8文字（決まり「場の URL と合言葉」） */
+export function newPassword(): string {
+  return randomLetters(8)
 }
 
 function fileKey(placeId: string, versionNumber: number): string {
@@ -189,7 +199,8 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   if (refused) return refused
   try {
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO places (id, created_at, created_by) VALUES (?, ?, ?)').bind(placeId, now, upload.createdBy),
+      // 合言葉は、場を作った時に決まる（決まり「場の URL と合言葉」）
+      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password) VALUES (?, ?, ?, ?)').bind(placeId, now, upload.createdBy, newPassword()),
       env.DB.prepare(
         'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).bind(placeId, ...versionValues(upload, key, now, layout)),
@@ -272,9 +283,9 @@ type VersionRow = {
 
 /** 場を読む。GET /api/places/:placeId */
 export async function getPlace(placeId: string, env: Env): Promise<Response> {
-  const place = await env.DB.prepare('SELECT id, created_at, created_by FROM places WHERE id = ?')
+  const place = await env.DB.prepare('SELECT id, created_at, created_by, password FROM places WHERE id = ?')
     .bind(placeId)
-    .first<{ id: string; created_at: string; created_by: string }>()
+    .first<{ id: string; created_at: string; created_by: string; password: string | null }>()
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
@@ -288,6 +299,8 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
     id: place.id,
     createdAt: place.created_at,
     createdBy: place.created_by,
+    // 合言葉（決まり「場の URL と合言葉」）。合言葉を足す前に作った場は null
+    password: place.password,
     versions: versions.results.map((version) => ({
       number: version.number,
       kind: version.kind,

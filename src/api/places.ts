@@ -56,6 +56,8 @@ export type Place = {
   id: string
   createdAt: string
   createdBy: string
+  /** 場の合言葉（英数字8文字）。合言葉を足す前に作った場は null。テストの見本では、無くてもよい（決まり「場の URL と合言葉」） */
+  password?: string | null
   versions: Version[]
   /** 置いた気づき（番号の順） */
   notices: Notice[]
