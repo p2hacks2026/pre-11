@@ -20,8 +20,8 @@ export const MAX_NOTICE_BYTES = 1_000_000
 /** 線の太さの上限（ペンの太さより、十分に大きい値） */
 const MAX_LINE_WIDTH = 50
 
-/** 置く気づき。置く前の線の全部と、一言 */
-export type NoticeInput = { lines: Line[]; word: string }
+/** 置く気づき。置く前の線の全部と、一言と、ミニスペースの絵（決まり「ミニスペース」。点は、ミニスペースの左上からの割合。無い時は []） */
+export type NoticeInput = { lines: Line[]; word: string; sketch: Line[] }
 
 /** 置く答え（決まり「答え」）。描いた線の全部と、一言。どちらか片方は、無くてもよい */
 export type AnswerInput = { lines: Line[]; word: string }
@@ -32,13 +32,15 @@ export type AnswerInput = { lines: Line[]; word: string }
  */
 export function checkNotice(value: unknown): { ok: true; notice: NoticeInput } | { ok: false; error: string } {
   if (typeof value !== 'object' || value === null) return { ok: false, error: 'bad_notice' }
-  const { lines, word = '' } = value as { lines?: unknown; word?: unknown }
+  const { lines, word = '', sketch = [] } = value as { lines?: unknown; word?: unknown; sketch?: unknown }
   const checked = checkLines(lines)
-  if (!checked || typeof word !== 'string') return { ok: false, error: 'bad_notice' }
+  // ミニスペースの絵は、無くてもよい。ある時は、線と同じ形
+  const sketchChecked = checkLines(sketch)
+  if (!checked || !sketchChecked || typeof word !== 'string') return { ok: false, error: 'bad_notice' }
   if (checked.length === 0) return { ok: false, error: 'no_lines' }
   const trimmed = word.trim()
   if (!wordFits(trimmed)) return { ok: false, error: 'word_too_long' }
-  return { ok: true, notice: { lines: checked, word: trimmed } }
+  return { ok: true, notice: { lines: checked, word: trimmed, sketch: sketchChecked } }
 }
 
 /**

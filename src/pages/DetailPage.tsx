@@ -15,6 +15,7 @@ import styles from './detail-page.module.css'
 import { DrawnLine } from './ReviewPage.tsx'
 import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, toPoint } from './review-lines.ts'
 import { afterPlaced } from './review-notices.ts'
+import Sketch from './Sketch.tsx'
 import VersionHtml from './VersionHtml.tsx'
 
 // 画面「気づきの詳細」。レビューの場の上に重ねて出す（行き先は、今までどおり /review/:placeId/detail/:noticeId）。
@@ -390,6 +391,12 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
         </section>
 
         <section className={styles.notice} aria-label="この気づき">
+          {/* ミニスペースの絵（決まり「ミニスペース」）。置いた後は、足すことも変えることもできない */}
+          {notice && (
+            <div className={styles.sketch}>
+              <Sketch lines={notice.sketch ?? []} label={`気づき ${notice.number} のミニスペースの絵`} />
+            </div>
+          )}
           <p className={styles.word} data-part="notice-word">
             {word}
           </p>

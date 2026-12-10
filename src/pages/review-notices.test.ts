@@ -6,15 +6,20 @@ import { addNotice, afterPlaced, beforePlace, markPoint } from './review-notices
 const line = (points: [number, number][]): Line => ({ color: '#e53935', width: 2, points })
 const a = line([[10, 20], [30, 40]])
 const b = line([[50, 5], [60, 70]])
-const ready = { lines: [a, b], word: ' 一言 ', name: ' 見る人 ', hasPlace: true, placing: false }
+const sketchLine = line([[5, 5], [95, 95]])
+const ready = { lines: [a, b], sketch: [] as Line[], word: ' 一言 ', name: ' 見る人 ', hasPlace: true, placing: false }
 
 describe('「気づきとして置く」を押した時（beforePlace）', () => {
   it('置く前の線の全部と一言を、気づき1つとして送る。一言と名前の前後の空白は除く', () => {
-    expect(beforePlace(ready)).toEqual({ do: 'send', notice: { lines: [a, b], word: '一言' }, name: '見る人' })
+    expect(beforePlace(ready)).toEqual({ do: 'send', notice: { lines: [a, b], word: '一言', sketch: [] }, name: '見る人' })
   })
 
   it('一言が無くても、送る', () => {
-    expect(beforePlace({ ...ready, word: '' })).toEqual({ do: 'send', notice: { lines: [a, b], word: '' }, name: '見る人' })
+    expect(beforePlace({ ...ready, word: '' })).toEqual({ do: 'send', notice: { lines: [a, b], word: '', sketch: [] }, name: '見る人' })
+  })
+
+  it('ミニスペースの絵も、気づきと一緒に送る（決まり「ミニスペース」）', () => {
+    expect(beforePlace({ ...ready, sketch: [sketchLine] })).toMatchObject({ do: 'send', notice: { sketch: [sketchLine] } })
   })
 
   it('線が1本も無い時は、何もしない', () => {

@@ -13,6 +13,8 @@ export type NoticeData = {
   versionNumber: number
   lines: Line[]
   word: string
+  /** ミニスペースの絵（決まり「ミニスペース」）。点は、ミニスペースの左上からの割合。無い時は [] */
+  sketch: Line[]
   createdAt: string
   createdBy: string
   /** 明かりが点いているか（決まり「明かり」）。「!」の数が 2 以上の時に点く。置いたばかりの気づきは false */
@@ -74,6 +76,8 @@ type NoticeRow = {
   version_number: number
   lines: string
   word: string
+  /** ミニスペースの絵（JSON） */
+  sketch: string
   created_at: string
   created_by: string
   /** 「直す!」が付いているか（1 か 0）。列の名前は、6版より前の「明かり」のまま */
@@ -83,7 +87,7 @@ type NoticeRow = {
 }
 
 /** 気づきを読む時の列 */
-const NOTICE_COLUMNS = 'number, version_number, lines, word, created_at, created_by, lit'
+const NOTICE_COLUMNS = 'number, version_number, lines, word, sketch, created_at, created_by, lit'
 
 /** 気づきを、足された「!」の数と一緒に読む時の列（SELECT で使う） */
 const NOTICE_COLUMNS_WITH_BANGS = `${NOTICE_COLUMNS},
@@ -99,6 +103,7 @@ const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance
     versionNumber: row.version_number,
     lines: JSON.parse(row.lines) as Line[],
     word: row.word,
+    sketch: JSON.parse(row.sketch) as Line[],
     createdAt: row.created_at,
     createdBy: row.created_by,
     lit: bangs >= LIT_BANGS,
@@ -129,8 +134,8 @@ const APPEARANCE_COLUMNS = 'notice_number, version_number, sx, sy, tx, ty'
 
 /**
  * 気づきを置く。POST /api/places/:placeId/notices
- * 本文は JSON（{ lines, word, versionNumber }）。versionNumber は、描いた版（無くてもよい）。X-Name は、置く人の名前（encodeURIComponent した物）。
- * 置くのは、その場の、いちばん新しい版。番号は、その場で置いた順に 1 から。
+ * 本文は JSON（{ lines, word, sketch, versionNumber }）。sketch は、ミニスペースの絵（無くてもよい）。versionNumber は、描いた版（無くてもよい）。
+ * X-Name は、置く人の名前（encodeURIComponent した物）。置くのは、その場の、いちばん新しい版。番号は、その場で置いた順に 1 から。
  */
 export async function placeNotice(placeId: string, request: Request, env: Env): Promise<Response> {
   const createdBy = readHeader(request, 'X-Name')
@@ -165,12 +170,23 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
   // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）。
   // 描いた版が、書く時にもまだ、いちばん新しい版かも、同じ文で確かめる（その間にほかの人が版を足したら、書かない）
   const row = await env.DB.prepare(
-    `INSERT INTO notices (place_id, number, version_number, lines, word, created_at, created_by)
-     SELECT ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM notices WHERE place_id = ?), ?, ?, ?, ?, ?
+    `INSERT INTO notices (place_id, number, version_number, lines, word, sketch, created_at, created_by)
+     SELECT ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM notices WHERE place_id = ?), ?, ?, ?, ?, ?, ?
      WHERE (SELECT MAX(number) FROM versions WHERE place_id = ?) = ?
      RETURNING ${NOTICE_COLUMNS}`,
   )
-    .bind(placeId, placeId, drawnOn, JSON.stringify(checked.notice.lines), checked.notice.word, new Date().toISOString(), createdBy, placeId, drawnOn)
+    .bind(
+      placeId,
+      placeId,
+      drawnOn,
+      JSON.stringify(checked.notice.lines),
+      checked.notice.word,
+      JSON.stringify(checked.notice.sketch),
+      new Date().toISOString(),
+      createdBy,
+      placeId,
+      drawnOn,
+    )
     .first<NoticeRow>()
   // 描いた後に、新しい版が足された
   if (!row) return refuse(409, 'stale_version')

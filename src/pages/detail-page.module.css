@@ -299,3 +299,12 @@
   font-weight: 700;
   vertical-align: middle;
 }
+
+/* ミニスペースの絵（決まり「ミニスペース」）。絵が無い時は、何も出ない */
+.sketch {
+  max-width: 320px;
+}
+
+.sketch:empty {
+  display: none;
+}

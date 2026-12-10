@@ -22,15 +22,15 @@ export type PlaceStep =
 
 /**
  * 「気づきとして置く」を押した時。
- * lines は置く前の線、word は一言、name は端末が覚えている名前、hasPlace は場を読めたか、placing は置いている途中か
+ * lines は置く前の線、sketch はミニスペースの絵、word は一言、name は端末が覚えている名前、hasPlace は場を読めたか、placing は置いている途中か
  */
-export function beforePlace(input: { lines: Line[]; word: string; name: string; hasPlace: boolean; placing: boolean }): PlaceStep {
-  const { lines, word, name, hasPlace, placing } = input
+export function beforePlace(input: { lines: Line[]; sketch: Line[]; word: string; name: string; hasPlace: boolean; placing: boolean }): PlaceStep {
+  const { lines, sketch, word, name, hasPlace, placing } = input
   // 線が1本も無い時は、気づきは置かれない
   if (!hasPlace || placing || lines.length === 0) return { do: 'none' }
   // 名前を入れていない端末は、名前を入れる画面へ
   if (!name.trim()) return { do: 'go', to: '/name' }
-  return { do: 'send', notice: { lines, word: word.trim() }, name: name.trim() }
+  return { do: 'send', notice: { lines, word: word.trim(), sketch }, name: name.trim() }
 }
 
 /** 置けた時。送った線だけを、置く前の線から除く（送っている間に描いた線と、なぞっている途中の線は、残す） */

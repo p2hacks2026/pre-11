@@ -14,6 +14,8 @@ export type Notice = {
   versionNumber: number
   lines: Line[]
   word: string
+  /** ミニスペースの絵（決まり「ミニスペース」）。点は、ミニスペースの左上からの割合。無い時（見本など）は、絵の無い物として扱う */
+  sketch?: Line[]
   createdAt: string
   createdBy: string
   /** 明かりが点いているか（決まり「明かり」）。「!」の数が 2 以上の時に点く。置いたばかりの気づきは false */
