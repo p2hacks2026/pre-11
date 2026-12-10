@@ -102,6 +102,17 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
   const countIn = (text: string, part: string) => text.split(`data-part="${part}"`).length - 1
   const numberIn = (text: string, part: string) => new RegExp(`data-part="${part}"[^>]*>(\\d+)<`).exec(text)?.[1]
 
+  it('「新しい版があります」は、ほかの人が版を足した時だけ出る（決まり「更新」）', () => {
+    expect(countIn(view({ place, loading: false }), 'new-version-notice')).toBe(0)
+    const withNew = renderToString(
+      <StaticRouter location="/review/abc123">
+        <ReviewView placeId="abc123" place={place} loading={false} newVersion />
+      </StaticRouter>,
+    )
+    expect(countIn(withNew, 'new-version-notice')).toBe(1)
+    expect(withNew).toContain('新しい版があります')
+  })
+
   it('読めた場は、1つ目の版の画像を出す', () => {
     const shown = view({ place, loading: false })
     expect(countIn(shown, 'version-image')).toBe(1)

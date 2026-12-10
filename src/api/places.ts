@@ -1,6 +1,9 @@
 import { HTML_TYPE, type HtmlWidth, fileTypeOf } from '../../shared/files.ts'
+import type { Move } from '../../shared/follow.ts'
+import { MAX_LAYOUT_BYTES } from '../../shared/layout.ts'
 import type { AnswerInput, Line, NoticeInput } from '../../shared/notices.ts'
 import type { HistoryRow } from '../../shared/history.ts'
+import { measureHtml } from './measure-html.ts'
 
 // Worker の /api/places を呼ぶ所。
 
@@ -18,7 +21,15 @@ export type Notice = {
   bangs: number
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: Answer[]
+  /**
+   * その気づきが出ている版と、その版の上での線の動かし方（決まり「気づきが付いてくる」）。版の古い順。1つ目は、置いた版。
+   * Worker は、いつも付けて返す。無い時（見本など）は、置いた版にだけ出ている物として扱う（appearancesOf）
+   */
+  appearances?: Appearance[]
 }
+
+/** 気づきが出ている版1つ。move は、置いた版の上の割合 → この版の上の割合 */
+export type Appearance = { versionNumber: number; move: Move }
 
 /** 気づきに付いた答え。番号は、その気づきで置いた順に 1 から。versionNumber は、線を描いた版。lines は、線が無い時は [] */
 export type Answer = {
@@ -72,9 +83,23 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<s
   }
 }
 
+/**
+ * 送る本文。HTML の時は、端末の中で部品の地図を測り、本文の頭に付ける（決まり「気づきが付いてくる」）。
+ * 地図の長さは X-Layout-Length で知らせる。測れなかった時と、地図が上限より大きい時は、ファイルだけを送る（地図の無い版になる）
+ */
+async function uploadBody(file: File, name: string, htmlWidth: HtmlWidth): Promise<{ headers: Record<string, string>; body: Blob }> {
+  const headers = uploadHeaders(file, name, htmlWidth)
+  const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
+  if (!layout) return { headers, body: file }
+  const head = new TextEncoder().encode(JSON.stringify(layout))
+  if (head.byteLength > MAX_LAYOUT_BYTES) return { headers, body: file }
+  return { headers: { ...headers, 'X-Layout-Length': String(head.byteLength) }, body: new Blob([head, file]) }
+}
+
 /** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅 */
 export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone'): Promise<string> {
-  const response = await fetch('/api/places', { method: 'POST', signal, headers: uploadHeaders(file, name, htmlWidth), body: file })
+  const { headers, body } = await uploadBody(file, name, htmlWidth)
+  const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')
   return data.placeId
@@ -85,7 +110,8 @@ export async function createPlace(file: File, name: string, signal?: AbortSignal
  * 断られた時は、理由（error の語）を持ったエラー（CreatePlaceError）を投げる
  */
 export async function addVersion(placeId: string, file: File, name: string, htmlWidth: HtmlWidth): Promise<number> {
-  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers: uploadHeaders(file, name, htmlWidth), body: file })
+  const { headers, body } = await uploadBody(file, name, htmlWidth)
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body })
   const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new CreatePlaceError(data.error ?? 'failed')
   return data.number
@@ -141,15 +167,18 @@ export async function addBang(placeId: string, noticeNumber: number, name: strin
   return data as Notice
 }
 
-/** 答えを置く（決まり「答え」）。答えを足した後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function placeAnswer(placeId: string, noticeNumber: number, answer: AnswerInput, name: string): Promise<Notice> {
+/**
+ * 答えを置く（決まり「答え」）。versionNumber は、線を描いた版（その気づきが出ている、いちばん新しい版）。
+ * 答えを足した後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる
+ */
+export async function placeAnswer(placeId: string, noticeNumber: number, answer: AnswerInput, name: string, versionNumber?: number): Promise<Notice> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/answers`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Name': encodeURIComponent(name),
     },
-    body: JSON.stringify(answer),
+    body: JSON.stringify(versionNumber === undefined ? answer : { ...answer, versionNumber }),
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || !Array.isArray(data.answers)) throw new Error(data.error ?? 'failed')
@@ -164,4 +193,9 @@ export async function fetchHistory(placeId: string): Promise<HistoryRow[] | null
   const data = (await response.json()) as { rows?: HistoryRow[] }
   if (!Array.isArray(data.rows)) throw new Error('変更の履歴を読めませんでした')
   return data.rows
+}
+
+/** 気づきが出ている版（決まり「気づきが付いてくる」）。appearances が無い時は、置いた版にだけ出ている */
+export function appearancesOf(notice: Notice): Appearance[] {
+  return notice.appearances ?? [{ versionNumber: notice.versionNumber, move: { sx: 1, sy: 1, tx: 0, ty: 0 } }]
 }
