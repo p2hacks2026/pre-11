@@ -11,7 +11,7 @@ import styles from './review-page.module.css'
 import { usePlace } from './use-place.ts'
 import VersionHtml from './VersionHtml.tsx'
 import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
-import { afterAddFailed, beforeAdd, htmlWidthFor } from './review-versions.ts'
+import { afterAddFailed, beforeAdd, htmlWidthFor, messages as addMessages } from './review-versions.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
@@ -72,8 +72,8 @@ type ReviewViewProps = {
   place: Place | null
   /** 場を読んでいる間は true */
   loading: boolean
-  /** 場を読み直す（直した画面を足した後） */
-  onReload?: () => void
+  /** 場を読み直す（直した画面を足した後）。読めなかった時は、エラーを投げる */
+  onReload?: () => Promise<void>
 }
 
 /** 印1つ。x と y は、版の画面（HTML の版では、中身の高さいっぱいの層）の左上からの割合（%） */
@@ -147,7 +147,9 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
 
   // 版の画像が出るまでは、描けない
   const [shownImage, setShownImage] = useState('')
-  const canDraw = canDrawOn(loading, latest?.fileUrl, shownImage)
+  // 直した画面を足した後、その版が出るまでは描けない（前の版の上に描いた線が、新しい版に付かないように）
+  const [waitingFor, setWaitingFor] = useState(0)
+  const canDraw = canDrawOn(loading, latest?.fileUrl, shownImage) && (latest?.number ?? 0) >= waitingFor
 
   /** 起きた事を draw に渡して、状態を進める。変わったかを返す */
   function send(event: DrawEvent): boolean {
@@ -172,15 +174,15 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
     placing.current = true
     setMessage('')
     try {
-      const notice = await placeNotice(place.id, step.notice, step.name)
+      const notice = await placeNotice(place.id, step.notice, step.name, latest?.number)
       setAdded((list) => addNotice(list, notice))
       // 置いた線は、置く前の線から除く。一言の欄は、送った時のままなら、空にする
       drawing.current = afterPlaced(drawing.current, step.notice.lines)
       setShown(drawing.current)
       setWord((current) => (current.trim() === step.notice.word ? '' : current))
-    } catch {
-      // 置けなかった時は、線と一言を残して、もう一度押せるようにする
-      setMessage(messages.failed)
+    } catch (error) {
+      // 置けなかった時は、線と一言を残して、もう一度押せるようにする。描いた後に版が足された時は、そう出す
+      setMessage(error instanceof Error && error.message === 'stale_version' ? messages.stale : messages.failed)
     } finally {
       placing.current = false
     }
@@ -239,14 +241,22 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
     }
     setAdding(true)
     setAddMessage('')
+    let number: number
     try {
-      await addVersion(place.id, step.file, step.name, htmlWidthFor(versions))
-      // 置く前の線は、前の版の上に描いた物なので、消す
-      drawing.current = noDrawing
-      setShown(noDrawing)
-      onReload?.()
+      number = await addVersion(place.id, step.file, step.name, htmlWidthFor(versions))
     } catch (error) {
       setAddMessage(afterAddFailed(error instanceof CreatePlaceError ? error.reason : 'failed'))
+      setAdding(false)
+      return
+    }
+    // 足した版が出るまでは描けない。置く前の線は、前の版の上に描いた物なので、消す
+    setWaitingFor(number)
+    drawing.current = noDrawing
+    setShown(noDrawing)
+    try {
+      await onReload?.()
+    } catch {
+      setAddMessage(addMessages.notShown)
     } finally {
       setAdding(false)
     }
@@ -332,6 +342,7 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
                 if (isLatest) setShownImage(version.fileUrl)
               }}
               layerRef={isLatest ? layer : undefined}
+              lazy={!isLatest}
             >
               {overlay}
             </VersionHtml>
@@ -343,6 +354,8 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
               alt={`${label} の画面（${version.fileName}）`}
               data-part="version-image"
               draggable={false}
+              // 前の版は、見える所に近づくまで読まない（いちばん新しい版を先に出す）
+              loading={isLatest ? undefined : 'lazy'}
               onLoad={() => {
                 if (isLatest) setShownImage(version.fileUrl)
               }}

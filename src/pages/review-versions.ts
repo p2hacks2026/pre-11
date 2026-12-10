@@ -10,6 +10,8 @@ export const messages = {
   tooLarge: placeMessages.tooLarge,
   // 仕様書に文が無いので、仮の文
   failed: '直した画面を足せませんでした',
+  // 足せたが、読み直せなかった時（仮の文）
+  notShown: '直した画面を足しました。開き直すと出ます',
 }
 
 type ChosenFile = { size: number; type: string; name?: string }

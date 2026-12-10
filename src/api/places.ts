@@ -83,14 +83,15 @@ export async function fetchPlace(placeId: string): Promise<Place | null> {
 }
 
 /** 気づきを置く。置いた気づき（番号が付いた物）を返す。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function placeNotice(placeId: string, notice: NoticeInput, name: string): Promise<Notice> {
+export async function placeNotice(placeId: string, notice: NoticeInput, name: string, versionNumber?: number): Promise<Notice> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Name': encodeURIComponent(name),
     },
-    body: JSON.stringify(notice),
+    // 描いた版も送る（その間にほかの人が版を足していたら、断られる）
+    body: JSON.stringify(versionNumber === undefined ? notice : { ...notice, versionNumber }),
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new Error(data.error ?? 'failed')

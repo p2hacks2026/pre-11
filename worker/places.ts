@@ -69,8 +69,15 @@ async function putUpload(env: Env, key: string, upload: Upload): Promise<Respons
   // 画像は、名乗った種類と、中身が合うかを見る（名前だけ .png にした、画像でない物を、版にしないため）。
   // HTML は、ほかのファイルを読む物も、崩れていても、断らずにそのまま置く（決まり「HTML の置き方」）
   if (upload.isHtml) return null
-  const head = await env.FILES.get(key, { range: { offset: 0, length: IMAGE_HEAD_BYTES } })
-  const actualType = head ? imageTypeOf(new Uint8Array(await head.arrayBuffer())) : null
+  let actualType: string | null
+  try {
+    const head = await env.FILES.get(key, { range: { offset: 0, length: IMAGE_HEAD_BYTES } })
+    actualType = head ? imageTypeOf(new Uint8Array(await head.arrayBuffer())) : null
+  } catch (error) {
+    // 確かめる途中で失敗した時も、置いた物を片付ける
+    await env.FILES.delete(key)
+    throw error
+  }
   if (actualType === upload.contentType) return null
   await env.FILES.delete(key)
   return refuse(415, 'unsupported_type')

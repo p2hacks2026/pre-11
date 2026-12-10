@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
-import { CreatePlaceError, type Notice, type Place, type Version, addVersion } from '../api/places.ts'
+import { CreatePlaceError, type Notice, type Place, type Version, addVersion, placeNotice } from '../api/places.ts'
 import { ReviewView } from './ReviewPage.tsx'
 import { afterAddFailed, beforeAdd, htmlWidthFor } from './review-versions.ts'
 
@@ -88,6 +88,19 @@ describe('直した画面を送る（addVersion）', () => {
   })
 })
 
+describe('気づきを置く時に、描いた版を送る（placeNotice）', () => {
+  it('本文に versionNumber が付く。断られた時は、理由の語のエラー', async () => {
+    const calls: RequestInit[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(init)
+      return Response.json({ error: 'stale_version' }, { status: 409 })
+    })
+    const error = await placeNotice('abc', { lines: [], word: '' }, '人', 2).catch((caught: unknown) => caught)
+    expect(JSON.parse(String(calls[0].body))).toEqual({ lines: [], word: '', versionNumber: 2 })
+    expect((error as Error).message).toBe('stale_version')
+  })
+})
+
 describe('レビューの場に、全部の版を並べる', () => {
   const notice = (number: number, versionNumber: number): Notice => ({
     number,
@@ -128,6 +141,12 @@ describe('レビューの場に、全部の版を並べる', () => {
 
   it('場の気づきの数は、全部の版を合わせた数', () => {
     expect(/data-part="notice-count"[^>]*>(\d+)</.exec(shown)?.[1]).toBe('3')
+  })
+
+  it('前の版の画像は、見える所に近づくまで読まない。いちばん新しい版は、すぐ読む', () => {
+    const image = (card: string) => /<img\b[^>]*data-part="version-image"[^>]*>/.exec(card)?.[0] ?? ''
+    expect(image(cards[0])).toContain('loading="lazy"')
+    expect(image(cards[2])).not.toContain('loading="lazy"')
   })
 
   it('前の版の HTML も、HTML のまま出る（「触る」の時に押せる）', () => {

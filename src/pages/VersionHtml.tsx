@@ -26,7 +26,12 @@ type Props = {
   layerRef?: Ref<HTMLDivElement>
   /** 層に置く物（線と印） */
   children: ReactNode
+  /** true の時は、版が並んだ面で、見える所に近づくまで読まない（前の版。開いた時に、全部の版を読んで重くならないように） */
+  lazy?: boolean
 }
+
+/** 見える所から、どれだけ手前で読み始めるか（左右の px） */
+const LAZY_MARGIN = '0px 600px'
 
 /** 知らせを送ってこない HTML（中でスクリプトを止めている物など）を、待つ長さ。過ぎたら、画面1つ分だけを、送れない形で出す */
 const REPORT_WAIT_MS = 1500
@@ -39,7 +44,7 @@ async function toLocalUrl(src: string, signal: AbortSignal): Promise<string | nu
   return URL.createObjectURL(new Blob(htmlParts(bytes), { type: htmlContentType(bytes) }))
 }
 
-export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children }: Props) {
+export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false }: Props) {
   const size = HTML_SIZES[width]
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -72,7 +77,23 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
     return () => observer.disconnect()
   }, [size.width])
 
+  // 見える所に近づいたか。近づくまでは、ファイルを読まない
+  const [near, setNear] = useState(!lazy)
   useEffect(() => {
+    const element = box.current
+    if (near || !element) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setNear(true)
+      },
+      { root: element.closest('[data-part="board"]'), rootMargin: LAZY_MARGIN },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [near])
+
+  useEffect(() => {
+    if (!near) return
     const controller = new AbortController()
     let made: string | null = null
     toLocalUrl(src, controller.signal)
@@ -87,7 +108,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
       if (made) URL.revokeObjectURL(made)
       setLocalUrl(null)
     }
-  }, [src])
+  }, [src, near])
 
   // 読み直すたびに、まだ描けない形に戻す
   useEffect(() => {

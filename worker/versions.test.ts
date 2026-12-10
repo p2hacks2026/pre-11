@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../shared/files.ts'
 import { handle } from './index.ts'
 import { fakeEnv } from './testing/fakes.ts'
@@ -85,6 +85,47 @@ describe('直した画面を足す（POST /api/places/:placeId/versions）', () 
       env,
     )
     expect(await notice.json()).toMatchObject({ versionNumber: 2 })
+  })
+
+  it('描いた版を添えて置くと、その版がまだいちばん新しい時だけ置ける。その間に版が足されていたら、断る（stale_version）', async () => {
+    const { env, DB, placeId } = await newPlace()
+    const put = (versionNumber: unknown) => {
+      const body = JSON.stringify({ lines: [{ color: '#e53935', width: 2, points: [[1, 1], [2, 2]] }], word: '', versionNumber })
+      return handle(
+        new Request(`https://example.test/api/places/${placeId}/notices`, {
+          method: 'POST',
+          body,
+          headers: { 'Content-Type': 'application/json', 'Content-Length': String(new TextEncoder().encode(body).byteLength), 'X-Name': 'a' },
+        }),
+        env,
+      )
+    }
+    expect((await put(1)).status).toBe(201)
+    await handle(upload(`/api/places/${placeId}/versions`, png2), env)
+    const stale = await put(1)
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toEqual({ error: 'stale_version' })
+    expect((await put(2)).status).toBe(201)
+    expect((await put(0)).status).toBe(400)
+    expect((await put('2')).status).toBe(400)
+    expect(DB.rows('SELECT number, version_number FROM notices ORDER BY number')).toEqual([
+      { number: 1, version_number: 1 },
+      { number: 2, version_number: 2 },
+    ])
+  })
+
+  it('画像の確かめの途中で失敗した時も、置いたファイルを片付ける', async () => {
+    const { env, FILES, versions } = await newPlace()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const get = FILES.get
+    FILES.get = async () => {
+      throw new Error('読めない')
+    }
+    const response = await handle(upload(versions, png2), env)
+    FILES.get = get
+    logged.mockRestore()
+    expect(response.status).toBe(500)
+    expect(FILES.files.size).toBe(1)
   })
 
   it('上限より大きいファイルは、断って（too_large）、版はできない', async () => {
