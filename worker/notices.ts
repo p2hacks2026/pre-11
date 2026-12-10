@@ -1,4 +1,5 @@
 import { type Line, MAX_NOTICE_BYTES, checkAnswer, checkNotice } from '../shared/notices.ts'
+import { notifyDiscord } from './discord.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 気づきを、D1（表）に置く・読む（決まり「気づきの置き方」）。
@@ -141,6 +142,7 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
     .first<NoticeRow>()
   // 描いた後に、新しい版が足された
   if (!row) return refuse(409, 'stale_version')
+  await notifyDiscord(env, request, placeId, { kind: 'notice_placed', by: createdBy, notice: row.number })
   return Response.json(toData(row), { status: 201 })
 }
 
@@ -200,6 +202,7 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
     .bind(placeId, noticeNumber, JSON.stringify(checked.answer.lines), checked.answer.word, new Date().toISOString(), createdBy, placeId, noticeNumber)
     .first<{ number: number }>()
   if (!row) return refuse(404, 'not_found')
+  await notifyDiscord(env, request, placeId, { kind: 'answer_placed', by: createdBy, notice: noticeNumber })
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice, { status: 201 })
@@ -234,6 +237,8 @@ export async function setLight(placeId: string, noticeNumber: number, request: R
     .bind(lit ? 1 : 0, placeId, noticeNumber)
     .first<{ number: number }>()
   if (!changed) return refuse(404, 'not_found')
+  // 点けた時だけ知らせる（消した時は、知らせない）
+  if (lit) await notifyDiscord(env, request, placeId, { kind: 'light_on', by: name, notice: noticeNumber })
   // 「!」の数も入れて返す
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')

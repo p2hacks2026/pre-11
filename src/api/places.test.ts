@@ -142,3 +142,17 @@ describe('「!」を足す（addBang）', () => {
     await expect(addBang('abc', 1, '見る人')).rejects.toThrow('failed')
   })
 })
+
+describe('場を作る時の、Discord の知らせ先（決まり「Discord への知らせ」）', () => {
+  const file = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' })
+
+  it('入れた時は、X-Discord-Webhook に、URL 用の形に直して送る。入れていない時は、送らない', async () => {
+    const hook = 'https://discord.com/api/webhooks/123/test-token'
+    const calls = fakeFetch(Response.json({ placeId: 'abc123' }, { status: 201 }))
+    await createPlace(file, '見る人', undefined, 'phone', ` ${hook} `)
+    expect(headersOf(calls[0]).get('X-Discord-Webhook')).toBe(encodeURIComponent(hook))
+    const again = fakeFetch(Response.json({ placeId: 'abc123' }, { status: 201 }))
+    await createPlace(file, '見る人')
+    expect(headersOf(again[0]).has('X-Discord-Webhook')).toBe(false)
+  })
+})

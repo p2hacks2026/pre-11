@@ -60,7 +60,7 @@ export class CreatePlaceError extends Error {
 }
 
 /** 画面のファイルを送る時のヘッダー（場を作る時と、直した画面を足す時で同じ） */
-function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<string, string> {
+function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord = ''): Record<string, string> {
   return {
     // ブラウザが種類を付けなかった .html も、HTML として送る
     'Content-Type': fileTypeOf(file),
@@ -68,12 +68,14 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<s
     'X-File-Name': encodeURIComponent(file.name),
     'X-Name': encodeURIComponent(name),
     ...(fileTypeOf(file) === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
+    // Discord の知らせ先（場を作る時だけ。入れていない時は、送らない）
+    ...(discord.trim() ? { 'X-Discord-Webhook': encodeURIComponent(discord.trim()) } : {}),
   }
 }
 
-/** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅 */
-export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone'): Promise<string> {
-  const response = await fetch('/api/places', { method: 'POST', signal, headers: uploadHeaders(file, name, htmlWidth), body: file })
+/** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい） */
+export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone', discord = ''): Promise<string> {
+  const response = await fetch('/api/places', { method: 'POST', signal, headers: uploadHeaders(file, name, htmlWidth, discord), body: file })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')
   return data.placeId

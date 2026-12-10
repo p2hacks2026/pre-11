@@ -1,3 +1,4 @@
+import { isDiscordWebhook } from '../../shared/discord.ts'
 import { HTML_TYPE, IMAGE_TYPES, MAX_FILE_BYTES, fileTypeOf } from '../../shared/files.ts'
 
 // 画面「新しく始める」で出す文と、「選んだ時」「押した時」に何をするかの判断（決まり「場の作り方」）。
@@ -7,6 +8,7 @@ export const messages = {
   nothingChosen: '画像か HTML を選んでください',
   tooLarge: 'ファイルが大きすぎます',
   failed: '場を作れませんでした',
+  badDiscord: 'Discord の知らせ先は、Discord の Webhook の URL（https://discord.com/api/webhooks/… の形）を入れてください',
 }
 
 type ChosenFile = { size: number; type: string; name?: string }
@@ -39,10 +41,12 @@ export type CreateStep<F> =
   /** ファイルを送って、場を作る */
   | { do: 'send'; file: F; name: string }
 
-/** 「場を作る」を押した時。file は選んだ物、name は端末が覚えている名前 */
-export function beforeCreate<F extends ChosenFile>(file: F | null, name: string): CreateStep<F> {
+/** 「場を作る」を押した時。file は選んだ物、name は端末が覚えている名前、discord は Discord の知らせ先の欄（空は、入れていない） */
+export function beforeCreate<F extends ChosenFile>(file: F | null, name: string, discord = ''): CreateStep<F> {
   const reason = refuseReason(file)
   if (reason || !file) return { do: 'show', message: reason ?? messages.nothingChosen }
+  // 知らせ先は、入れた時だけ、形を確かめる（決まり「Discord への知らせ」）
+  if (discord.trim() && !isDiscordWebhook(discord.trim())) return { do: 'show', message: messages.badDiscord }
   // 名前を入れていない端末は、名前を入れる画面へ
   if (!name.trim()) return { do: 'go', to: '/name' }
   return { do: 'send', file, name: name.trim() }
@@ -58,5 +62,6 @@ export function afterFailed(reason: string): { message: string; keepFile: boolea
   if (reason === 'too_large') return { message: messages.tooLarge, keepFile: true }
   // 中身が画像でなかった時は、選んでいない形に戻す
   if (reason === 'unsupported_type') return { message: messages.nothingChosen, keepFile: false }
+  if (reason === 'bad_discord') return { message: messages.badDiscord, keepFile: true }
   return { message: messages.failed, keepFile: true }
 }
