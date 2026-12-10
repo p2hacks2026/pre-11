@@ -11,7 +11,7 @@ import { ReviewView } from './pages/ReviewPage.tsx'
 // 明かりを点けた気づきも、線と印は、レビューの場に出たまま。
 
 const line = { color: '#e53935', width: 2, points: [[10, 20], [30, 40]] as [number, number][] }
-const answer = { number: 1, lines: [line], word: '直しました', createdAt: '2026-12-09T01:00:00.000Z', createdBy: '作る人' }
+const answer = { number: 1, versionNumber: 1, lines: [line], word: '直しました', createdAt: '2026-12-09T01:00:00.000Z', createdBy: '作る人' }
 const notice = (number: number, lit: boolean) => ({
   number,
   versionNumber: 1,
