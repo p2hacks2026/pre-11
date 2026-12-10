@@ -11,6 +11,7 @@ import { firstPen, penColors, penWidths, withColor, withWidth } from './review-p
 import styles from './review-page.module.css'
 import { undoLast } from './review-undo.ts'
 import { usePlace } from './use-place.ts'
+import { useRefresh } from './use-refresh.ts'
 import VersionHtml from './VersionHtml.tsx'
 import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
 import { type NoticeOnVersion, leftBehindCount, leftBehindMessage, noticesByVersion } from './review-follow.ts'
@@ -48,9 +49,21 @@ export default function ReviewPage() {
   const { placeId } = useParams()
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版と気づきが出る
   const { place, loading, reload } = usePlace(placeId)
+  // 開いたままにしていると、1分ごとに読み直す（決まり「更新」）。ほかの人が足した版は、押すまで並べない
+  const { shown, newVersion, showNewVersions } = useRefresh(placeId, place)
 
   // 場ごとに、描く所を作り直す（別の場へ移ったら、前の場の、置く前の線は出さない）
-  return <ReviewView key={placeId ?? ''} placeId={placeId} place={place} loading={loading} onReload={reload} />
+  return (
+    <ReviewView
+      key={placeId ?? ''}
+      placeId={placeId}
+      place={shown}
+      loading={loading}
+      onReload={reload}
+      newVersion={newVersion}
+      onShowNewVersion={showNewVersions}
+    />
+  )
 }
 
 type ReviewViewProps = {
@@ -62,6 +75,10 @@ type ReviewViewProps = {
   loading: boolean
   /** 場を読み直す（直した画面を足した後）。読めなかった時は、エラーを投げる */
   onReload?: () => Promise<void>
+  /** ほかの人が足した、まだ並べていない版があるか（決まり「更新」） */
+  newVersion?: boolean
+  /** 「新しい版があります」を押した時。新しい版を、いちばん右に並べる */
+  onShowNewVersion?: () => void
 }
 
 /** 印1つ。x と y は、版の画面（HTML の版では、中身の高さいっぱいの層）の左上からの割合（%） */
@@ -71,7 +88,7 @@ type Mark = { noticeId: number; lit: boolean; bangs: number; x: number; y: numbe
 const htmlWidthOf = (version: Version | undefined) => (version?.kind === 'html' ? (version.htmlWidth ?? 'phone') : undefined)
 
 /** 場を読んだ結果を受け取って、レビューの場を描く */
-export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProps) {
+export function ReviewView({ placeId, place, loading, onReload, newVersion = false, onShowNewVersion }: ReviewViewProps) {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
@@ -400,9 +417,12 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
           </div>
         </dl>
         <div className={styles.placeActions}>
-          <button type="button" className={styles.newVersion} data-part="new-version-notice">
-            新しい版があります
-          </button>
+          {/* ほかの人が版を足した時だけ出る（決まり「更新」）。見本の時は、置き場所が見えるように出す */}
+          {(newVersion || (!loading && !place)) && (
+            <button type="button" className={styles.newVersion} data-part="new-version-notice" onClick={onShowNewVersion}>
+              新しい版があります
+            </button>
+          )}
           <Link to={`${placePath}/history`} className={styles.linkButton} data-part="history">
             変更の履歴
           </Link>
