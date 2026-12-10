@@ -174,7 +174,7 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
     }
   })
 
-  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは「直す!」の列だけ', () => {
+  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは「直す!」の列と「取り組み中」の札だけ', () => {
     const migrations = readdirSync('migrations')
       .filter((name) => name.endsWith('.sql'))
       .map((name) => readFileSync(`migrations/${name}`, 'utf8').replace(/--.*$/gm, ''))
@@ -204,11 +204,12 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
       expect([...text.matchAll(/ON\s+CONFLICT[^;'`]*DO\s+UPDATE/gi)].map(([found]) => `${where}: ${found}`)).toEqual([])
     }
     expect([...migrations.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET`, 'gi'))].map(([found]) => found)).toEqual([])
-    // Worker が書き換えるのは、「直す!」の列（表の名前は lit）だけ。SET から WHERE の手前までの、全部の列を見る
+    // Worker が書き換えるのは、「直す!」の列（表の名前は lit）と、「取り組み中」の札の列（working_by。決まり「取り組む」で、誰でも外せる）だけ。
+    // SET から WHERE の手前までの、全部の列を見る
     const updated = [...sources.matchAll(new RegExp(`UPDATE\\s+(${keptPattern})\\s+SET\\s+([\\s\\S]*?)\\s+WHERE\\b`, 'gi'))].flatMap(([, table, set]) =>
       [...set.matchAll(/(\w+)\s*=/g)].map(([, column]) => `${table}.${column}`),
     )
-    expect([...new Set(updated)]).toEqual(['notices.lit'])
+    expect([...new Set(updated)].sort()).toEqual(['notices.lit', 'notices.working_by'])
     // WHERE の無い UPDATE（上で拾えない形）も、置いた物の表には無い
     const allUpdates = [...sources.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET\\b`, 'gi'))].length
     expect(allUpdates).toBe(updated.length)
