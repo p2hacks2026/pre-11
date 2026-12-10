@@ -1,5 +1,5 @@
 import { HTML_TYPE, type HtmlWidth, fileTypeOf } from '../../shared/files.ts'
-import type { Line, NoticeInput } from '../../shared/notices.ts'
+import type { AnswerInput, Line, NoticeInput } from '../../shared/notices.ts'
 
 // Worker の /api/places を呼ぶ所。
 
@@ -15,6 +15,18 @@ export type Notice = {
   lit: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いたばかりの気づきは 1 */
   bangs: number
+  /** その気づきに付いた答え（決まり「答え」）。置いた順 */
+  answers: Answer[]
+}
+
+/** 気づきに付いた答え。番号は、その気づきで置いた順に 1 から。versionNumber は、線を描いた版。lines は、線が無い時は [] */
+export type Answer = {
+  number: number
+  versionNumber: number
+  lines: Line[]
+  word: string
+  createdAt: string
+  createdBy: string
 }
 
 export type Version = {
@@ -125,5 +137,20 @@ export async function addBang(placeId: string, noticeNumber: number, name: strin
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || typeof data.bangs !== 'number') throw new Error(data.error ?? 'failed')
+  return data as Notice
+}
+
+/** 答えを置く（決まり「答え」）。答えを足した後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
+export async function placeAnswer(placeId: string, noticeNumber: number, answer: AnswerInput, name: string): Promise<Notice> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/answers`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Name': encodeURIComponent(name),
+    },
+    body: JSON.stringify(answer),
+  })
+  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
+  if (!response.ok || !Array.isArray(data.answers)) throw new Error(data.error ?? 'failed')
   return data as Notice
 }

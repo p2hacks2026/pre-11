@@ -1,4 +1,4 @@
-import { type Line, MAX_NOTICE_BYTES, checkNotice } from '../shared/notices.ts'
+import { type Line, MAX_NOTICE_BYTES, checkAnswer, checkNotice } from '../shared/notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 気づきを、D1（表）に置く・読む（決まり「気づきの置き方」）。
@@ -15,7 +15,41 @@ export type NoticeData = {
   lit: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いた時に付く「!」を 1 と数え、足された数を足す */
   bangs: number
+  /** その気づきに付いた答え（決まり「答え」）。置いた順 */
+  answers: AnswerData[]
 }
+
+/** 画面へ返す、答え1つの形。versionNumber は、線を描いた版。lines は、線が無い時は [] */
+export type AnswerData = {
+  number: number
+  versionNumber: number
+  lines: Line[]
+  word: string
+  createdAt: string
+  createdBy: string
+}
+
+type AnswerRow = {
+  notice_number: number
+  number: number
+  version_number: number
+  lines: string
+  word: string
+  created_at: string
+  created_by: string
+}
+
+const toAnswer = (row: AnswerRow): AnswerData => ({
+  number: row.number,
+  versionNumber: row.version_number,
+  lines: JSON.parse(row.lines) as Line[],
+  word: row.word,
+  createdAt: row.created_at,
+  createdBy: row.created_by,
+})
+
+/** 答えを読む時の列 */
+const ANSWER_COLUMNS = 'notice_number, number, version_number, lines, word, created_at, created_by'
 
 type NoticeRow = {
   number: number
@@ -36,7 +70,7 @@ const NOTICE_COLUMNS = 'number, version_number, lines, word, created_at, created
 const NOTICE_COLUMNS_WITH_BANGS = `${NOTICE_COLUMNS},
   (SELECT COUNT(*) FROM bangs WHERE bangs.place_id = notices.place_id AND bangs.notice_number = notices.number) AS added_bangs`
 
-const toData = (row: NoticeRow): NoticeData => ({
+const toData = (row: NoticeRow, answers: AnswerData[] = []): NoticeData => ({
   number: row.number,
   versionNumber: row.version_number,
   lines: JSON.parse(row.lines) as Line[],
@@ -45,14 +79,19 @@ const toData = (row: NoticeRow): NoticeData => ({
   createdBy: row.created_by,
   lit: row.lit === 1,
   bangs: 1 + (row.added_bangs ?? 0),
+  answers,
 })
 
-/** 気づきを1つ、足された「!」の数と一緒に読む。無い時は null */
+/** 気づきを1つ、足された「!」の数と、答えと一緒に読む。無い時は null */
 async function readNotice(placeId: string, noticeNumber: number, env: Env): Promise<NoticeData | null> {
   const row = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? AND number = ?`)
     .bind(placeId, noticeNumber)
     .first<NoticeRow>()
-  return row ? toData(row) : null
+  if (!row) return null
+  const answers = await env.DB.prepare(`SELECT ${ANSWER_COLUMNS} FROM answers WHERE place_id = ? AND notice_number = ? ORDER BY number`)
+    .bind(placeId, noticeNumber)
+    .all<AnswerRow>()
+  return toData(row, answers.results.map(toAnswer))
 }
 
 /**
@@ -110,7 +149,60 @@ export async function listNotices(placeId: string, env: Env): Promise<NoticeData
   const rows = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? ORDER BY number`)
     .bind(placeId)
     .all<NoticeRow>()
-  return rows.results.map(toData)
+  // 答えは、場の全部を1回で読んで、気づきごとに分ける
+  const answers = await env.DB.prepare(`SELECT ${ANSWER_COLUMNS} FROM answers WHERE place_id = ? ORDER BY notice_number, number`)
+    .bind(placeId)
+    .all<AnswerRow>()
+  const byNotice = new Map<number, AnswerData[]>()
+  for (const row of answers.results) {
+    const list = byNotice.get(row.notice_number) ?? []
+    list.push(toAnswer(row))
+    byNotice.set(row.notice_number, list)
+  }
+  return rows.results.map((row) => toData(row, byNotice.get(row.number)))
+}
+
+/**
+ * 答えを置く（決まり「答え」）。POST /api/places/:placeId/notices/:number/answers
+ * 本文は JSON（{ lines, word }）。線か一言のどちらかがあれば置ける。X-Name は、置く人の名前（encodeURIComponent した物）。
+ * 線は、その気づきが出ている、いちばん新しい版に描いた物として置く（いまは、気づきを置いた版。新しい版に付いてくるのは、決まり「気づきが付いてくる」）。
+ * 番号は、その気づきで置いた順に 1 から。答えを足した後の気づきが返る。
+ */
+export async function placeAnswer(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+  const createdBy = readHeader(request, 'X-Name')
+  if (!createdBy) return refuse(400, 'no_name')
+  if ([...createdBy].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
+
+  // 大きさが分からない送り方は、読む前に断る（気づきを置く時と同じ）
+  const size = Number(request.headers.get('Content-Length') ?? '')
+  if (!Number.isInteger(size) || size <= 0) return refuse(400, 'bad_answer')
+  if (size > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
+  const body = await request.arrayBuffer()
+  if (body.byteLength > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
+  let value: unknown
+  try {
+    value = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    return refuse(400, 'bad_answer')
+  }
+  const checked = checkAnswer(value)
+  if (!checked.ok) return refuse(400, checked.error)
+
+  // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）。気づきが無い時は、書かない
+  const row = await env.DB.prepare(
+    `INSERT INTO answers (place_id, notice_number, number, version_number, lines, word, created_at, created_by)
+     SELECT place_id, number,
+       (SELECT COALESCE(MAX(number), 0) + 1 FROM answers WHERE place_id = ? AND notice_number = ?),
+       version_number, ?, ?, ?, ?
+     FROM notices WHERE place_id = ? AND number = ?
+     RETURNING number`,
+  )
+    .bind(placeId, noticeNumber, JSON.stringify(checked.answer.lines), checked.answer.word, new Date().toISOString(), createdBy, placeId, noticeNumber)
+    .first<{ number: number }>()
+  if (!row) return refuse(404, 'not_found')
+  const notice = await readNotice(placeId, noticeNumber, env)
+  if (!notice) return refuse(404, 'not_found')
+  return Response.json(notice, { status: 201 })
 }
 
 /** 明かりを変える時に送る物の大きさの上限（{ "lit": true } だけなので、小さくてよい） */

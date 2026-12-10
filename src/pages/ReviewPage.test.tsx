@@ -121,7 +121,7 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
   })
 
   it('置いた気づきは、線と、線のそばの「!」の印が1つずつ出て、印のそばに番号が出る。印を押すと、その気づきの詳細へ', () => {
-    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 })
+    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1, answers: [] })
     const shown = view({
       place: {
         ...place,
@@ -177,8 +177,8 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
       place: {
         ...place,
         notices: [
-          { number: 1, versionNumber: 1, lines: lineOf(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 },
-          { number: 2, versionNumber: 1, lines: lineOf(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 3 },
+          { number: 1, versionNumber: 1, lines: lineOf(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1, answers: [] },
+          { number: 2, versionNumber: 1, lines: lineOf(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 3, answers: [] },
         ],
       },
       loading: false,
@@ -201,8 +201,8 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
         ...place,
         versions: [...place.versions, { ...place.versions[0], number: 2, fileName: '画面 2.png', fileUrl: '/api/places/abc123/versions/2/file' }],
         notices: [
-          { number: 1, versionNumber: 1, lines: lineAt(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 },
-          { number: 2, versionNumber: 2, lines: lineAt(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 1 },
+          { number: 1, versionNumber: 1, lines: lineAt(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1, answers: [] },
+          { number: 2, versionNumber: 2, lines: lineAt(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 1, answers: [] },
         ],
       },
       loading: false,
