@@ -90,10 +90,10 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
     for (const notice of notices) {
       const group = grouped.get(notice.versionNumber) ?? { notices: [], marks: [] }
       // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。置いたばかりの気づきは、消えている）。
-      // 「!」の数は、置いたばかりの見た目（決まり「「!」を足す」で動かす）
+      // 「!」の数は、気づきの「!」の数（決まり「「!」を足す」。置いたばかりの気づきは 1）
       const [x, y] = markPoint(notice.lines)
       group.notices.push(notice)
-      group.marks.push({ noticeId: notice.number, lit: notice.lit, bangs: 1, x, y })
+      group.marks.push({ noticeId: notice.number, lit: notice.lit, bangs: notice.bangs, x, y })
       grouped.set(notice.versionNumber, group)
     }
     return { allNotices: notices, byVersion: grouped }

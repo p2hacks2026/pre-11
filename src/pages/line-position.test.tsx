@@ -76,6 +76,7 @@ describe('HTML の版の線と印は、中身と一緒に動く層に置く', ()
         lines: [{ color: '#e53935', width: 2, points: [[40, 80], [60, 82]] }],
         word: '',
         lit: false,
+        bangs: 1,
         createdAt: '2026-12-10T00:00:00.000Z',
         createdBy: '作る人',
       },

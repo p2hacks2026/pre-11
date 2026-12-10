@@ -106,6 +106,7 @@ describe('レビューの場に、全部の版を並べる', () => {
     number,
     versionNumber,
     lit,
+    bangs: 1,
     lines: [{ color: '#e53935', width: 2, points: [[10 * number, 20], [10 * number + 5, 25]] }],
     word: '',
     createdAt: '2026-12-10T00:00:00.000Z',
