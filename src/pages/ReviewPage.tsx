@@ -6,13 +6,14 @@ import markOn from '../../design/mark-on.png'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { type DrawEvent, type Drawing, type Line, type Pen, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
-import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './review-notices.ts'
+import { addNotice, afterPlaced, beforePlace, messages } from './review-notices.ts'
 import { firstPen, penColors, penWidths, withColor, withWidth } from './review-pen.ts'
 import styles from './review-page.module.css'
 import { undoLast } from './review-undo.ts'
 import { usePlace } from './use-place.ts'
 import VersionHtml from './VersionHtml.tsx'
 import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
+import { type NoticeOnVersion, leftBehindCount, leftBehindMessage, noticesByVersion } from './review-follow.ts'
 import { afterAddFailed, beforeAdd, htmlWidthFor, messages as addMessages } from './review-versions.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
@@ -83,27 +84,30 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
 
   // 置いた気づき（決まり「気づきの置き方」）。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
-  // 線をなぞるたびに描き直すので、置いた気づきが変わった時だけ、作り直す。気づきと印は、版ごとに分ける
+  // 線をなぞるたびに描き直すので、置いた気づきが変わった時だけ、作り直す。気づきと印は、出ている版ごとに分ける。
+  // 付いてきた気づきは、付いてきた版にも出る（決まり「気づきが付いてくる」。線と印は、その版の上の所に動かした物）
   const { allNotices, byVersion } = useMemo(() => {
     const notices = place ? added.reduce(addNotice, place.notices) : []
-    const grouped = new Map<number, { notices: Notice[]; marks: Mark[] }>()
-    for (const notice of notices) {
-      const group = grouped.get(notice.versionNumber) ?? { notices: [], marks: [] }
-      // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。置いたばかりの気づきは、消えている）。
-      // 「!」の数は、気づきの「!」の数（決まり「「!」を足す」。置いたばかりの気づきは 1）
-      const [x, y] = markPoint(notice.lines)
-      group.notices.push(notice)
-      group.marks.push({ noticeId: notice.number, lit: notice.lit, bangs: notice.bangs, x, y })
-      grouped.set(notice.versionNumber, group)
+    const grouped = new Map<number, { notices: NoticeOnVersion[]; marks: Mark[] }>()
+    for (const [versionNumber, list] of noticesByVersion(notices)) {
+      grouped.set(versionNumber, {
+        notices: list,
+        // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。どの版で見ても同じ）。
+        // 「!」の数は、気づきの「!」の数（決まり「「!」を足す」。置いたばかりの気づきは 1）
+        marks: list.map(({ notice, mark: [x, y] }) => ({ noticeId: notice.number, lit: notice.lit, bangs: notice.bangs, x, y })),
+      })
     }
     return { allNotices: notices, byVersion: grouped }
   }, [place, added])
+  // 付いてこなかった気づきの数（決まり「気づきが付いてくる」）
+  const leftBehind = place ? leftBehindCount(allNotices, latest?.number) : 0
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
   const sample = !loading && !place
   // 場の数は、その場の全部の版を合わせた数（決まり「数」）
   const allMarks: Mark[] = loading ? [] : place ? [...byVersion.values()].flatMap((group) => group.marks) : sampleMarks
   const noticeCount = place ? allNotices.length : allMarks.length
-  const litCount = allMarks.filter((mark) => mark.lit).length
+  // 付いてきた気づきは、いくつの版に出ていても、1つと数える（決まり「気づきが付いてくる」）
+  const litCount = place ? allNotices.filter((notice) => notice.lit).length : allMarks.filter((mark) => mark.lit).length
 
   // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
   // 置く前の線は、この端末の中だけにある（ほかの端末には、出ない）。
@@ -220,6 +224,8 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
   const versionInput = useRef<HTMLInputElement>(null)
   const [adding, setAdding] = useState(false)
   const [addMessage, setAddMessage] = useState('')
+  // この画面で足した版の番号（付いてこなかった気づきの文を、その版が出た時に出すため）
+  const [justAdded, setJustAdded] = useState<number | null>(null)
   async function chooseVersion(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null
     // 同じファイルをもう一度選んでも、選んだことになるように、空にしておく
@@ -246,6 +252,7 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
     }
     // 足した版が出るまでは描けない。置く前の線は、前の版の上に描いた物なので、消す
     setWaitingFor(number)
+    setJustAdded(number)
     drawing.current = noDrawing
     setShown(noDrawing)
     try {
@@ -269,7 +276,7 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
       <>
         <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
           {sample && <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />}
-          {(group?.notices ?? []).flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
+          {(group?.notices ?? []).flatMap(({ notice, lines: noticeLines }) => noticeLines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
           {isLatest && lines.map((line, index) => <DrawnLine key={index} line={line} />)}
           {isLatest && current && <DrawnLine line={current} />}
         </svg>
@@ -389,7 +396,7 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
           </div>
           <div>
             <dt>付いてこなかった気づきの数</dt>
-            <dd data-part="left-behind-count">0</dd>
+            <dd data-part="left-behind-count">{leftBehind}</dd>
           </div>
         </dl>
         <div className={styles.placeActions}>
@@ -404,6 +411,10 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
           </button>
           <input ref={versionInput} type="file" accept={`${IMAGE_TYPES.join(',')},${HTML_TYPE},.html,.htm`} hidden data-part="version-file" onChange={chooseVersion} />
         </div>
+        {/* 新しい版を足した時に、付いてこなかった気づきがあれば、その数を出す */}
+        <p className={styles.addMessage} role="status" data-part="left-behind-message">
+          {justAdded !== null && justAdded === latest?.number ? leftBehindMessage(leftBehind) : ''}
+        </p>
         <p className={styles.addMessage} role="status" data-part="add-version-message">
           {addMessage}
         </p>

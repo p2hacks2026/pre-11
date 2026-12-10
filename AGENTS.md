@@ -85,14 +85,14 @@
 
 | やること | やり方と URL | ファイル |
 |---|---|---|
-| 場を作る | `POST /api/places`（本文は、画面のファイルそのもの。作る人の名前は `X-Name`、ファイルの名前は `X-File-Name`。どちらも `encodeURIComponent` した物） | `worker/places.ts` |
-| 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` が返る） | `worker/places.ts` |
+| 場を作る | `POST /api/places`（本文は、画面のファイルそのもの。作る人の名前は `X-Name`、ファイルの名前は `X-File-Name`。どちらも `encodeURIComponent` した物。HTML の時は、本文の頭に部品の地図（JSON）を付けてよい。その時は、地図の長さ（バイト）を `X-Layout-Length` に入れる。地図が決めた形でない時は、400 と `bad_layout`） | `worker/places.ts` |
+| 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` が返る。気づきの `appearances` は、その気づきが出ている版と、その版の上での線の動かし方） | `worker/places.ts` |
 | 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word, versionNumber }`。`versionNumber` は描いた版で、無くてもよい。いちばん新しい版でない時は、409 と `stale_version`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
 | 明かりを点ける・消す | `PUT /api/places/:placeId/notices/:number/light`（本文は JSON の `{ lit }`。`true` で点け、`false` で消す。名前は `X-Name`（`encodeURIComponent` した物）。誰でも変えられる。変えた後の気づきが返る） | `worker/notices.ts` |
 | 「!」を足す | `POST /api/places/:placeId/notices/:number/bangs`（本文は要らない。足す人の名前は `X-Name`（`encodeURIComponent` した物）。同じ名前の2回目は、数を変えない。足した後の気づき（`bangs` は「!」の数）が返る） | `worker/notices.ts` |
-| 答えを置く | `POST /api/places/:placeId/notices/:number/answers`（本文は JSON の `{ lines, word }`。線か一言のどちらかがあれば置ける。どちらも無い時は、400 と `empty_answer`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。答えを足した後の気づき（`answers` は答えの全部）が返る） | `worker/notices.ts` |
+| 答えを置く | `POST /api/places/:placeId/notices/:number/answers`（本文は JSON の `{ lines, word, versionNumber }`。`versionNumber` は描いた版で、無くてもよい。その気づきが出ている、いちばん新しい版でない時は、409 と `stale_version`。線か一言のどちらかがあれば置ける。どちらも無い時は、400 と `empty_answer`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。答えを足した後の気づき（`answers` は答えの全部）が返る） | `worker/notices.ts` |
 | 版のファイルを読む | `GET /api/places/:placeId/versions/:number/file` | `worker/places.ts` |
-| 直した画面を足す | `POST /api/places/:placeId/versions`（送り方は、場を作る時と同じ。足した版の番号 `number` が返る） | `worker/places.ts` |
+| 直した画面を足す | `POST /api/places/:placeId/versions`（送り方は、場を作る時と同じ。足した版の番号 `number` が返る。足す時に、それまでのいちばん新しい版の気づきが、付いてくるかを決める） | `worker/places.ts` |
 | GitHub でログインを始める | `GET /api/github/login`（GitHub の許可の画面へ移す。鍵が無い時は、503 と `github_not_configured`） | `worker/github.ts` |
 | GitHub から戻る | `GET /api/github/callback`（許可された時だけ、ログインした印を、画面の JavaScript から読めないクッキー `github_login` で付ける。どの時も `/github` に戻す） | `worker/github.ts` |
 | GitHub でログインしているか | `GET /api/github/session`（`{ configured, loggedIn }`） | `worker/github.ts` |

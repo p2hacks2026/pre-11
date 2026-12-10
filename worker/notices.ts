@@ -1,3 +1,5 @@
+import { type Move, type VersionShape, composeMoves, followNotice, moveLines, stay } from '../shared/follow.ts'
+import { type Part, checkLayout } from '../shared/layout.ts'
 import { type Line, MAX_NOTICE_BYTES, checkAnswer, checkNotice } from '../shared/notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
@@ -17,7 +19,19 @@ export type NoticeData = {
   bangs: number
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: AnswerData[]
+  /**
+   * その気づきが出ている版と、その版の上での線の動かし方（決まり「気づきが付いてくる」）。版の古い順。
+   * 1つ目は、置いた版（動かさない）。2つ目からは、付いてきた版。その版の上の線は、lines を move で動かした所
+   */
+  appearances: Appearance[]
 }
+
+/** 気づきが出ている版1つ。move は、置いた版の上の割合 → この版の上の割合 */
+export type Appearance = { versionNumber: number; move: Move }
+
+type AppearanceRow = { notice_number: number; version_number: number; sx: number; sy: number; tx: number; ty: number }
+
+const toAppearance = (row: AppearanceRow): Appearance => ({ versionNumber: row.version_number, move: { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty } })
 
 /** 画面へ返す、答え1つの形。versionNumber は、線を描いた版。lines は、線が無い時は [] */
 export type AnswerData = {
@@ -70,7 +84,7 @@ const NOTICE_COLUMNS = 'number, version_number, lines, word, created_at, created
 const NOTICE_COLUMNS_WITH_BANGS = `${NOTICE_COLUMNS},
   (SELECT COUNT(*) FROM bangs WHERE bangs.place_id = notices.place_id AND bangs.notice_number = notices.number) AS added_bangs`
 
-const toData = (row: NoticeRow, answers: AnswerData[] = []): NoticeData => ({
+const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance[] = []): NoticeData => ({
   number: row.number,
   versionNumber: row.version_number,
   lines: JSON.parse(row.lines) as Line[],
@@ -80,6 +94,7 @@ const toData = (row: NoticeRow, answers: AnswerData[] = []): NoticeData => ({
   lit: row.lit === 1,
   bangs: 1 + (row.added_bangs ?? 0),
   answers,
+  appearances: [{ versionNumber: row.version_number, move: stay }, ...followed],
 })
 
 /** 気づきを1つ、足された「!」の数と、答えと一緒に読む。無い時は null */
@@ -91,8 +106,14 @@ async function readNotice(placeId: string, noticeNumber: number, env: Env): Prom
   const answers = await env.DB.prepare(`SELECT ${ANSWER_COLUMNS} FROM answers WHERE place_id = ? AND notice_number = ? ORDER BY number`)
     .bind(placeId, noticeNumber)
     .all<AnswerRow>()
-  return toData(row, answers.results.map(toAnswer))
+  const followed = await env.DB.prepare(`SELECT ${APPEARANCE_COLUMNS} FROM notice_versions WHERE place_id = ? AND notice_number = ? ORDER BY version_number`)
+    .bind(placeId, noticeNumber)
+    .all<AppearanceRow>()
+  return toData(row, answers.results.map(toAnswer), followed.results.map(toAppearance))
 }
+
+/** 付いてきた版を読む時の列 */
+const APPEARANCE_COLUMNS = 'notice_number, version_number, sx, sy, tx, ty'
 
 /**
  * 気づきを置く。POST /api/places/:placeId/notices
@@ -159,13 +180,87 @@ export async function listNotices(placeId: string, env: Env): Promise<NoticeData
     list.push(toAnswer(row))
     byNotice.set(row.notice_number, list)
   }
-  return rows.results.map((row) => toData(row, byNotice.get(row.number)))
+  // 付いてきた版も、場の全部を1回で読んで、気づきごとに分ける
+  const followed = await env.DB.prepare(`SELECT ${APPEARANCE_COLUMNS} FROM notice_versions WHERE place_id = ? ORDER BY notice_number, version_number`)
+    .bind(placeId)
+    .all<AppearanceRow>()
+  const followedBy = new Map<number, Appearance[]>()
+  for (const row of followed.results) {
+    const list = followedBy.get(row.notice_number) ?? []
+    list.push(toAppearance(row))
+    followedBy.set(row.notice_number, list)
+  }
+  return rows.results.map((row) => toData(row, byNotice.get(row.number), followedBy.get(row.number)))
+}
+
+/**
+ * 場の気づきの今の様子（数・番号・明かり）を1つの文字にする式。版を足す時に、付いてくる気づきを決めてから表に入れるまでに、
+ * ほかの人が気づきを置いたり、明かりを変えたりしていないかを確かめるために使う（変わっていたら、決め直す）
+ */
+export const NOTICE_STATE_SQL = `SELECT COUNT(*) || ':' || COALESCE(group_concat(number || '=' || lit), '') FROM (SELECT number, lit FROM notices WHERE place_id = ? ORDER BY number)`
+
+/**
+ * 新しい版ができた時に、付いてくる気づきを、表に入れる文（決まり「気づきが付いてくる」）。
+ * prev は、それまでのいちばん新しい版、next は新しい版。prev に出ている気づきの1つずつで、shared/follow.ts の followNotice を使う。
+ * 付いてきた気づきの、新しい版の上での動かし方は、「置いた版 → prev」と「prev → next」をつなげた物
+ */
+export async function followStatements(
+  env: Env,
+  placeId: string,
+  prev: VersionShape & { number: number },
+  next: VersionShape & { number: number },
+): Promise<D1PreparedStatement[]> {
+  // prev に出ている気づき。置いた版が prev の物と、prev に付いてきていた物（prev の上で結び付いた部品も読む）
+  const rows = await env.DB.prepare(
+    `SELECT number, lines, lit, 1.0 AS sx, 1.0 AS sy, 0.0 AS tx, 0.0 AS ty, NULL AS anchor FROM notices WHERE place_id = ? AND version_number = ?
+     UNION ALL
+     SELECT n.number, n.lines, n.lit, v.sx, v.sy, v.tx, v.ty, v.anchor FROM notice_versions v
+       JOIN notices n ON n.place_id = v.place_id AND n.number = v.notice_number
+       WHERE v.place_id = ? AND v.version_number = ?
+     ORDER BY number`,
+  )
+    .bind(placeId, prev.number, placeId, prev.number)
+    .all<{ number: number; lines: string; lit: number; sx: number; sy: number; tx: number; ty: number; anchor: string | null }>()
+  const statements: D1PreparedStatement[] = []
+  for (const row of rows.results) {
+    const onPrev: Move = { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty }
+    const lines = moveLines(JSON.parse(row.lines) as Line[], onPrev)
+    const result = followNotice(prev, next, { lines, lit: row.lit === 1, anchor: readAnchor(row.anchor) })
+    if (!result.followed) continue
+    const move = composeMoves(onPrev, result.move)
+    statements.push(
+      env.DB.prepare('INSERT INTO notice_versions (place_id, notice_number, version_number, sx, sy, tx, ty, anchor) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(
+        placeId,
+        row.number,
+        next.number,
+        move.sx,
+        move.sy,
+        move.tx,
+        move.ty,
+        result.anchor === undefined ? null : JSON.stringify(result.anchor),
+      ),
+    )
+  }
+  return statements
+}
+
+/** 表に入れた、結び付いた部品を読む。'null' は背景だけ（null）。無い時と、読めない時は、分からない（undefined） */
+function readAnchor(text: string | null): Part | null | undefined {
+  if (text === null) return undefined
+  try {
+    const value: unknown = JSON.parse(text)
+    if (value === null) return null
+    return checkLayout({ width: 1, height: 1, parts: [value] })?.parts[0]
+  } catch {
+    return undefined
+  }
 }
 
 /**
  * 答えを置く（決まり「答え」）。POST /api/places/:placeId/notices/:number/answers
- * 本文は JSON（{ lines, word }）。線か一言のどちらかがあれば置ける。X-Name は、置く人の名前（encodeURIComponent した物）。
- * 線は、その気づきが出ている、いちばん新しい版に描いた物として置く（いまは、気づきを置いた版。新しい版に付いてくるのは、決まり「気づきが付いてくる」）。
+ * 本文は JSON（{ lines, word, versionNumber }）。線か一言のどちらかがあれば置ける。X-Name は、置く人の名前（encodeURIComponent した物）。
+ * 線は、その気づきが出ている、いちばん新しい版に描いた物として置く（線の割合は、その版の上の物）。
+ * versionNumber は、描いた版（無くてもよい）。送られた時に、それがもう、いちばん新しい版でない時は、409 と stale_version。
  * 番号は、その気づきで置いた順に 1 から。答えを足した後の気づきが返る。
  */
 export async function placeAnswer(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
@@ -187,19 +282,44 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   }
   const checked = checkAnswer(value)
   if (!checked.ok) return refuse(400, checked.error)
+  const { versionNumber } = value as { versionNumber?: unknown }
+  if (versionNumber !== undefined && !(Number.isInteger(versionNumber) && (versionNumber as number) > 0)) return refuse(400, 'bad_answer')
 
-  // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）。気づきが無い時は、書かない
+  // その気づきが出ている、いちばん新しい版（付いてきた版があれば、その中のいちばん新しい版。無ければ、置いた版）
+  const newest = `COALESCE((SELECT MAX(version_number) FROM notice_versions WHERE place_id = ? AND notice_number = ?), notices.version_number)`
+  const found = await env.DB.prepare(`SELECT ${newest} AS version_number FROM notices WHERE place_id = ? AND number = ?`)
+    .bind(placeId, noticeNumber, placeId, noticeNumber)
+    .first<{ version_number: number }>()
+  if (!found) return refuse(404, 'not_found')
+  const drawnOn = (versionNumber as number | undefined) ?? found.version_number
+  if (drawnOn !== found.version_number) return refuse(409, 'stale_version')
+
+  // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）。
+  // 描いた版が、書く時にもまだ、その気づきが出ている、いちばん新しい版かも、同じ文で確かめる
   const row = await env.DB.prepare(
     `INSERT INTO answers (place_id, notice_number, number, version_number, lines, word, created_at, created_by)
      SELECT place_id, number,
        (SELECT COALESCE(MAX(number), 0) + 1 FROM answers WHERE place_id = ? AND notice_number = ?),
-       version_number, ?, ?, ?, ?
-     FROM notices WHERE place_id = ? AND number = ?
+       ?, ?, ?, ?, ?
+     FROM notices WHERE place_id = ? AND number = ? AND ${newest} = ?
      RETURNING number`,
   )
-    .bind(placeId, noticeNumber, JSON.stringify(checked.answer.lines), checked.answer.word, new Date().toISOString(), createdBy, placeId, noticeNumber)
+    .bind(
+      placeId,
+      noticeNumber,
+      drawnOn,
+      JSON.stringify(checked.answer.lines),
+      checked.answer.word,
+      new Date().toISOString(),
+      createdBy,
+      placeId,
+      noticeNumber,
+      placeId,
+      noticeNumber,
+      drawnOn,
+    )
     .first<{ number: number }>()
-  if (!row) return refuse(404, 'not_found')
+  if (!row) return refuse(409, 'stale_version')
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice, { status: 201 })
