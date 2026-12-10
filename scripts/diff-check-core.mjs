@@ -657,7 +657,9 @@ export function measureChanges(before, after, width, height, options = {}) {
   const retry = retryUnsure({
     windows, minDiff, pixelDiff, width, height, n, settings,
     judgedBeforeRetry: judgedBeforeRetry / (width * height),
-    take: (i, d, dx, dy) => take(i, d, shiftId(dx, dy)),
+    take,
+    // 場所を渡さない時は、ずれの番号を作らない
+    shiftId: (dx, dy) => (shiftOf ? shiftId(dx, dy) : -1),
   });
   let judged = 0;
   for (let i = 0; i < width * height; i++) if (minDiff[i] !== Infinity) judged++;
@@ -742,7 +744,8 @@ export function measureChanges(before, after, width, height, options = {}) {
     }
     // 場所の外にある、見ていない所（画素が1つでも外にある物）。見ていない画素には、採ったずれが無い。
     // そこで、中と決めた画素のずれ（どれも無ければ (0,0)）で、頼んだ所の四角を後の絵へ動かし、
-    // どの動かし方でも四角に入らない画素を「外」と数える（ずれが (0,0) の絵では、#103 と同じ数え方）
+    // どの動かし方でも四角に入る画素だけを「中」、ほかを「外」と数える。中か外か決めきれない画素は、外に倒し、
+    // 注意を多めに出す（ずれの違う所にまたがる場所で、注意が消えないように）。ずれが (0,0) の絵では、#103 と同じ数え方
     const unseenShifts = movedCounts.size > 0 ? [...movedCounts.keys()].map((id) => shiftList[id]) : [{ dx: 0, dy: 0 }];
     const unseenOutside = new Set();
     let unseenOutsidePixels = 0;
@@ -750,7 +753,7 @@ export function measureChanges(before, after, width, height, options = {}) {
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         if (!unjudgedMask[i]) continue;
-        if (unseenShifts.some((t) => inRegion(x - t.dx, y - t.dy))) continue;
+        if (unseenShifts.every((t) => inRegion(x - t.dx, y - t.dy))) continue;
         unseenOutside.add(unseen.labels[i]);
         unseenOutsidePixels++;
       }
@@ -793,7 +796,7 @@ export function measureChanges(before, after, width, height, options = {}) {
  * 採った区画の、まだ判定できていない画素に、その区画のずれでの差を入れる（minDiff を書き換える）。
  * 窓には retry（区画ごとの結果）を付ける。返す物は、試し直しのまとめ。
  */
-function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry, take }) {
+function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry, take, shiftId }) {
   // 試すずれ: (0,0) と、点検を通った窓のずれ。windows はそのずれを測れた窓の数、blocksAdopted は試し直しで採った区画の数
   const byKey = new Map([['0,0', { dx: 0, dy: 0, windows: 0, blocksAdopted: 0 }]]);
   for (const w of windows) {
@@ -895,6 +898,7 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
   // 採った区画のずれで、判定できていなかった画素の差を入れる。区画が重なる所（端に揃えた窓の区画など）では、
   // 窓の重なりと同じく、差のいちばん小さい物を使う（先に試した区画が勝つ、という順番の影響を無くす）
   for (const block of adoptedBlocks) {
+    const id = shiftId(block.dx, block.dy);
     for (let y = block.y; y < block.y + block.height; y++) {
       const sy = y - block.dy;
       if (sy < 0 || sy >= height) continue;
@@ -903,7 +907,7 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
         if (sx < 0 || sx >= width) continue;
         const i = y * width + x;
         if (!wasUnjudged[i]) continue;
-        take(i, pixelDiff(i, sy * width + sx), block.dx, block.dy);
+        take(i, pixelDiff(i, sy * width + sx), id);
       }
     }
   }

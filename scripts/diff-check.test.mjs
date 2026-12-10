@@ -926,3 +926,25 @@ test('#124 点検の指摘: 見ていない画素の「外」は、場所が動�
   const frac = measureChanges(before.map((v) => v + 0.2), after.map((v) => v + 0.2), W, H, { region }).region;
   assert.deepEqual(frac, whole);
 });
+
+test('#124 点検の指摘（2回目）: ずれの違う所にまたがる場所でも、新しく見えた所を「外」の注意から消さない', () => {
+  // 512×256。左半分は動かず、右半分は下へ 40。右の上の 40 行は、新しく見えた所（前の絵に無い）
+  const W = 512;
+  const H = 256;
+  const before = texture(W, H, 5);
+  const fresh = texture(W, 40, 50);
+  const after = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) after[y * W + x] = x < 256 ? before[y * W + x] : y < 40 ? fresh[y * W + x] : before[(y - 40) * W + x];
+  }
+  // 場所は、前の絵の上の 40 行（全部の幅）
+  const result = measureChanges(before, after, W, H, { region: { x: 0, y: 0, width: 1, height: 40 / H } });
+  const r = result.region;
+  assert.deepEqual(r.movedShifts.map((s) => [s.dx, s.dy]).sort(), [[0, 0], [0, 40]]);
+  // 右の上の新しく見えた所は、見ていない所になる。(0,0) で動かすと場所に入るが、(0,40) で動かすと入らないので、
+  // 決めきれない画素として「外」に数える（どのずれで動かしても場所に入る画素だけが中）。直す前は 0 で、注意が出なかった
+  assert.deepEqual(result.unseen, [{ x: 256, y: 0, width: 256, height: 40, pixels: 10240 }]);
+  assert.equal(r.unseenOutsideCount, 1);
+  assert.equal(r.unseenOutsidePixels, 10240);
+  assert.ok(summaryLines(result).some((l) => l.startsWith('注意: 場所の外に、見ていない所が 1 個（合計 10240 画素）')));
+});
