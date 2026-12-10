@@ -948,3 +948,18 @@ test('#124 点検の指摘（2回目）: ずれの違う所にまたがる場所
   assert.equal(r.unseenOutsidePixels, 10240);
   assert.ok(summaryLines(result).some((l) => l.startsWith('注意: 場所の外に、見ていない所が 1 個（合計 10240 画素）')));
 });
+
+test('#124 点検の指摘（3回目）: 場所が絵の外へ出て、中と決めた画素が無い時は、絵の中で採ったずれで、見ていない所の外を数える', () => {
+  // 左へ 16、下へ 16 のずれ。場所は、前の絵の右下の 16×16（後の絵では、絵の外へ出る）
+  const big = texture(288, 288, 6);
+  const before = crop(big, 288, 0, 16, 256, 256);
+  const after = crop(big, 288, 16, 0, 256, 256);
+  const result = measureChanges(before, after, 256, 256, { region: { x: 240 / 256, y: 240 / 256, width: 16 / 256, height: 16 / 256 } });
+  assert.deepEqual(result.shifts, [{ dx: -16, dy: 16, windows: result.windows.length }]);
+  assert.equal(result.region.changedInside, null);
+  assert.equal(result.region.movedBox, null);
+  // 見ていない所（後の絵の上と右の、前の絵に無い所）は、全部が場所の外（直す前は、元の座標の 256 画素を中と数えていた）
+  const unseenPixels = result.unseen.reduce((sum, b) => sum + b.pixels, 0);
+  assert.equal(unseenPixels, 256 * 16 + 240 * 16);
+  assert.equal(result.region.unseenOutsidePixels, unseenPixels);
+});

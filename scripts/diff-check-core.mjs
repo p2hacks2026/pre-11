@@ -743,17 +743,26 @@ export function measureChanges(before, after, width, height, options = {}) {
       b.outside = outsideIds.has(b.id);
     }
     // 場所の外にある、見ていない所（画素が1つでも外にある物）。見ていない画素には、採ったずれが無い。
-    // そこで、中と決めた画素のずれ（どれも無ければ (0,0)）で、頼んだ所の四角を後の絵へ動かし、
-    // どの動かし方でも四角に入る画素だけを「中」、ほかを「外」と数える。中か外か決めきれない画素は、外に倒し、
-    // 注意を多めに出す（ずれの違う所にまたがる場所で、注意が消えないように）。ずれが (0,0) の絵では、#103 と同じ数え方
-    const unseenShifts = movedCounts.size > 0 ? [...movedCounts.keys()].map((id) => shiftList[id]) : [{ dx: 0, dy: 0 }];
+    // そこで、中と決めた画素のずれで、頼んだ所の四角を後の絵へ動かし、どの動かし方でも四角に入る画素だけを「中」、
+    // ほかを「外」と数える。中か外か決めきれない画素は、外に倒し、注意を多めに出す（ずれの違う所にまたがる場所で、注意が消えないように）。
+    // 中と決めた画素が無い時（場所が絵の外へ出た時など）は、絵の中で採った全部のずれを使う。全部が同じずれなら、そのずれで動かす。
+    // 採ったずれが1つも無い時だけ、(0,0) で当てる。ずれが (0,0) の絵では、#103 と同じ数え方
+    const unseenShifts = movedCounts.size > 0 ? [...movedCounts.keys()].map((id) => shiftList[id])
+      : shiftList.length > 0 ? shiftList : [{ dx: 0, dy: 0 }];
+    // どの動かし方でも入る所 = 動かした四角の重なり（空なら、全部が外）
+    const common = {
+      x0: Math.max(...unseenShifts.map((t) => regionPx.x + t.dx)),
+      y0: Math.max(...unseenShifts.map((t) => regionPx.y + t.dy)),
+      x1: Math.min(...unseenShifts.map((t) => regionPx.x + regionPx.width + t.dx)),
+      y1: Math.min(...unseenShifts.map((t) => regionPx.y + regionPx.height + t.dy)),
+    };
     const unseenOutside = new Set();
     let unseenOutsidePixels = 0;
     for (let y = 0; unjudgedMask && y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         if (!unjudgedMask[i]) continue;
-        if (unseenShifts.every((t) => inRegion(x - t.dx, y - t.dy))) continue;
+        if (x >= common.x0 && x < common.x1 && y >= common.y0 && y < common.y1) continue;
         unseenOutside.add(unseen.labels[i]);
         unseenOutsidePixels++;
       }
