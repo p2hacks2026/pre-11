@@ -4,7 +4,7 @@ import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
 import { historyStatement, recordHistory } from './history.ts'
 import { isDiscordWebhook } from '../shared/discord.ts'
 import { notifyDiscord } from './discord.ts'
-import { type CheckedSource, checkSource } from './github-files.ts'
+import { type CheckedSource, checkSource, matchSource } from './github-files.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
@@ -218,6 +218,8 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 
   const layout = await takeLayout(upload)
   if (layout instanceof Response) return layout
+  // 中身が GitHub の側のファイルと同じかは、R2 へ流しながら測る
+  const matching = source ? matchSource(upload, source, withLength) : null
 
   const placeId = newPlaceId()
   const key = fileKey(placeId, 1)
@@ -225,6 +227,11 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
+  if (matching && !(await matching)) {
+    // 端末が読んだ物と、GitHub の側の中身が違う（読んだ後に変わった、別の中身を送った）時は、出どころと中身がずれるので、置いた物を片付けて断る
+    await env.FILES.delete(key)
+    return refuse(409, 'github_changed')
+  }
   try {
     await env.DB.batch([
       // 合言葉は、場を作った時に決まる（決まり「場の URL と合言葉」）

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { blobShaOfStream } from './github-files.ts'
 import { handle } from './index.ts'
 import { fakeEnv } from './testing/fakes.ts'
 
@@ -17,7 +18,7 @@ async function loggedIn() {
 const get = (env: Env, path: string, cookie = 'github_login=login') =>
   handle(new Request(`https://example.test${path}`, { headers: cookie ? { Cookie: cookie } : {} }), env)
 
-type Route = { status?: number; json?: unknown; body?: BodyInit; headers?: Record<string, string> }
+type Route = { status?: number; json?: unknown; body?: BodyInit; headers?: Record<string, string>; raw?: Route }
 
 /** GitHub の API をまねる。routes は、パスと ? の後ろ（page などを除く）ごとの答え */
 function fakeGithub(routes: Record<string, Route>) {
@@ -29,7 +30,9 @@ function fakeGithub(routes: Record<string, Route>) {
     parsed.searchParams.delete('per_page')
     parsed.searchParams.delete('page')
     const key = `${parsed.pathname}${parsed.search}`
-    const route = routes[key] ?? routes[parsed.pathname]
+    const found = routes[key] ?? routes[parsed.pathname]
+    // 中身そのもの（raw）を頼まれた時は、raw の答え
+    const route = found?.raw && headers.get('Accept') === 'application/vnd.github.raw+json' ? found.raw : found
     if (!route) return Response.json({ message: 'Not Found' }, { status: 404 })
     if (route.json !== undefined) return Response.json(route.json, { status: route.status ?? 200 })
     return new Response(route.body ?? null, { status: route.status ?? 200, headers: route.headers })
@@ -128,8 +131,8 @@ describe('ファイルの中身（GET /api/github/file）', () => {
     const { env } = await loggedIn()
     const calls = fakeGithub({
       '/repos/me/app/contents/pages/%E7%94%BB%E9%9D%A2%20top.html?ref=feature%2Ftop': {
-        body: html,
-        headers: { 'Content-Length': String(html.byteLength) },
+        json: { type: 'file', size: html.byteLength, sha: 'a'.repeat(40) },
+        raw: { body: html },
       },
     })
     const response = await get(env, `/api/github/file?repo=me/app&branch=${encodeURIComponent('feature/top')}&path=${encodeURIComponent('pages/画面 top.html')}`)
@@ -138,7 +141,7 @@ describe('ファイルの中身（GET /api/github/file）', () => {
     expect(response.headers.get('Content-Type')).toBe('application/octet-stream')
     expect(response.headers.get('Content-Security-Policy')).toBe('sandbox')
     expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(calls[0].accept).toBe('application/vnd.github.raw+json')
+    expect(calls.map((call) => call.accept)).toEqual(['application/vnd.github+json', 'application/vnd.github.raw+json'])
   })
 
   it('ファイルの場所が決めた形でない時と、取り込めない種類の時は、400 と bad_path', async () => {
@@ -152,17 +155,47 @@ describe('ファイルの中身（GET /api/github/file）', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('上限より大きい時は 413 と too_large。無い時は 404。ログインしていない時は 401', async () => {
+  it('上限より大きい時は 413 と too_large（中身は読まない）。無い時は 404。ログインしていない時は 401', async () => {
     const { env } = await loggedIn()
-    fakeGithub({ '/repos/me/app/contents/big.png?ref=main': { body: 'x', headers: { 'Content-Length': String(80 * 1024 * 1024) } } })
+    const calls = fakeGithub({ '/repos/me/app/contents/big.png?ref=main': { json: { type: 'file', size: 80 * 1024 * 1024, sha: 'a'.repeat(40) }, raw: { body: 'x' } } })
     expect((await get(env, '/api/github/file?repo=me/app&branch=main&path=big.png')).status).toBe(413)
+    expect(calls.map((call) => call.accept)).toEqual(['application/vnd.github+json'])
     expect((await get(env, '/api/github/file?repo=me/app&branch=main&path=gone.png')).status).toBe(404)
     expect((await get(env, '/api/github/file?repo=me/app&branch=main&path=big.png', '')).status).toBe(401)
+  })
+
+  it('場所が、ファイルの名前のフォルダやリンクの時は、中身を読まず、404', async () => {
+    const { env } = await loggedIn()
+    const calls = fakeGithub({
+      '/repos/me/app/contents/dir.html?ref=main': { json: [{ type: 'file', name: 'a.png' }] },
+      '/repos/me/app/contents/link.html?ref=main': { json: { type: 'symlink', size: 5, sha: 'a'.repeat(40) } },
+    })
+    expect((await get(env, '/api/github/file?repo=me/app&branch=main&path=dir.html')).status).toBe(404)
+    expect((await get(env, '/api/github/file?repo=me/app&branch=main&path=link.html')).status).toBe(404)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('確かめた大きさより、中身が多く流れてきた時は、途中で打ち切る', async () => {
+    const { env } = await loggedIn()
+    fakeGithub({ '/repos/me/app/contents/a.png?ref=main': { json: { type: 'file', size: 3, sha: 'a'.repeat(40) }, raw: { body: 'abcdef' } } })
+    const response = await get(env, '/api/github/file?repo=me/app&branch=main&path=a.png')
+    await expect(response.arrayBuffer()).rejects.toThrow()
+  })
+
+  it('GitHub が思っていない失敗（500）を返した時は、500 と failed', async () => {
+    const { env } = await loggedIn()
+    fakeGithub({ '/repos/me/app/contents/a.png?ref=main': { status: 500, json: { message: 'oops' } } })
+    const response = await get(env, '/api/github/file?repo=me/app&branch=main&path=a.png')
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({ error: 'failed' })
   })
 })
 
 describe('GitHub から取り込んだファイルで、場を作る（POST /api/places と出どころ）', () => {
-  const blobSha = 'b'.repeat(40)
+  let blobSha = ''
+  beforeAll(async () => {
+    blobSha = await blobShaOfStream(new Response(html).body as ReadableStream<Uint8Array>, html.byteLength, 40)
+  })
   function createFromGithub(env: Env, headers: Record<string, string> = {}, cookie = 'github_login=login') {
     return handle(
       new Request('https://example.test/api/places', {
@@ -228,6 +261,22 @@ describe('GitHub から取り込んだファイルで、場を作る（POST /api
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'github_changed' })
     expect(DB.rows('SELECT id FROM places')).toEqual([])
+  })
+
+  it('大きさは同じでも、中身が GitHub の側と違う時は、場を作らず、置いた物も残さず、409 と github_changed', async () => {
+    const { env, DB, FILES } = await loggedIn()
+    fakeGithub({ [contents]: { json: { type: 'file', size: html.byteLength, sha: 'c'.repeat(40) } } })
+    const response = await createFromGithub(env)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'github_changed' })
+    expect(DB.rows('SELECT id FROM places')).toEqual([])
+    expect(FILES.files.size).toBe(0)
+  })
+
+  it('git の印は、git hash-object と同じ', async () => {
+    // printf 'hello\n' | git hash-object --stdin
+    const hello = new TextEncoder().encode('hello\n')
+    expect(await blobShaOfStream(new Response(hello).body as ReadableStream<Uint8Array>, hello.byteLength, 40)).toBe('ce013625030ba8dba906f756967f9e9ca394464a')
   })
 
   it('出どころの形が違う時と、種類が合わない時は、GitHub に問い合わせず、400 と bad_source', async () => {

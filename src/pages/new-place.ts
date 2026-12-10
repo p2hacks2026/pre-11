@@ -13,6 +13,7 @@ export const messages = {
   // GitHub から取り込む時（決まり「ファイルを選ぶ」）
   githubLogin: 'GitHub でログインしてください',
   githubNotFound: 'ファイルが見つかりません',
+  githubChanged: 'GitHub の側でファイルが変わりました。もう一度、場を作ってください',
 }
 
 type ChosenFile = { size: number; type: string; name?: string }
@@ -70,6 +71,7 @@ export function afterFailed(reason: string): { message: string; keepFile: boolea
   // GitHub から取り込む時。ログインが切れた時と、ファイルが無くなった・見られなくなった時
   if (reason === 'not_logged_in') return { message: messages.githubLogin, keepFile: true }
   if (reason === 'not_found') return { message: messages.githubNotFound, keepFile: true }
+  if (reason === 'github_changed') return { message: messages.githubChanged, keepFile: true }
   return { message: messages.failed, keepFile: true }
 }
 

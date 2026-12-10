@@ -103,9 +103,9 @@ describe('新しく始める画面に、GitHub から選んだファイルを持
     expect(githubPlaceholder(source)).toEqual({ size: 0, type: 'text/html', name: '画面.html' })
   })
 
-  it('ログインが切れた時と、ファイルが無い時の文', () => {
+  it('ログインが切れた時と、ファイルが無い時と、GitHub の側で変わった時の文', () => {
     expect(afterFailed('not_logged_in').message).toBe(messages.githubLogin)
     expect(afterFailed('not_found').message).toBe(messages.githubNotFound)
-    expect(afterFailed('github_changed').message).toBe(messages.failed)
+    expect(afterFailed('github_changed').message).toBe(messages.githubChanged)
   })
 })

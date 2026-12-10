@@ -94,17 +94,19 @@ export async function readFile(request: Request, env: Env): Promise<Response> {
   const token = await githubToken(request, env)
   if (!token) return refuse(401, 'not_logged_in')
   let raw: Response
+  let size: number
   try {
+    // 先に、ファイルか（場所が、ファイルの名前のフォルダやリンクでないか）と、大きさを確かめる
+    const info = await readInfo(source, token)
+    if (!info) return refuse(404, 'not_found')
+    if (info.size > MAX_FILE_BYTES) return refuse(413, 'too_large')
+    size = info.size
     raw = await readGithubRaw(contentsPath(source), token)
   } catch (error) {
     return refuseGithub(error)
   }
-  const size = Number(raw.headers.get('Content-Length') ?? '')
-  if (Number.isFinite(size) && size > MAX_FILE_BYTES) {
-    await raw.body?.cancel()
-    return refuse(413, 'too_large')
-  }
-  return new Response(raw.body, {
+  if (!raw.body) return refuse(404, 'not_found')
+  return new Response(raw.body.pipeThrough(limitBytes(size)), {
     headers: {
       // 中身は、ほかの人が作った物。このサイトの上で開かれても動かないように、種類を決めず、閉じた所に置く
       'Content-Type': 'application/octet-stream',
@@ -112,7 +114,25 @@ export async function readFile(request: Request, env: Env): Promise<Response> {
       'Content-Security-Policy': 'sandbox',
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
-      ...(Number.isFinite(size) && size > 0 ? { 'Content-Length': String(size) } : {}),
+    },
+  })
+}
+
+/** GitHub の側のファイルの様子（JSON）。ファイルでない時（フォルダ、リンク、サブモジュール）は null */
+async function readInfo(source: GithubSource, token: string): Promise<{ size: number; sha: string } | null> {
+  const info = (await readGithub(contentsPath(source), token)) as { type?: unknown; size?: unknown; sha?: unknown }
+  if (Array.isArray(info) || info.type !== 'file' || typeof info.size !== 'number' || typeof info.sha !== 'string') return null
+  return { size: info.size, sha: info.sha }
+}
+
+/** 流れが limit バイトを超えたら、打ち切る（確かめた後に、GitHub の側で大きくなった時のため） */
+function limitBytes(limit: number): TransformStream<Uint8Array, Uint8Array> {
+  let seen = 0
+  return new TransformStream({
+    transform(chunk, controller) {
+      seen += chunk.byteLength
+      if (seen > limit) controller.error(new Error('github file grew'))
+      else controller.enqueue(chunk)
     },
   })
 }
@@ -123,7 +143,7 @@ export type CheckedSource = GithubSource & { sha: string }
 /**
  * 場を作る時・版を足す時に添えられた出どころ（X-Github-Repo、X-Github-Branch、X-Github-Path。どれも encodeURIComponent した物）を確かめる。
  * 添えられていない時は null（端末のファイル）。ログインした人が、GitHub でそのファイルを見られて、
- * 送られたファイルと、種類と大きさが合う時だけ、出どころとして認める。合わない時は、断る返事
+ * 送られたファイルと、種類と大きさが合う時だけ、出どころとして認める（中身が同じかは、地図を外した後に matchSource で確かめる）。合わない時は、断る返事
  */
 export async function checkSource(request: Request, env: Env, upload: { size: number; contentType: string }): Promise<CheckedSource | null | Response> {
   const names = ['X-Github-Repo', 'X-Github-Branch', 'X-Github-Path']
@@ -133,14 +153,53 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
   if (fileTypeOfPath(source.path) !== upload.contentType) return refuse(400, 'bad_source')
   const token = await githubToken(request, env)
   if (!token) return refuse(401, 'not_logged_in')
-  let info: { type?: unknown; size?: unknown; sha?: unknown }
+  let info: { size: number; sha: string } | null
   try {
-    info = (await readGithub(contentsPath(source), token)) as typeof info
+    info = await readInfo(source, token)
   } catch (error) {
     return refuseGithub(error)
   }
-  if (info.type !== 'file' || typeof info.sha !== 'string') return refuse(404, 'not_found')
+  if (!info) return refuse(404, 'not_found')
   // 端末が読んだ後に、GitHub の側で変わった時（大きさが違う）は、出どころと中身がずれるので、断る
   if (info.size !== upload.size) return refuse(409, 'github_changed')
   return { ...source, sha: info.sha }
+}
+
+/**
+ * 送られたファイルの中身が、GitHub の側のファイル（sha）と同じかを、R2 へ流しながら確かめる。
+ * upload.body を2つに分け、片方は R2 へ（呼ぶ側が置く）、もう片方で印を測る。返す約束は、同じ時に true。
+ * 溜めずに測るので、大きいファイルでも Worker の記憶を使い切らない
+ */
+export function matchSource(upload: { body: ReadableStream<Uint8Array>; size: number }, source: CheckedSource, fixLength: (stream: ReadableStream<Uint8Array>, length: number) => ReadableStream): Promise<boolean> {
+  const [toStore, toHash] = upload.body.tee()
+  upload.body = fixLength(toStore, upload.size)
+  return blobShaOfStream(toHash, upload.size, source.sha.length).then(
+    (sha) => sha === source.sha,
+    () => false,
+  )
+}
+
+/** git がファイルの中身に付ける印（"blob <大きさ>\0" と中身の、SHA-1。SHA-256 のリポジトリは 64 桁） */
+export async function blobShaOfStream(stream: ReadableStream<Uint8Array>, size: number, length: number): Promise<string> {
+  const algorithm = length === 64 ? 'SHA-256' : 'SHA-1'
+  const head = new TextEncoder().encode(`blob ${size}\0`)
+  const Digest = (crypto as { DigestStream?: typeof DigestStream }).DigestStream
+  let digest: ArrayBuffer
+  if (Digest) {
+    // Workers では、流しながら測る
+    const hasher = new Digest(algorithm)
+    const writer = hasher.getWriter()
+    await writer.write(head)
+    writer.releaseLock()
+    await stream.pipeTo(hasher)
+    digest = await hasher.digest
+  } else {
+    // テスト（Node）では、読み切ってから測る
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
+    const all = new Uint8Array(head.byteLength + bytes.byteLength)
+    all.set(head)
+    all.set(bytes, head.byteLength)
+    digest = await crypto.subtle.digest(algorithm, all)
+  }
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
