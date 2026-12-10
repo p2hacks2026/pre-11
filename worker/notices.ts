@@ -25,6 +25,8 @@ export type NoticeData = {
   bangs: number
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: AnswerData[]
+  /** 「◯◯さん取り組み中」の札の名前（決まり「取り組む」）。札が無い時は null */
+  workingBy: string | null
   /**
    * その気づきが出ている版と、その版の上での線の動かし方（決まり「気づきが付いてくる」）。版の古い順。
    * 1つ目は、置いた版（動かさない）。2つ目からは、付いてきた版。その版の上の線は、lines を move で動かした所
@@ -84,10 +86,12 @@ type NoticeRow = {
   lit: number
   /** 足された「!」の数（置いた時の「!」は入らない）。置いたばかりの時は、無い */
   added_bangs?: number
+  /** 「取り組み中」の札の名前。札が無い時は NULL */
+  working_by: string | null
 }
 
 /** 気づきを読む時の列 */
-const NOTICE_COLUMNS = 'number, version_number, lines, word, sketch, created_at, created_by, lit'
+const NOTICE_COLUMNS = 'number, version_number, lines, word, sketch, created_at, created_by, lit, working_by'
 
 /** 気づきを、足された「!」の数と一緒に読む時の列（SELECT で使う） */
 const NOTICE_COLUMNS_WITH_BANGS = `${NOTICE_COLUMNS},
@@ -110,6 +114,7 @@ const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance
     fixed: row.lit === 1,
     bangs,
     answers,
+    workingBy: row.working_by ?? null,
     appearances: [{ versionNumber: row.version_number, move: stay }, ...followed],
   }
 }
@@ -422,6 +427,49 @@ export async function addBang(placeId: string, noticeNumber: number, request: Re
     .first<{ name: string }>()
   // 変更の履歴に「「!」を足した」を残す（足せた時だけ。決まり「変更の履歴」）
   if (added) await recordHistory(env, placeId, { kind: 'bang_added', notice: noticeNumber, at: now, by: name })
+  const notice = await readNotice(placeId, noticeNumber, env)
+  if (!notice) return refuse(404, 'not_found')
+  return Response.json(notice)
+}
+
+/** 札を変える時に送る物の大きさの上限（{ "working": true } だけなので、小さくてよい） */
+const MAX_WORK_BYTES = 1_000
+
+/**
+ * 「取り組む」の札を付ける・外す（決まり「取り組む」）。PUT /api/places/:placeId/notices/:number/work
+ * 本文は JSON（{ working: true か false }）。X-Name は、押した人の名前（encodeURIComponent した物）。
+ * true で「◯◯さん取り組み中」（◯◯ は押した人の名前）の札が付く。もう札が付いている時は、変えない（先に押した人の札のまま）。
+ * false で札を外す。その場を開ける人なら、誰でも外せる（札の人でなくてよい）。
+ * 変わった時だけ、変更の履歴に「取り組み始めた」「取り組みをやめた」を残す。Discord には知らせない。変えた後の気づきが返る
+ */
+export async function setWorking(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+  const name = readHeader(request, 'X-Name')
+  if (!name) return refuse(400, 'no_name')
+  if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
+
+  const body = await request.arrayBuffer()
+  if (body.byteLength > MAX_WORK_BYTES) return refuse(413, 'too_large')
+  let value: unknown
+  try {
+    value = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    return refuse(400, 'bad_work')
+  }
+  const working = typeof value === 'object' && value !== null ? (value as { working?: unknown }).working : undefined
+  if (typeof working !== 'boolean') return refuse(400, 'bad_work')
+
+  // 札が無い時だけ付け、札がある時だけ外す（同時に押されても、先に押した人の札になり、履歴も1行だけ残る）
+  const changed = working
+    ? await env.DB.prepare('UPDATE notices SET working_by = ? WHERE place_id = ? AND number = ? AND working_by IS NULL RETURNING number')
+        .bind(name, placeId, noticeNumber)
+        .first<{ number: number }>()
+    : await env.DB.prepare('UPDATE notices SET working_by = NULL WHERE place_id = ? AND number = ? AND working_by IS NOT NULL RETURNING number')
+        .bind(placeId, noticeNumber)
+        .first<{ number: number }>()
+  if (changed) {
+    // 変更の履歴に「取り組み始めた」か「取り組みをやめた」を残す（決まり「変更の履歴」。知らせは出さない）
+    await recordHistory(env, placeId, { kind: working ? 'work_started' : 'work_stopped', notice: noticeNumber, at: new Date().toISOString(), by: name })
+  }
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice)

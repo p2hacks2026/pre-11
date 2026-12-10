@@ -11,6 +11,8 @@ const whatOf: Record<HistoryKind, string> = {
   fix_removed: '「直す!」を外した',
   version_added: '直した画面を足した',
   latest_imported: '最新を取り込んだ',
+  work_started: '取り組み始めた',
+  work_stopped: '取り組みをやめた',
 }
 
 /** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 「直す!」を付けた（気づき 2）） */

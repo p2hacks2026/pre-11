@@ -1,6 +1,6 @@
 import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
-import { addBang, placeAnswer, placeNotice, setFixed } from './notices.ts'
+import { addBang, placeAnswer, placeNotice, setFixed, setWorking } from './notices.ts'
 import { addVersion, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
@@ -60,6 +60,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   // /api/places/:placeId/notices/:number/answers（決まり「答え」）
   if (sub === 'notices' && leaf === 'answers' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
     return request.method === 'POST' ? placeAnswer(placeId, Number(number), request, env) : notFound()
+  }
+
+  // /api/places/:placeId/notices/:number/work（決まり「取り組む」）
+  if (sub === 'notices' && leaf === 'work' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
+    return request.method === 'PUT' ? setWorking(placeId, Number(number), request, env) : notFound()
   }
 
   // /api/places/:placeId/versions（直した画面を足す）

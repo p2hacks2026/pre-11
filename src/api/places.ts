@@ -26,6 +26,8 @@ export type Notice = {
   bangs: number
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: Answer[]
+  /** 「◯◯さん取り組み中」の札の名前（決まり「取り組む」）。札が無い時は null。Worker は、いつも付けて返す（見本では、無くてもよい） */
+  workingBy?: string | null
   /**
    * その気づきが出ている版と、その版の上での線の動かし方（決まり「気づきが付いてくる」）。版の古い順。1つ目は、置いた版。
    * Worker は、いつも付けて返す。無い時（見本など）は、置いた版にだけ出ている物として扱う（appearancesOf）
@@ -202,6 +204,24 @@ export async function setFixed(placeId: string, noticeNumber: number, fixed: boo
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || typeof data.fixed !== 'boolean') throw new Error(data.error ?? 'failed')
+  return data as Notice
+}
+
+/**
+ * 「取り組む」の札を付ける（working が true）・外す（false）（決まり「取り組む」）。変えた後の気づきを返す（札の名前は workingBy）。
+ * もう別の人の札が付いている時は、その人の札のままの気づきが返る。断られた時は、理由（error の語）を持ったエラーを投げる
+ */
+export async function setWorking(placeId: string, noticeNumber: number, working: boolean, name: string): Promise<Notice> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/work`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Name': encodeURIComponent(name),
+    },
+    body: JSON.stringify({ working }),
+  })
+  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
+  if (!response.ok || data.workingBy === undefined) throw new Error(data.error ?? 'failed')
   return data as Notice
 }
 
