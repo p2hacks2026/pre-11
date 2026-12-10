@@ -85,6 +85,17 @@ describe('決まり「ミニメモ」（受け口）', () => {
     expect(await refused.json()).toEqual({ error: 'memo_full' })
   })
 
+  it('解決した気づきのミニメモには、足せない（409 と solved。絵は、解決した時のまま）', async () => {
+    const { env } = fakeEnv()
+    const placeId = await placeWithNotice(env)
+    await handle(memo(placeId, [pen('#000000')]), env)
+    await env.DB.prepare('UPDATE notices SET lit = 1 WHERE place_id = ? AND number = 1').bind(placeId).run()
+    const refused = await handle(memo(placeId, [pen('#1e88e5')]), env)
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: 'solved' })
+    expect(await sketchOf(env, placeId)).toEqual([pen('#000000')])
+  })
+
   it('200本あるミニメモに、もう1本足そうとすると、どの線も足されず、409 と memo_full', async () => {
     const { env } = fakeEnv()
     const placeId = await placeWithNotice(env)

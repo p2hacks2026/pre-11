@@ -416,7 +416,8 @@ export async function addBang(placeId: string, noticeNumber: number, request: Re
  * 本文は JSON（{ lines }）。X-Name は、描く人の名前（encodeURIComponent した物）。その場を開ける人なら、誰でも描き足せる。
  * 線は、そのミニメモに足すだけ（消せない。消しゴムは、紙の色の太い線を足す物）。ミニメモの絵は、気づきの sketch に入っている
  * （6版の「ミニスペース」の絵も、そのまま、ミニメモの絵として読む）。
- * 足すと 200 本を超える時（と、絵が大きすぎる時）は、どの線も足さず、409 と memo_full。足した後の気づきが返る。
+ * 足すと 200 本を超える時（と、絵が大きすぎる時）は、どの線も足さず、409 と memo_full。解決した気づきには足せず、409 と solved。
+ * 足した後の気づきが返る。
  * 変更の履歴に「ミニメモに描いた」を残す。Discord には知らせない
  */
 export async function addMemo(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
@@ -446,12 +447,13 @@ export async function addMemo(placeId: string, noticeNumber: number, request: Re
   const now = new Date().toISOString()
   const updated = await env.DB.prepare(
     `UPDATE notices SET sketch = CASE WHEN json_array_length(sketch) = 0 THEN ?1 ELSE substr(sketch, 1, length(sketch) - 1) || ',' || substr(?1, 2) END
-     WHERE place_id = ?2 AND number = ?3 AND json_array_length(sketch) + ?4 <= ?5 AND length(lines) + length(word) + length(sketch) + length(?1) <= ?6
+     WHERE place_id = ?2 AND number = ?3 AND lit = 0 AND json_array_length(sketch) + ?4 <= ?5 AND length(lines) + length(word) + length(sketch) + length(?1) <= ?6
      RETURNING number`,
   )
     .bind(added, placeId, noticeNumber, checked.lines.length, MEMO_MAX_LINES, MEMO_MAX_BYTES)
     .first<{ number: number }>()
-  if (!updated) return refuse(409, 'memo_full')
+  // 解決した気づきには、足せない（古い画面から押した時。「たしかに」と返信と同じ）
+  if (!updated) return refuse(409, (await readNotice(placeId, noticeNumber, env))?.fixed ? 'solved' : 'memo_full')
   // 変更の履歴に「ミニメモに描いた」を残す（決まり「変更の履歴」。知らせは出さない）
   await recordHistory(env, placeId, { kind: 'memo_drawn', notice: noticeNumber, at: now, by: name })
   const notice = await readNotice(placeId, noticeNumber, env)
