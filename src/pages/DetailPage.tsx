@@ -1,10 +1,12 @@
-import { type PointerEvent, useRef, useState } from 'react'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import guide from '../../design/guide.png'
 import { Link, useNavigate, useParams } from 'react-router'
 import { type Answer, type Notice, type Place, addBang, placeAnswer, setLight } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { answerMessages, answerPen, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
 import { beforeBang, bangMessages } from './detail-bang.ts'
+import { guideShowMs, showsGuide } from './detail-guide.ts'
 import { beforeLight, lightMessages } from './detail-light.ts'
 import styles from './detail-page.module.css'
 import { DrawnLine } from './ReviewPage.tsx'
@@ -94,6 +96,16 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
       sending.current = false
     }
   }
+  // 案内役（決まり「案内役」）。点いた時に出し、3秒で消す。続けて点けた時は、そこから3秒
+  const [guideShown, setGuideShown] = useState(false)
+  const guideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  function showGuide() {
+    setGuideShown(true)
+    clearTimeout(guideTimer.current)
+    guideTimer.current = setTimeout(() => setGuideShown(false), guideShowMs)
+  }
+  // 画面を離れる時は、消す時計を止める
+  useEffect(() => () => clearTimeout(guideTimer.current), [])
   async function toggleLight() {
     const step = beforeLight({ lit, name: readName() ?? '', hasNotice: Boolean(notice && place), sending: sending.current })
     if (step.do === 'none' || !notice || !place) return
@@ -105,7 +117,10 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
     sending.current = true
     setLightMessage('')
     try {
-      setChanged(await setLight(place.id, notice.number, step.lit, step.name))
+      const after = await setLight(place.id, notice.number, step.lit, step.name)
+      setChanged(after)
+      // 点いた時だけ、案内役を出す（決まり「案内役」）
+      if (showsGuide(lit, after.lit)) showGuide()
     } catch {
       setLightMessage(lightMessages.failed)
     } finally {
@@ -335,6 +350,13 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
           {answerMessage}
         </p>
       </section>
+
+      {/* 明かりが点いた時の案内役。画面の右下の端に出て、3秒で消える */}
+      {guideShown && (
+        <figure className={styles.guide} data-part="light-guide" role="status" aria-label="明かりが点きました">
+          <img src={guide} alt="案内役のキャラクター" width={96} height={96} />
+        </figure>
+      )}
     </main>
   )
 }
