@@ -1,3 +1,4 @@
+import { HTML_TYPE, type HtmlWidth, fileTypeOf } from '../../shared/files.ts'
 import type { Line, NoticeInput } from '../../shared/notices.ts'
 
 // Worker の /api/places を呼ぶ所。
@@ -16,11 +17,14 @@ export type Notice = {
 
 export type Version = {
   number: number
+  /** 'image' か 'html' */
   kind: string
   fileName: string
   fileUrl: string
   createdAt: string
   createdBy: string
+  /** HTML の出る幅。HTML の版だけに付く（決まり「HTML の置き方」） */
+  htmlWidth?: HtmlWidth
 }
 
 export type Place = {
@@ -41,16 +45,18 @@ export class CreatePlaceError extends Error {
   }
 }
 
-/** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す */
-export async function createPlace(file: File, name: string, signal?: AbortSignal): Promise<string> {
+/** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅 */
+export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone'): Promise<string> {
   const response = await fetch('/api/places', {
     method: 'POST',
     signal,
     headers: {
-      'Content-Type': file.type,
+      // ブラウザが種類を付けなかった .html も、HTML として送る
+      'Content-Type': fileTypeOf(file),
       // ヘッダーには日本語をそのまま入れられないので、URL 用の形に直して送る
       'X-File-Name': encodeURIComponent(file.name),
       'X-Name': encodeURIComponent(name),
+      ...(fileTypeOf(file) === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
     },
     body: file,
   })
