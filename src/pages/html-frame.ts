@@ -44,6 +44,14 @@ export function readFrameReport(data: unknown, viewHeight: number): FrameReport 
   return report
 }
 
+/**
+ * 線と印の層を、どれだけ動かすか（画面の上の px）。中身を scroll だけ送り、scale で縮めて出している時。
+ * 枠の中の中身は、上へ scroll × scale だけ動いて見えるので、層も同じだけ上へ動かす
+ */
+export function layerShift(scroll: number, scale: number): number {
+  return -scroll * scale
+}
+
 /** 枠に、この位置まで中身を送るように言う知らせ */
 export function scrollOrder(scroll: number): { kind: string; scrollTo: number } {
   return { kind: FRAME_MESSAGE, scrollTo: scroll }
