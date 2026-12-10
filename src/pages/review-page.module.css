@@ -120,12 +120,13 @@
   background-color: var(--night);
   background-image: radial-gradient(rgb(239 233 220 / 14%) 1px, transparent 1px);
   background-size: 16px 16px;
+  /* 版の画面の幅は、この面の幅から決める（cqw）。カードの分は、その外に足す */
+  container-type: inline-size;
 }
 
 /* いちばん新しい版（いちばん右）を大きく、前の版を小さく出す */
 .version {
   flex: 0 0 auto;
-  width: min(100%, 720px);
   padding: 8px;
   border-radius: 12px;
   background: var(--paper);
@@ -133,8 +134,127 @@
   box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
 }
 
-.version:not(:last-child) {
-  width: min(100%, 280px);
+/* 画面と、その横のカードの列（決まり「気づきのカード」） */
+.versionBody {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+/* 版の画面の幅。いちばん新しい版は 720px まで、前の版は 280px まで（面の幅より大きくしない） */
+.screenColumn {
+  flex: 0 0 auto;
+  width: calc(min(100cqw, 720px) - 16px);
+}
+
+.version:not(:last-child) .screenColumn {
+  width: calc(min(100cqw, 280px) - 16px);
+}
+
+/* カードの列。同じ側のカードは、線の位置が上の物から、縦に並ぶ */
+.cards {
+  display: flex;
+  flex: 0 0 176px;
+  flex-direction: column;
+  gap: 8px;
+  width: 176px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+  font-size: 0.85rem;
+}
+
+/* カードの上の段: 電球、番号、「!」の数、「直す!」の札 */
+.cardHead {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.cardBulb {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.cardBulb img {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+.cardNumber {
+  font-weight: 700;
+}
+
+.cardBangs {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--night);
+  color: #fff;
+  font-weight: 700;
+}
+
+.cardFix {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #2e7d32;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.cardWord {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cardAuthor {
+  color: #555;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.page .cardBang {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+}
+
+.cardMessage {
+  margin: 0;
+  color: #c62828;
+  font-size: 0.8rem;
+}
+
+.cardMessage:empty {
+  display: none;
+}
+
+/* カードで「!」を足して明かりが点いた時の案内役（決まり「案内役」）。画面の右下の端に出る */
+.guide {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 10;
+  margin: 0;
+  pointer-events: none;
+}
+
+.guide img {
+  display: block;
+  width: 96px;
+  height: 96px;
 }
 
 .versionHeading {
@@ -398,6 +518,12 @@
     padding: 16px 8px;
   }
 
+  /* スマホの幅では、カードを少し細くする（並び方は同じ） */
+  .cards {
+    flex-basis: 140px;
+    width: 140px;
+  }
+
   .toolbar {
     grid-area: toolbar;
     position: static;
@@ -427,8 +553,8 @@
 }
 
 /* スマホの幅の HTML の版は、カードもその幅にする */
-.version.phoneVersion {
-  width: min(100%, 391px);
+.version.phoneVersion .screenColumn {
+  width: calc(min(100cqw, 391px) - 16px);
 }
 
 /* 「触る」の時（決まり「描くと触る」）。なぞると、面が送られる。HTML の中のボタンやリンクを押せる */

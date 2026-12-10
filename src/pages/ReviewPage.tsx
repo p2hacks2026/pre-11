@@ -1,10 +1,14 @@
-import { type ChangeEvent, type PointerEvent, memo, useEffect, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type PointerEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
-import { CreatePlaceError, type Notice, type Place, type Version, addVersion, placeNotice } from '../api/places.ts'
+import { CreatePlaceError, type Notice, type Place, type Version, addBang, addVersion, placeNotice } from '../api/places.ts'
+import guide from '../../design/guide.png'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
 import { readName } from '../name.ts'
 import type { DetailContext } from './detail-context.ts'
+import { bangMessages, beforeBang } from './detail-bang.ts'
+import { guideShowMs, showsGuide } from './detail-guide.ts'
+import { type CardSide, cardsByVersion } from './review-cards.ts'
 import { wordMaxLength } from '../word.ts'
 import { type DrawEvent, type Drawing, type Line, type Pen, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
 import { addNotice, afterPlaced, beforePlace, messages } from './review-notices.ts'
@@ -86,6 +90,15 @@ type ReviewViewProps = {
   onShowNewVersion?: () => void
 }
 
+// 見本のカード（場が無い時に、置き場所が見えるように出す。左に1つ、右に1つ）
+const sampleCards: { side: CardSide; card: CardData }[] = [
+  { side: 'left', card: { number: 1, word: '（気づきの一言）', createdBy: '（置いた人の名前）', lit: false, fixed: false, bangs: 1, notice: null } },
+  { side: 'right', card: { number: 2, word: '（気づきの一言）', createdBy: '（置いた人の名前）', lit: true, fixed: true, bangs: 2, notice: null } },
+]
+
+/** カード1枚に出す物（決まり「気づきのカード」）。notice は、本物の気づき（見本の時は null） */
+type CardData = { number: number; word: string; createdBy: string; lit: boolean; fixed: boolean; bangs: number; notice: Notice | null }
+
 /** 印1つ。x と y は、版の画面（HTML の版では、中身の高さいっぱいの層）の左上からの割合（%） */
 type Mark = { noticeId: number; lit: boolean; fixed: boolean; bangs: number; x: number; y: number }
 
@@ -129,19 +142,60 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }, [place, added, changed])
   // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）。見た目と送った位置は、そのまま
   const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
+  // 送って変わった気づき（詳細やカードで「!」などを押した後）を、この画面に出す
+  const applyChanged = useCallback(
+    (notice: Notice) =>
+      setChanged((now) => {
+        const kept = now.base === place ? now.notices.filter((one) => one.number !== notice.number) : []
+        return { base: place, notices: [...kept, notice] }
+      }),
+    [place],
+  )
   // 上に重ねた気づきの詳細へ渡す物（detail-context.ts）。この画面で置いた気づきと、詳細で変えた気づきも入れる
   const detailContext = useMemo<DetailContext>(
-    () => ({
-      place: place ? { ...place, notices: allNotices } : null,
-      loading,
-      onChanged: (notice) =>
-        setChanged((now) => {
-          const kept = now.base === place ? now.notices.filter((one) => one.number !== notice.number) : []
-          return { base: place, notices: [...kept, notice] }
-        }),
-    }),
-    [place, allNotices, loading],
+    () => ({ place: place ? { ...place, notices: allNotices } : null, loading, onChanged: applyChanged }),
+    [place, allNotices, loading, applyChanged],
   )
+  // 気づきのカード（決まり「気づきのカード」）。並べている版のうち、その気づきが出ている、いちばん新しい版の横に出る
+  const cards = useMemo(() => {
+    const shownNumbers = new Set(versions.map((version) => version.number))
+    return cardsByVersion(new Map([...byVersion].filter(([number]) => shownNumbers.has(number)).map(([number, group]) => [number, group.notices])))
+  }, [byVersion, versions])
+
+  // カードの「!」を足す（決まり「「!」を足す」）。押した時に何をするかの判断は、detail-bang.ts にある（詳細と同じ）
+  const banging = useRef(false)
+  const [cardMessage, setCardMessage] = useState<{ number: number; text: string } | null>(null)
+  async function pressCardBang(notice: Notice) {
+    const step = beforeBang({ name: readName() ?? '', hasNotice: Boolean(place), sending: banging.current })
+    if (step.do === 'none' || !place) return
+    if (step.do === 'go') {
+      // 名前を入れたら、この場に戻る
+      navigate(step.to, { state: { from: placePath } })
+      return
+    }
+    banging.current = true
+    setCardMessage(null)
+    try {
+      const after = await addBang(place.id, notice.number, step.name)
+      applyChanged(after)
+      // 足して明かりが点いた時だけ、足した人の画面に、案内役を出す（決まり「案内役」）
+      if (showsGuide(notice.lit, after.lit)) showGuide()
+    } catch {
+      setCardMessage({ number: notice.number, text: bangMessages.failed })
+    } finally {
+      banging.current = false
+    }
+  }
+  // 案内役（決まり「案内役」）。点いた時に出し、3秒で消す。続けて点いた時は、そこから3秒
+  const [guideShown, setGuideShown] = useState(false)
+  const guideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  function showGuide() {
+    setGuideShown(true)
+    clearTimeout(guideTimer.current)
+    guideTimer.current = setTimeout(() => setGuideShown(false), guideShowMs)
+  }
+  // 画面を離れる時は、消す時計を止める
+  useEffect(() => () => clearTimeout(guideTimer.current), [])
   // 付いてこなかった気づきの数（決まり「気づきが付いてくる」）
   const leftBehind = place ? leftBehindCount(allNotices, latest?.number) : 0
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
@@ -258,11 +312,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     }
   }
 
-  // 場を開いた時と、版が増えた時は、いちばん新しい版（いちばん右）が見える位置にする（決まり「直した画面」）
+  // 場を開いた時と、版が増えた時は、いちばん新しい版（いちばん右）が見える位置にする（決まり「直した画面」）。
   const board = useRef<HTMLElement>(null)
+  // いちばん新しい版の右にカードがあって、面の幅に収まらない時は、画面の左の端が見える所まで戻す（画面を先に見せる）
   useEffect(() => {
     const element = board.current
-    if (element && versions.length > 0) element.scrollLeft = element.scrollWidth
+    if (!element || versions.length === 0) return
+    element.scrollLeft = element.scrollWidth
+    const screen = element.querySelector('[data-latest="true"] [data-part="version-screen"]')
+    if (!screen) return
+    const hidden = element.getBoundingClientRect().left - screen.getBoundingClientRect().left
+    if (hidden > 0) element.scrollLeft -= hidden + 8
   }, [versions.length])
 
   // 「直した画面を足す」（決まり「直した画面」）。選んだ時に何をするかの判断は、review-versions.ts にある
@@ -351,6 +411,62 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     }
   }
 
+  /** カード1枚（決まり「気づきのカード」）。電球を押すと、気づきの詳細が、重ねて出る */
+  function cardItem(card: CardData, side: CardSide) {
+    const message = cardMessage?.number === card.number ? cardMessage.text : ''
+    return (
+      <li key={card.number} className={styles.card} data-part="card" data-side={side} data-notice={card.number}>
+        <div className={styles.cardHead}>
+          <Link
+            to={`${placePath}/detail/${card.number}`}
+            className={styles.cardBulb}
+            data-part="card-bulb"
+            data-lit={card.lit}
+            aria-label={`気づき ${card.number} の詳細（${card.lit ? '明かりが点いている' : '明かりが消えている'}）`}
+          >
+            <img src={card.lit ? markOn : markOff} alt="" />
+          </Link>
+          <span className={styles.cardNumber} data-part="card-number">
+            {card.number}
+          </span>
+          <span className={styles.cardBangs} data-part="card-bangs" aria-label={`「!」の数 ${card.bangs}`}>
+            !{card.bangs}
+          </span>
+          {card.fixed && (
+            <span className={styles.cardFix} data-part="card-fix">
+              直す!
+            </span>
+          )}
+        </div>
+        {card.word && (
+          <p className={styles.cardWord} data-part="card-word">
+            {card.word}
+          </p>
+        )}
+        <span className={styles.cardAuthor} data-part="card-author">
+          {card.createdBy}
+        </span>
+        <button type="button" className={styles.cardBang} data-part="card-add-bang" onClick={() => card.notice && pressCardBang(card.notice)}>
+          「!」を足す
+        </button>
+        <p className={styles.cardMessage} role="alert" data-part="card-message">
+          {message}
+        </p>
+      </li>
+    )
+  }
+
+  /** 版の片側のカードの列。カードが無い側は、出さない */
+  function cardColumn(list: { side: CardSide; card: CardData }[], side: CardSide) {
+    const here = list.filter((one) => one.side === side)
+    if (here.length === 0) return null
+    return (
+      <ol className={styles.cards} data-part="cards" data-side={side} aria-label={side === 'left' ? '左のカード' : '右のカード'}>
+        {here.map(({ card }) => cardItem(card, side))}
+      </ol>
+    )
+  }
+
   /** 版1つ分。いちばん新しい版の画面の上でだけ、線を描ける */
   function versionCard(version: Version | undefined, isLatest: boolean) {
     const width = htmlWidthOf(version)
@@ -360,6 +476,20 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const lit = marks.filter((mark) => mark.lit).length
     const fixed = marks.filter((mark) => mark.fixed).length
     const source = versionSource(version)
+    // この版の横に出るカード。左右それぞれ、線の位置が上の物から
+    const onThis = version ? cards.get(version.number) : undefined
+    const toCard = ({ notice }: { notice: Notice }): CardData => ({
+      number: notice.number,
+      word: notice.word,
+      createdBy: notice.createdBy,
+      lit: notice.lit,
+      fixed: notice.fixed === true,
+      bangs: notice.bangs,
+      notice,
+    })
+    const cardList: { side: CardSide; card: CardData }[] = sample
+      ? sampleCards
+      : [...(onThis?.left ?? []).map((one) => ({ side: 'left' as const, card: toCard(one) })), ...(onThis?.right ?? []).map((one) => ({ side: 'right' as const, card: toCard(one) }))]
     // 画面の上の線と印。HTML の版では、中身と一緒に動く層に置く（決まり「線と画面の位置」）
     const overlay = (
       <>
@@ -429,47 +559,54 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             <span data-part="version-source-when">{source.when}</span>
           </p>
         )}
-        <div
-          className={[styles.screen, version ? styles.hasImage : '', mode === 'touch' ? styles.touching : '', isLatest ? '' : styles.past].filter(Boolean).join(' ')}
-          data-mode={mode}
-          // HTML は、選んだ幅より大きくはしない（スマホの幅の HTML を、PC で大きく伸ばさない）
-          style={width ? { maxWidth: HTML_SIZES[width].width } : undefined}
-          data-part="version-screen"
-          role="group"
-          aria-label={`${label} の画面`}
-          {...drawHandlers}
-        >
-          {version && width && (
-            <VersionHtml
-              src={version.fileUrl}
-              width={width}
-              title={`${label} の画面（${version.fileName}）`}
-              touchable={mode === 'touch'}
-              resetKey={resetKey}
-              onLoad={() => {
-                if (isLatest) setShownImage(version.fileUrl)
-              }}
-              layerRef={isLatest ? layer : undefined}
-              lazy={!isLatest}
+        {/* 画面と、その横のカード。版が並んだ面を送ると、カードも画面と一緒に動く */}
+        <div className={styles.versionBody}>
+          {cardColumn(cardList, 'left')}
+          <div className={styles.screenColumn}>
+            <div
+              className={[styles.screen, version ? styles.hasImage : '', mode === 'touch' ? styles.touching : '', isLatest ? '' : styles.past].filter(Boolean).join(' ')}
+              data-mode={mode}
+              // HTML は、選んだ幅より大きくはしない（スマホの幅の HTML を、PC で大きく伸ばさない）
+              style={width ? { maxWidth: HTML_SIZES[width].width } : undefined}
+              data-part="version-screen"
+              role="group"
+              aria-label={`${label} の画面`}
+              {...drawHandlers}
             >
-              {overlay}
-            </VersionHtml>
-          )}
-          {version && !width && (
-            <img
-              className={styles.image}
-              src={version.fileUrl}
-              alt={`${label} の画面（${version.fileName}）`}
-              data-part="version-image"
-              draggable={false}
-              // 前の版は、見える所に近づくまで読まない（いちばん新しい版を先に出す）
-              loading={isLatest ? undefined : 'lazy'}
-              onLoad={() => {
-                if (isLatest) setShownImage(version.fileUrl)
-              }}
-            />
-          )}
-          {!width && overlay}
+              {version && width && (
+                <VersionHtml
+                  src={version.fileUrl}
+                  width={width}
+                  title={`${label} の画面（${version.fileName}）`}
+                  touchable={mode === 'touch'}
+                  resetKey={resetKey}
+                  onLoad={() => {
+                    if (isLatest) setShownImage(version.fileUrl)
+                  }}
+                  layerRef={isLatest ? layer : undefined}
+                  lazy={!isLatest}
+                >
+                  {overlay}
+                </VersionHtml>
+              )}
+              {version && !width && (
+                <img
+                  className={styles.image}
+                  src={version.fileUrl}
+                  alt={`${label} の画面（${version.fileName}）`}
+                  data-part="version-image"
+                  draggable={false}
+                  // 前の版は、見える所に近づくまで読まない（いちばん新しい版を先に出す）
+                  loading={isLatest ? undefined : 'lazy'}
+                  onLoad={() => {
+                    if (isLatest) setShownImage(version.fileUrl)
+                  }}
+                />
+              )}
+              {!width && overlay}
+            </div>
+          </div>
+          {cardColumn(cardList, 'right')}
         </div>
       </article>
     )
@@ -605,6 +742,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             {message}
           </p>
         </section>
+        {/* カードで「!」を足して明かりが点いた時の案内役。画面の右下の端に出て、3秒で消える（決まり「案内役」） */}
+        {guideShown && (
+          <figure className={styles.guide} data-part="light-guide" role="status" aria-label="明かりが点きました">
+            <img src={guide} alt="案内役のキャラクター" width={96} height={96} />
+          </figure>
+        )}
       </main>
       {/* 気づきの詳細（行き先が detail/:noticeId の時だけ）。場の上に重ねて出る */}
       <Outlet context={detailContext} />
