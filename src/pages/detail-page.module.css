@@ -175,3 +175,14 @@
   font-size: 1rem;
   color: #222;
 }
+
+/* 明かりを変えられなかった時の文。出ていない時は、場所を取らない */
+.message {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #c62828;
+}
+
+.message:empty {
+  display: none;
+}
