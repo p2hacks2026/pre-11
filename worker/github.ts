@@ -1,3 +1,4 @@
+import { listRepos } from './github-repos.ts'
 import { refuse } from './requests.ts'
 
 // 決まり「GitHub でログイン」。GitHub App の、利用者として許可する流れ（Web の流れ）で作る。
@@ -5,6 +6,7 @@ import { refuse } from './requests.ts'
 // 2. GET /api/github/callback: GitHub から戻る所。state が合い、許可された時だけ、トークンを受け取って D1 に置く
 //    許可されなかった時も、合わなかった時も、GitHub から選ぶ画面（/github）に戻す
 // 3. GET /api/github/session: ログインしているかを返す（クッキーは、画面の JavaScript から読めないため）
+// 4. GET /api/github/repos: この道具を入れたリポジトリの一覧（決まり「リポジトリを選ぶ」。worker/github-repos.ts）
 // 鍵は GITHUB_CLIENT_ID と GITHUB_CLIENT_SECRET。手元は .dev.vars、置き場所は wrangler secret put で入れる。
 
 type GithubEnv = Env & { GITHUB_CLIENT_ID?: string; GITHUB_CLIENT_SECRET?: string }
@@ -27,6 +29,7 @@ export function routeGithub(rest: string[], request: Request, env: Env): Promise
   if (rest[0] === 'login') return startLogin(request, env)
   if (rest[0] === 'callback') return finishLogin(request, env)
   if (rest[0] === 'session') return loginState(request, env)
+  if (rest[0] === 'repos') return listRepos(request, env)
   return refuse(404, 'not_found')
 }
 

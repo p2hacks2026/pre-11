@@ -58,6 +58,7 @@
 - `shared/`: 画面と Worker の両方で使う物
 - `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
 - 鍵（GitHub App の `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET`）: 手元は `.dev.vars`（`.dev.vars.example` を写して値を入れる。git に入らない）、置き場所は `npx wrangler secret put <名前>`。値は、どこにも書かない
+- GitHub App の名前 `GITHUB_APP_SLUG`（`https://github.com/apps/<この部分>`。この道具をリポジトリに入れる画面へのリンクに使う）: 鍵と同じく、手元は `.dev.vars`、置き場所は `npx wrangler secret put GITHUB_APP_SLUG` で入れる
 - `docs/`: 文書（仕様書、記録）
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
 - 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
@@ -94,3 +95,4 @@
 | GitHub でログインを始める | `GET /api/github/login`（GitHub の許可の画面へ移す。鍵が無い時は、503 と `github_not_configured`） | `worker/github.ts` |
 | GitHub から戻る | `GET /api/github/callback`（許可された時だけ、ログインした印を、画面の JavaScript から読めないクッキー `github_login` で付ける。どの時も `/github` に戻す） | `worker/github.ts` |
 | GitHub でログインしているか | `GET /api/github/session`（`{ configured, loggedIn }`） | `worker/github.ts` |
+| この道具を入れたリポジトリの一覧 | `GET /api/github/repos`（`{ repos: [{ id, fullName, private }], installUrl }`。名前の順。ログインしていない時は、401 と `not_logged_in`） | `worker/github-repos.ts` |
