@@ -41,7 +41,10 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
   if (!createdBy) return refuse(400, 'no_name')
   if ([...createdBy].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
 
-  if (Number(request.headers.get('Content-Length') ?? '0') > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
+  // 大きさが分からない送り方は、読む前に断る（大きい物を、全部読んでから断る事にならないように）
+  const size = Number(request.headers.get('Content-Length') ?? '')
+  if (!Number.isInteger(size) || size <= 0) return refuse(400, 'bad_notice')
+  if (size > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
   const body = await request.arrayBuffer()
   if (body.byteLength > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
   let value: unknown

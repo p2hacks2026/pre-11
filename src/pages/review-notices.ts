@@ -43,15 +43,13 @@ export function addNotice(notices: Notice[], notice: Notice): Notice[] {
   return [...notices, notice].sort((a, b) => a.number - b.number)
 }
 
-/** 「!」の印を付ける所。線の全部を囲む四角の、右上の角（線のそば） */
+/** 「!」の印を付ける所。線の上の、いちばん上の点（同じ高さなら、いちばん右）。線の上の点なので、線のそばに出る */
 export function markPoint(lines: Line[]): Point {
-  let right = -Infinity
-  let top = Infinity
+  let found: Point | null = null
   for (const line of lines) {
-    for (const [x, y] of line.points) {
-      right = Math.max(right, x)
-      top = Math.min(top, y)
+    for (const point of line.points) {
+      if (!found || point[1] < found[1] || (point[1] === found[1] && point[0] > found[0])) found = point
     }
   }
-  return right === -Infinity ? [0, 0] : [right, top]
+  return found ?? [0, 0]
 }

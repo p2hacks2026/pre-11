@@ -11,7 +11,8 @@ import RequireName from './RequireName.tsx'
 
 // 8つの画面の行き先。画面の語は、絵のファイルの語（design/layout-<画面>-pc.png）に揃える。
 // :placeId は場、:noticeId は気づき。
-// はじめは、名前を入れていない端末では、名前を入れる画面へ移る（決まり「名前を入れる」）。
+// はじめと場の URL（レビューの場）は、名前を入れていない端末では、名前を入れる画面へ移る（決まり「名前を入れる」）。
+// レビューの場では、描いた後に名前を聞くと、描いた線が消えるため、開いた時に聞く。
 export default function App() {
   return (
     <Routes>
@@ -27,7 +28,14 @@ export default function App() {
       <Route path="/new" element={<NewPage />} />
       <Route path="/github" element={<GithubPage />} />
       <Route path="/help" element={<HelpPage />} />
-      <Route path="/review/:placeId" element={<ReviewPage />} />
+      <Route
+        path="/review/:placeId"
+        element={
+          <RequireName>
+            <ReviewPage />
+          </RequireName>
+        }
+      />
       <Route path="/review/:placeId/detail/:noticeId" element={<DetailPage />} />
       <Route path="/review/:placeId/history" element={<HistoryPage />} />
     </Routes>

@@ -140,9 +140,9 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
     expect(shown.match(/data-part="mark-number"[^>]*>(\d+)</g)?.map((part) => part.replace(/\D/g, ''))).toEqual(['1', '2'])
     expect(shown).toContain('href="/review/abc123/detail/1"')
     expect(shown).toContain('href="/review/abc123/detail/2"')
-    // 印は、線の全部を囲む四角の、右上の角
-    expect(shown).toContain('left:30%;top:20%')
-    expect(shown).toContain('left:70%;top:50%')
+    // 印は、線の上の、いちばん上の点
+    expect(shown).toContain('left:10%;top:20%')
+    expect(shown).toContain('left:55%;top:50%')
     expect(numberIn(shown, 'notice-count')).toBe('2')
     expect(shown).toContain('気づき 2')
     // 見本の線は、出さない

@@ -25,7 +25,12 @@ function placeRequest(placeId: string, body: unknown, headers: Record<string, st
   return new Request(`https://example.test/api/places/${placeId}/notices`, {
     method: 'POST',
     body: text,
-    headers: { 'Content-Type': 'application/json', 'X-Name': encodeURIComponent('見る人'), ...headers },
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': String(new TextEncoder().encode(text).byteLength),
+      'X-Name': encodeURIComponent('見る人'),
+      ...headers,
+    },
   })
 }
 const readPlace = async (env: Env, placeId: string) =>
@@ -148,6 +153,21 @@ describe('気づきを置く（POST /api/places/:placeId/notices）', () => {
     const response = await handle(placeRequest(placeId, { lines: [{ ...line, points }] }), env)
     expect(response.status).toBe(413)
     expect(await response.json()).toEqual({ error: 'too_large' })
+    expect(DB.rows('SELECT * FROM notices')).toEqual([])
+  })
+
+  it('大きさ（Content-Length）が分からない時と、偽りの時は、置かない', async () => {
+    const { env, DB } = fakeEnv()
+    const placeId = await newPlace(env)
+    for (const length of ['', '0', 'abc', '1.5']) {
+      const response = await handle(placeRequest(placeId, { lines: [line] }, { 'Content-Length': length }), env)
+      expect(response.status, length).toBe(400)
+      expect(await response.json(), length).toEqual({ error: 'bad_notice' })
+    }
+    // 小さいと名乗って、大きい物を送った時も、読んだ大きさで断る
+    const points = Array.from({ length: MAX_NOTICE_BYTES / 4 }, (_, index) => [index % 100, 50])
+    const lying = await handle(placeRequest(placeId, { lines: [{ ...line, points }] }, { 'Content-Length': '10' }), env)
+    expect(lying.status).toBe(413)
     expect(DB.rows('SELECT * FROM notices')).toEqual([])
   })
 

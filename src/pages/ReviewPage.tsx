@@ -1,4 +1,4 @@
-import { type PointerEvent, memo, useRef, useState } from 'react'
+import { type PointerEvent, memo, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { type Notice, type Place, placeNotice } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
@@ -83,13 +83,17 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
 
   // 置いた気づき（決まり「気づきの置き方」）。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
-  const notices = place ? added.reduce(addNotice, place.notices) : []
-  const shownNotices = notices.filter((notice) => notice.versionNumber === firstVersion?.number)
-  // 印は、線のそばに1つ。明かりと「!」の数は、置いたばかりの見た目（決まり「明かり」「「!」を足す」で動かす）
-  const placedMarks = shownNotices.map((notice) => {
-    const [x, y] = markPoint(notice.lines)
-    return { noticeId: notice.number, lit: false, bangs: 1, x, y }
-  })
+  // 線をなぞるたびに描き直すので、置いた気づきが変わった時だけ、作り直す
+  const { shownNotices, placedMarks } = useMemo(() => {
+    const notices = place ? added.reduce(addNotice, place.notices) : []
+    const shown = notices.filter((notice) => notice.versionNumber === firstVersion?.number)
+    // 印は、線のそばに1つ。明かりと「!」の数は、置いたばかりの見た目（決まり「明かり」「「!」を足す」で動かす）
+    const placed = shown.map((notice) => {
+      const [x, y] = markPoint(notice.lines)
+      return { noticeId: notice.number, lit: false, bangs: 1, x, y }
+    })
+    return { shownNotices: shown, placedMarks: placed }
+  }, [place, added, firstVersion?.number])
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
   const marks = loading ? [] : place ? placedMarks : sampleMarks
   const litCount = marks.filter((mark) => mark.lit).length

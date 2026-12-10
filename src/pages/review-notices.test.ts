@@ -54,9 +54,17 @@ describe('置いた気づきを足す（addNotice）', () => {
 })
 
 describe('印を付ける所（markPoint）', () => {
-  it('線の全部を囲む四角の、右上の角', () => {
-    expect(markPoint([a])).toEqual([30, 20])
-    expect(markPoint([a, b])).toEqual([60, 5])
+  it('線の上の、いちばん上の点', () => {
+    expect(markPoint([a])).toEqual([10, 20])
+    expect(markPoint([a, b])).toEqual([50, 5])
+  })
+
+  it('左上から右下への斜めの線でも、線から離れた角には付けない', () => {
+    expect(markPoint([line([[10, 10], [90, 90]])])).toEqual([10, 10])
+  })
+
+  it('同じ高さの点が、いくつもある時は、いちばん右', () => {
+    expect(markPoint([line([[10, 30], [40, 30], [20, 60]])])).toEqual([40, 30])
   })
 
   it('点が、とても多くても、求められる', () => {
