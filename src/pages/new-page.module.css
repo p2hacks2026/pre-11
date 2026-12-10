@@ -1,44 +1,38 @@
-/* 画面「新しく始める」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+/* 画面「新しく始める」の見た目。並び（上の帯、中央の吹き出しの枠、右の案内役）は、src/Stage.tsx。 */
 
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-sizing: border-box;
-  max-width: 640px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  padding: 16px;
-  font-family: system-ui, sans-serif;
-  color: #222;
-}
-
-.page *,
-.page *::before,
-.page *::after {
-  box-sizing: border-box;
+  margin: 0;
 }
 
 .page button,
 .linkButton {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid #888;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 2px solid #6268ce;
   border-radius: 8px;
-  background: #fff;
-  color: inherit;
+  background: #6268ce;
+  color: #fff;
   font: inherit;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
-.choose,
-.actions {
+.page button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 画面を選ぶ3つのボタンは、絵のとおり、縦に並ぶ */
+.choose {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 320px);
+  margin: 0 auto;
 }
 
 .chosen {
@@ -51,23 +45,23 @@
 
 .chosen dt {
   font-size: 0.85rem;
-  color: #555;
 }
 
 .chosen dd {
   flex: 1 1 200px;
+  min-width: 0;
   min-height: 44px;
   margin: 0;
-  padding: 8px;
-  border: 1px dashed #888;
+  padding: 10px;
+  border: 1px dashed #343857;
   border-radius: 8px;
+  background: #fff;
   overflow-wrap: anywhere;
 }
 
 .note {
   margin: 0;
-  font-size: 0.9rem;
-  color: #555;
+  font-size: 0.85rem;
 }
 
 .group {
@@ -76,14 +70,13 @@
   gap: 6px 16px;
   margin: 0;
   padding: 4px 10px;
-  border: 1px solid #ccc;
+  border: 1px solid #b9b2a3;
   border-radius: 8px;
 }
 
 .group legend {
   padding: 0 4px;
   font-size: 0.8rem;
-  color: #555;
 }
 
 .group label {
@@ -98,14 +91,14 @@
   flex-direction: column;
   gap: 2px;
   font-size: 0.85rem;
-  color: #555;
 }
 
 .field input {
   min-height: 44px;
   padding: 8px;
-  border: 1px solid #888;
+  border: 1px solid #343857;
   border-radius: 8px;
+  background: #fff;
   font: inherit;
   font-size: 1rem;
 }
@@ -115,4 +108,23 @@
   margin: 0;
   color: #b00020;
   font-weight: 600;
+}
+
+/* 進む・戻る。「場を作る」は、絵の明かりの色で目立たせる */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+.page .create {
+  border-color: #ffe933;
+  background: #ffe933;
+  color: #343857;
+}
+
+.page .back {
+  background: transparent;
+  color: #343857;
 }

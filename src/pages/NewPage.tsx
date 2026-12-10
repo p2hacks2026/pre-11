@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { IMAGE_TYPES } from '../../shared/files.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { readName } from '../name.ts'
+import Stage from '../Stage.tsx'
 import { afterChoose, afterFailed, beforeCreate, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
@@ -63,65 +64,66 @@ export default function NewPage() {
   return (
     <main data-screen="new" className={styles.page}>
       <title>新しく始める</title>
+      <Stage label="新しく始める">
+        <section className={styles.choose} aria-label="画面を選ぶ">
+          <button type="button" data-part="choose-image" onClick={() => imageInput.current?.click()} disabled={creating}>
+            画像を選ぶ
+          </button>
+          <input
+            ref={imageInput}
+            type="file"
+            accept={IMAGE_TYPES.join(',')}
+            hidden
+            data-part="image-file"
+            onChange={chooseImage}
+          />
+          <button type="button" data-part="choose-html">
+            HTML を選ぶ
+          </button>
+          <Link to="/github" className={styles.linkButton} data-part="choose-github">
+            GitHub から取り込む
+          </Link>
+        </section>
 
-      <section className={styles.choose} aria-label="画面を選ぶ">
-        <button type="button" data-part="choose-image" onClick={() => imageInput.current?.click()} disabled={creating}>
-          画像を選ぶ
-        </button>
-        <input
-          ref={imageInput}
-          type="file"
-          accept={IMAGE_TYPES.join(',')}
-          hidden
-          data-part="image-file"
-          onChange={chooseImage}
-        />
-        <button type="button" data-part="choose-html">
-          HTML を選ぶ
-        </button>
-        <Link to="/github" className={styles.linkButton} data-part="choose-github">
-          GitHub から取り込む
-        </Link>
-      </section>
+        <dl className={styles.chosen}>
+          <dt>選んだ物の名前</dt>
+          <dd data-part="chosen-name">{file?.name}</dd>
+        </dl>
 
-      <dl className={styles.chosen}>
-        <dt>選んだ物の名前</dt>
-        <dd data-part="chosen-name">{file?.name}</dd>
-      </dl>
+        <p className={styles.note} data-part="html-note">
+          ほかのファイルを読む HTML は、崩れて出ることがあります
+        </p>
 
-      <p className={styles.note} data-part="html-note">
-        ほかのファイルを読む HTML は、崩れて出ることがあります
-      </p>
+        <fieldset className={styles.group} data-part="html-width">
+          <legend>HTML の幅</legend>
+          <label>
+            <input type="radio" name="html-width" value="phone" defaultChecked />
+            スマホの幅
+          </label>
+          <label>
+            <input type="radio" name="html-width" value="pc" />
+            PC の幅
+          </label>
+        </fieldset>
 
-      <fieldset className={styles.group} data-part="html-width">
-        <legend>HTML の幅</legend>
-        <label>
-          <input type="radio" name="html-width" value="phone" defaultChecked />
-          スマホの幅
+        <label className={styles.field}>
+          Discord の知らせ先
+          <input type="text" name="discord" data-part="discord" />
         </label>
-        <label>
-          <input type="radio" name="html-width" value="pc" />
-          PC の幅
-        </label>
-      </fieldset>
 
-      <label className={styles.field}>
-        Discord の知らせ先
-        <input type="text" name="discord" data-part="discord" />
-      </label>
+        <p className={styles.message} role="alert" data-part="message">
+          {message}
+        </p>
 
-      <p className={styles.message} role="alert" data-part="message">
-        {message}
-      </p>
-
-      <section className={styles.actions} aria-label="進む・戻る">
-        <button type="button" data-part="create-place" onClick={create} disabled={creating}>
-          場を作る
-        </button>
-        <Link to="/" className={styles.linkButton} data-part="back">
-          戻る
-        </Link>
-      </section>
+        <section className={styles.actions} aria-label="進む・戻る">
+          <Link to="/" className={`${styles.linkButton} ${styles.back}`} data-part="back">
+            戻る
+          </Link>
+          <button type="button" className={styles.create} data-part="create-place" onClick={create} disabled={creating}>
+            場を作る
+          </button>
+        </section>
+      </Stage>
     </main>
   )
 }
