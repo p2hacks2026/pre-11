@@ -44,7 +44,7 @@ describe('置けた時（afterPlaced）', () => {
 })
 
 describe('置いた気づきを足す（addNotice）', () => {
-  const notice = (number: number): Notice => ({ number, versionNumber: 1, lines: [a], word: '', createdAt: '', createdBy: '見る人', lit: false })
+  const notice = (number: number): Notice => ({ number, versionNumber: 1, lines: [a], word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 })
 
   it('番号の順に並べる。同じ番号の物は、2つにしない', () => {
     expect(addNotice([notice(1)], notice(2)).map((one) => one.number)).toEqual([1, 2])

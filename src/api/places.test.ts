@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CreatePlaceError, createPlace, fetchPlace, placeNotice, setLight } from './places.ts'
+import { CreatePlaceError, addBang, createPlace, fetchPlace, placeNotice, setLight } from './places.ts'
 
 // 通信（fetch）を、まねに差し替えて、何を送るか・返事をどう読むかを確かめる。
 
@@ -108,7 +108,7 @@ describe('場を読む（fetchPlace）', () => {
 
 describe('明かりを点ける・消す（setLight）', () => {
   it('{ lit } を JSON にして、PUT /api/places/:placeId/notices/:number/light に送り、変えた後の気づきを返す', async () => {
-    const notice = { number: 2, versionNumber: 1, lines: [], word: '', createdAt: '', createdBy: '見る人', lit: true }
+    const notice = { number: 2, versionNumber: 1, lines: [], word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 1 }
     const calls = fakeFetch(Response.json(notice))
     expect(await setLight('a/b', 2, true, '別の 人')).toEqual(notice)
     expect(calls[0].url).toBe('/api/places/a%2Fb/notices/2/light')
@@ -122,5 +122,23 @@ describe('明かりを点ける・消す（setLight）', () => {
     await expect(setLight('abc', 9, true, '見る人')).rejects.toThrow('not_found')
     fakeFetch(new Response('壊れた返事', { status: 200 }))
     await expect(setLight('abc', 1, true, '見る人')).rejects.toThrow('failed')
+  })
+})
+
+describe('「!」を足す（addBang）', () => {
+  it('POST /api/places/:placeId/notices/:number/bangs に、名前を付けて送り、足した後の気づきを返す', async () => {
+    const notice = { number: 3, versionNumber: 1, lines: [], word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 2 }
+    const calls = fakeFetch(Response.json(notice))
+    expect(await addBang('a/b', 3, '別の 人')).toEqual(notice)
+    expect(calls[0].url).toBe('/api/places/a%2Fb/notices/3/bangs')
+    expect(calls[0].init?.method).toBe('POST')
+    expect(headersOf(calls[0]).get('X-Name')).toBe(encodeURIComponent('別の 人'))
+  })
+
+  it('断られた時と、返事が読めない時は、エラーを投げる', async () => {
+    fakeFetch(Response.json({ error: 'no_name' }, { status: 400 }))
+    await expect(addBang('abc', 1, '')).rejects.toThrow('no_name')
+    fakeFetch(new Response('壊れた返事', { status: 200 }))
+    await expect(addBang('abc', 1, '見る人')).rejects.toThrow('failed')
   })
 })
