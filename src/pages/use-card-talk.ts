@@ -72,6 +72,7 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
 
   return {
     updates,
+    say,
     bang,
     reply,
     isExpanded: (number: number) => expanded.has(number),

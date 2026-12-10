@@ -160,7 +160,7 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
     }
   })
 
-  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは、解決の列（「直す!」の列と、解決した版と人）と、ミニメモに線を足す所だけ', () => {
+  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは、解決の列（「直す!」の列と、解決した版と人）と、ミニメモに線を足す所と、「取り組み中」の札だけ', () => {
     const migrations = readdirSync('migrations')
       .filter((name) => name.endsWith('.sql'))
       .map((name) => readFileSync(`migrations/${name}`, 'utf8').replace(/--.*$/gm, ''))
@@ -190,11 +190,11 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
       expect([...text.matchAll(/ON\s+CONFLICT[^;'`]*DO\s+UPDATE/gi)].map(([found]) => `${where}: ${found}`)).toEqual([])
     }
     expect([...migrations.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET`, 'gi'))].map(([found]) => found)).toEqual([])
-    // Worker が書き換えるのは、解決の列（lit は6版の「直す!」の列）と、ミニメモの絵の列（sketch。決まり「ミニメモ」で、線を足すだけ）だけ。
+    // Worker が書き換えるのは、解決の列（lit は6版の「直す!」の列）と、ミニメモの絵の列（sketch。決まり「ミニメモ」で、線を足すだけ）と、「取り組み中」の札の列（working_by。決まり「取り組む」で、誰でも外せる）だけ。
     // SET から WHERE の手前までの、全部の列を見る
     const statements = [...sources.matchAll(new RegExp(`UPDATE\\s+(${keptPattern})\\s+SET\\s+([\\s\\S]*?)\\s+WHERE\\b`, 'gi'))]
     const updated = statements.flatMap(([, table, set]) => [...set.matchAll(/(\w+)\s*=/g)].map(([, column]) => `${table}.${column}`))
-    expect([...new Set(updated)].sort()).toEqual(['notices.lit', 'notices.sketch', 'notices.solved_by', 'notices.solved_version'])
+    expect([...new Set(updated)].sort()).toEqual(['notices.lit', 'notices.sketch', 'notices.solved_by', 'notices.solved_version', 'notices.working_by'])
     // ミニメモの絵は、今の絵の後ろに、足す線をつなげるだけ（前の線を消したり、入れ替えたりしない）
     const sketchSets = [...sources.matchAll(/UPDATE\s+notices\s+SET\s+sketch\s*=([\s\S]*?)\s+WHERE\b/gi)].map(([, set]) => set.trim())
     expect(sketchSets).toEqual([

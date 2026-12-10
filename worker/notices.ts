@@ -2,7 +2,7 @@ import { type Move, type VersionShape, composeMoves, followNotice, moveLines, st
 import { type Part, checkLayout } from '../shared/layout.ts'
 import { type Line, MAX_NOTICE_BYTES, MEMO_MAX_BYTES, MEMO_MAX_LINES, checkAnswer, checkMemo, checkNotice } from '../shared/notices.ts'
 import { notifyDiscord } from './discord.ts'
-import { recordHistory } from './history.ts'
+import { historyStatementIfNotice, recordHistory } from './history.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 気づきを、D1（表）に置く・読む（決まり「気づきの置き方」）。
@@ -31,6 +31,8 @@ export type NoticeData = {
   solvedBy: string | null
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: AnswerData[]
+  /** 「◯◯さん取り組み中」の札の名前（決まり「取り組む」）。札が無い時は null */
+  workingBy: string | null
   /**
    * その気づきが出ている版と、その版の上での線の動かし方（決まり「気づきが付いてくる」）。版の古い順。
    * 1つ目は、置いた版（動かさない）。2つ目からは、付いてきた版。その版の上の線は、lines を move で動かした所
@@ -92,10 +94,12 @@ type NoticeRow = {
   solved_by: string | null
   /** 「!」（「たしかに」）を足した人の名前の並び（JSON）。置いた時の「!」は入らない。置いたばかりの時は、無い */
   bang_names?: string
+  /** 「取り組み中」の札の名前。札が無い時は NULL */
+  working_by: string | null
 }
 
 /** 気づきを読む時の列 */
-const BASE_COLUMNS = 'number, version_number, lines, word, sketch, created_at, created_by, lit, solved_version'
+const BASE_COLUMNS = 'number, version_number, lines, word, sketch, created_at, created_by, lit, solved_version, working_by'
 const NOTICE_COLUMNS = `${BASE_COLUMNS}, solved_by`
 
 /** 気づきを、足された「!」の数と一緒に読む時の列（SELECT で使う） */
@@ -127,6 +131,7 @@ const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance
     solvedVersion: row.lit === 1 ? row.solved_version : null,
     solvedBy: row.lit === 1 ? row.solved_by : null,
     answers,
+    workingBy: row.working_by ?? null,
     appearances: [{ versionNumber: row.version_number, move: stay }, ...followed],
   }
 }
@@ -458,5 +463,53 @@ export async function addMemo(placeId: string, noticeNumber: number, request: Re
   await recordHistory(env, placeId, { kind: 'memo_drawn', notice: noticeNumber, at: now, by: name })
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
+  return Response.json(notice)
+}
+
+/** 札を変える時に送る物の大きさの上限（{ "working": true } だけなので、小さくてよい） */
+const MAX_WORK_BYTES = 1_000
+
+/**
+ * 「取り組む」の札を付ける・外す（決まり「取り組む」）。PUT /api/places/:placeId/notices/:number/work
+ * 本文は JSON（{ working: true か false }）。X-Name は、押した人の名前（encodeURIComponent した物）。
+ * true で「◯◯さん取り組み中」（◯◯ は押した人の名前）の札が付く。もう札が付いている時は、変えない（先に押した人の札のまま）。
+ * false で札を外す。その場を開ける人なら、誰でも外せる（札の人でなくてよい）。
+ * 解決した気づきでは変えられず、409 と solved。
+ * 変わった時だけ、変更の履歴に「取り組み始めた」「取り組みをやめた」を残す。Discord には知らせない。変えた後の気づきが返る
+ */
+export async function setWorking(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+  const name = readHeader(request, 'X-Name')
+  if (!name) return refuse(400, 'no_name')
+  if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
+
+  // 大きさが分からない送り方と、大きすぎる物は、読む前に断る
+  const size = Number(request.headers.get('Content-Length') ?? '')
+  if (!Number.isInteger(size) || size <= 0) return refuse(400, 'bad_work')
+  if (size > MAX_WORK_BYTES) return refuse(413, 'too_large')
+  const body = await request.arrayBuffer()
+  if (body.byteLength > MAX_WORK_BYTES) return refuse(413, 'too_large')
+  let value: unknown
+  try {
+    value = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    return refuse(400, 'bad_work')
+  }
+  const working = typeof value === 'object' && value !== null ? (value as { working?: unknown }).working : undefined
+  if (typeof working !== 'boolean') return refuse(400, 'bad_work')
+
+  // 札が無い時だけ付け、札がある時だけ外す（同時に押されても、先に押した人の札になる）。
+  // 変更の履歴の「取り組み始めた」「取り組みをやめた」は、札と一緒に入れる（片方だけが残らないように。知らせは出さない）
+  const condition = working ? 'lit = 0 AND working_by IS NULL' : 'lit = 0 AND working_by IS NOT NULL'
+  const results = await env.DB.batch([
+    historyStatementIfNotice(env, placeId, { kind: working ? 'work_started' : 'work_stopped', notice: noticeNumber, at: new Date().toISOString(), by: name }, condition),
+    working
+      ? env.DB.prepare(`UPDATE notices SET working_by = ? WHERE place_id = ? AND number = ? AND ${condition}`).bind(name, placeId, noticeNumber)
+      : env.DB.prepare(`UPDATE notices SET working_by = NULL WHERE place_id = ? AND number = ? AND ${condition}`).bind(placeId, noticeNumber),
+  ])
+  const changed = results[1].meta.changes > 0
+  const notice = await readNotice(placeId, noticeNumber, env)
+  if (!notice) return refuse(404, 'not_found')
+  // 解決した気づきの札は、変えられない（古い画面から押した時。「たしかに」と返信と同じ）
+  if (!changed && notice.fixed) return refuse(409, 'solved')
   return Response.json(notice)
 }

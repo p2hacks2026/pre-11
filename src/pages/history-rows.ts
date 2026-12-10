@@ -13,6 +13,8 @@ const whatOf: Record<HistoryKind, string> = {
   latest_imported: '最新を取り込んだ',
   solved: '解決した',
   memo_drawn: 'ミニメモに描いた',
+  work_started: '取り組み始めた',
+  work_stopped: '取り組みをやめた',
 }
 
 /** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 解決した（気づき 2）） */
