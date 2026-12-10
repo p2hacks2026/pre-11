@@ -1,6 +1,6 @@
 {
-  "fingerprint": "2995f986b27d668ccdd182aa760e333c3b28e3665c3a61fdb7e874c87c8ee519",
-  "frozenAt": "2026-12-10T09:17:49.853Z",
+  "fingerprint": "fa8eac00788c3d91ed3c72914ef31f0d644dd1445e889bf2a897ff59e52999d4",
+  "frozenAt": "2026-12-10T13:48:29.002Z",
   "reports": [
     "attack-1.md",
     "attack-2.md"
