@@ -89,9 +89,9 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
       )
     const place = placeWith([notice(1), notice(2, { fixed: true, lit: true, bangs: 2 })])
 
-    // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」（カードのボタンは、後の Issue が足す）
+    // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」（カードのボタンは、後の Issue が足す）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'add-notice']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'add-notice', 'tab', 'tab-plus']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
     expect(cards).toHaveLength(1)

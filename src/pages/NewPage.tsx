@@ -6,19 +6,7 @@ import { GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import {
-  afterChoose,
-  afterFailed,
-  backPath,
-  beforeCreate,
-  fromPlaceOf,
-  githubChoiceOf,
-  githubPlaceholder,
-  messages,
-  newPath,
-  refuseReason,
-  reviewPath,
-} from './new-place.ts'
+import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, messages, newPath, refuseReason, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
