@@ -1,7 +1,7 @@
 // 変更の履歴の行の形（決まり「変更の履歴」）。画面と Worker の両方で使う。
 
 /** 何をしたか */
-export const historyKinds = ['place_created', 'notice_placed', 'answer_placed', 'bang_added', 'light_on', 'light_off', 'version_added'] as const
+export const historyKinds = ['place_created', 'notice_placed', 'answer_placed', 'bang_added', 'light_on', 'light_off', 'version_added', 'latest_imported'] as const
 export type HistoryKind = (typeof historyKinds)[number]
 
 /** 変更の履歴の1行 */
