@@ -151,6 +151,14 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
     onPointerLeave: (event: PointerEvent<HTMLDivElement>) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) }),
   }
   const answerLines = [...shown.lines, ...(shown.stroke ? [shown.stroke.line] : [])]
+  // 「答えを描く」を押す。なぞっている途中で押した時は、その線を残さない（画面から指を離した事が、届かなくなるため）
+  function toggleDrawing() {
+    if (drawing.current.stroke) {
+      drawing.current = { ...drawing.current, stroke: null }
+      setShown(drawing.current)
+    }
+    setDrawingAnswer((now) => !now)
+  }
 
   async function putAnswer() {
     const step = beforeAnswer({ lines: drawing.current.lines, word: answerWord, name: readName() ?? '', hasNotice: Boolean(notice && place), placing: placing.current })
@@ -313,7 +321,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
 
       <section className={styles.actions} aria-label="答えを置く">
         {/* 押すと、画面の上に線を描ける。もう一度押すと、描くのをやめる（描いた線は残る） */}
-        <button type="button" data-part="draw-answer" aria-pressed={drawingAnswer} onClick={() => setDrawingAnswer((now) => !now)}>
+        <button type="button" data-part="draw-answer" aria-pressed={drawingAnswer} onClick={toggleDrawing}>
           答えを描く
         </button>
         <label className={styles.field}>
