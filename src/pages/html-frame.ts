@@ -8,11 +8,17 @@
 // 枠の大きさは、選んだ幅の画面1つ分のまま変えない（100vh などで作った HTML の見た目を変えないため）。
 // 部品の地図（決まり「気づきが付いてくる」）を測る時（送る前の、見えない枠）だけ、開き終えた時の知らせに、部品の地図も入れる。
 // 版を出す枠では測らない（使わない上に、大きな HTML では重いため）。
+// 別のファイルへ移ろうとした時（決まり「リンクで移る」）は、次のようにして、行き先だけを外へ知らせる（くわしくは link-move.ts）。
+//   4. リンクを押した時と、フォームを送った時は、移らせずに、行き先を外へ知らせる（HTML が自分で止めた時は、何もしない）。
+//      window.open も、開かせずに、行き先を知らせる。同じ画面の中へ飛ぶリンク（# で始まる物）は、HTML の中で、そのまま飛ぶ
+//      （下の <base> があると、# だけのリンクも別の場所になるので、枠の中で、飛び先だけを変える）
+//   5. スクリプトが行き先を変えた時（location.href = … など）は、枠の中では止められない。そこで、相対の行き先が、
+//      このサイトの /api/frame-move/ の下になるように、<base> を足しておく。移った先の小さなページが、行き先を外へ知らせる
 
+import { FRAME_MESSAGE, FRAME_MOVE_PATH } from '../../shared/frame.ts'
 import { type Layout, MAX_PARTS, MAX_PART_TEXT, checkLayout } from '../../shared/layout.ts'
 
-/** やり取りの、印の語 */
-export const FRAME_MESSAGE = 'pre-11:html-frame'
+export { FRAME_MESSAGE, FRAME_MOVE_PATH }
 
 /** 中身の高さの上限（CSS の px）。とても長い HTML で、端末が重くならないように */
 export const MAX_HTML_HEIGHT = 20000
@@ -22,9 +28,16 @@ export const MAX_HTML_HEIGHT = 20000
 // 読むだけで、HTML の見た目も動きも変えない。数と文字の長さは、上限までで切る
 const survey = `function survey(){let out=[],all=document.body?document.body.getElementsByTagName('*'):[],x0=scrollX,y0=scrollY;for(let i=0;i<all.length&&out.length<${MAX_PARTS};i++){const e=all[i],t=String(e.tagName).toLowerCase();if(e.ownerSVGElement||',script,style,noscript,template,'.indexOf(','+t+',')>=0)continue;let media=',a,button,input,select,textarea,img,svg,video,canvas,picture,iframe,'.indexOf(','+t+',')>=0,own='';for(let c=e.firstChild;c;c=c.nextSibling)if(c.nodeType===3)own+=c.nodeValue;let text=media?(t==='img'?e.getAttribute('alt'):(t==='input'||t==='textarea'||t==='select')?(e.value||e.getAttribute('placeholder')):e.textContent):own;text=String(text||'').replace(/\\s+/g,' ').trim().slice(0,${MAX_PART_TEXT});if(!media&&!text)continue;if(e.checkVisibility&&!e.checkVisibility({visibilityProperty:true}))continue;const r=e.getBoundingClientRect();if(!(r.width>0&&r.height>0))continue;out.push({tag:t,text:text,x:rd(r.left+x0),y:rd(r.top+y0),w:rd(r.width),h:rd(r.height)})}return out}function rd(v){return Math.round(v*100)/100}`
 
+/** 足す <base> の場所。「../」で上に上がっても、FRAME_MOVE_PATH の下に残るように、深くしておく */
+export const FRAME_MOVE_BASE_PATH = `${FRAME_MOVE_PATH}${'_/'.repeat(8)}`
+
+// 別のファイルへ移ろうとしたのを拾う（決まり「リンクで移る」）。枠の中の場所は blob: なので、このサイトの場所は、その中から読む。
+// HTML が自分の <base> を持つ時は、足さない（その HTML の、ほかのファイルの読み方を変えないため）
+const move = `function jump(id){let t=null;try{id=decodeURIComponent(id)}catch(x){}if(id)t=document.getElementById(id)||document.getElementsByName(id)[0];if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0)}function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(!a)return;const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw)){jump(raw.trim().slice(1));return}mv(raw,raw)});addEventListener('submit',function(e){if(e.defaultPrevented)return;const f=e.target,s=e.submitter,raw=String((s&&s.getAttribute('formaction'))||f.getAttribute('action')||'');if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(raw.trim())mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
+
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
 const frameScriptWith = (withSurvey: boolean) =>
-  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source===parent&&m&&m.kind===k&&typeof m.scrollTo==='number')scrollTo(0,m.scrollTo)});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}const m={height:size(),scroll:scrollY};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
+  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source===parent&&m&&m.kind===k&&typeof m.scrollTo==='number')scrollTo(0,m.scrollTo)});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}const m={height:size(),scroll:scrollY};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
 const frameScript = frameScriptWith(false)
 const surveyFrameScript = frameScriptWith(true)
 

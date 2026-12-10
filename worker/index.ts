@@ -1,3 +1,4 @@
+import { frameMove } from './frame-move.ts'
 import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
 import { addBang, placeAnswer, placeNotice, setFixed } from './notices.ts'
@@ -30,6 +31,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   const [api, resource, placeId, sub, number, leaf, ...rest] = parts
   // /api/github/...（決まり「GitHub でログイン」）
   if (api === 'api' && resource === 'github') return routeGithub(parts.slice(2), request, env)
+  // /api/frame-move/...（決まり「リンクで移る」。HTML のスクリプトが移った先。下の場所は、何でもよい）
+  if (api === 'api' && resource === 'frame-move') return frameMove(request)
   if (api !== 'api' || resource !== 'places' || rest.length > 0) return notFound()
 
   // /api/places
