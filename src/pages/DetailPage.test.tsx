@@ -61,8 +61,8 @@ describe('気づきの詳細に出る物（場を読んだ結果ごと）', () =
       { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '作る人' },
     ],
     notices: [
-      { number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '端が切れている', createdAt: '', createdBy: '見る人' },
-      { number: 2, versionNumber: 1, lines: [{ color: '#1e88e5', width: 5, points: [[50, 60], [70, 80]] }], word: '', createdAt: '', createdBy: '見る人' },
+      { number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '端が切れている', createdAt: '', createdBy: '見る人', lit: false },
+      { number: 2, versionNumber: 1, lines: [{ color: '#1e88e5', width: 5, points: [[50, 60], [70, 80]] }], word: '', createdAt: '', createdBy: '見る人', lit: false },
     ],
   }
   const view = (props: { noticeId: string; place: Place | null; loading: boolean }) =>
@@ -105,5 +105,34 @@ describe('気づきの詳細に出る物（場を読んだ結果ごと）', () =
       expect(countIn(shown, 'version')).toBe(0)
       expect(shown).toMatch(/data-part="notice-word"[^>]*><\/p>/)
     }
+  })
+})
+
+// 明かりの見た目で、点けるボタンか消すボタンの、どちらか1つが出る（決まり「明かり」）
+describe('気づきの詳細の明かり', () => {
+  const placeWith = (lit: boolean): Place => ({
+    id: 'abc123',
+    createdAt: '',
+    createdBy: '作る人',
+    versions: [{ number: 1, kind: 'image', fileName: 'a.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '', createdBy: '作る人' }],
+    notices: [{ number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '', createdAt: '', createdBy: '見る人', lit }],
+  })
+  const view = (place: Place) =>
+    renderToString(
+      <StaticRouter location="/review/abc123/detail/1">
+        <DetailView placeId="abc123" noticeId="1" place={place} loading={false} />
+      </StaticRouter>,
+    )
+
+  it('明かりが消えている気づきは「明かりを点ける」だけが出る', () => {
+    const shown = view(placeWith(false))
+    expect(shown).toContain('明かりを点ける')
+    expect(shown).not.toContain('明かりを消す')
+  })
+
+  it('明かりが点いている気づきは「明かりを消す」だけが出る', () => {
+    const shown = view(placeWith(true))
+    expect(shown).toContain('明かりを消す')
+    expect(shown).not.toContain('明かりを点ける')
   })
 })

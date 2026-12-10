@@ -87,10 +87,11 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   const { shownNotices, placedMarks } = useMemo(() => {
     const notices = place ? added.reduce(addNotice, place.notices) : []
     const shown = notices.filter((notice) => notice.versionNumber === firstVersion?.number)
-    // 印は、線のそばに1つ。明かりと「!」の数は、置いたばかりの見た目（決まり「明かり」「「!」を足す」で動かす）
+    // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。置いたばかりの気づきは、消えている）。
+    // 「!」の数は、置いたばかりの見た目（決まり「「!」を足す」で動かす）
     const placed = shown.map((notice) => {
       const [x, y] = markPoint(notice.lines)
-      return { noticeId: notice.number, lit: false, bangs: 1, x, y }
+      return { noticeId: notice.number, lit: notice.lit, bangs: 1, x, y }
     })
     return { shownNotices: shown, placedMarks: placed }
   }, [place, added, firstVersion?.number])

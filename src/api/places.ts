@@ -10,6 +10,8 @@ export type Notice = {
   word: string
   createdAt: string
   createdBy: string
+  /** 明かりが点いているか（決まり「明かり」）。置いたばかりの気づきは false */
+  lit: boolean
 }
 
 export type Version = {
@@ -77,5 +79,20 @@ export async function placeNotice(placeId: string, notice: NoticeInput, name: st
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new Error(data.error ?? 'failed')
+  return data as Notice
+}
+
+/** 明かりを点ける（lit が true）・消す（false）。変えた後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
+export async function setLight(placeId: string, noticeNumber: number, lit: boolean, name: string): Promise<Notice> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/light`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Name': encodeURIComponent(name),
+    },
+    body: JSON.stringify({ lit }),
+  })
+  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
+  if (!response.ok || typeof data.lit !== 'boolean') throw new Error(data.error ?? 'failed')
   return data as Notice
 }
