@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import indexHtml from '../../index.html?raw'
-import { FRAME_MESSAGE, FRAME_MOVE_BASE_PATH, htmlParts, isPong, pingOrder } from './html-frame.ts'
+import { FRAME_MESSAGE, FRAME_MOVE_BASE_PATH, htmlParts, isPong, isTouched, pingOrder } from './html-frame.ts'
 import { lastName, messages, moveTarget, readMoveReport, samePageHash } from './link-move.ts'
 
 // 決まり「リンクで移る」: HTML が別のファイルへ移ろうとした時に、どのタブに替えるか。
@@ -134,7 +134,9 @@ describe('枠の中に足す、移ろうとしたのを拾うスクリプト', (
     const gone: string[] = []
     const pushed: unknown[] = []
     const scrolled: string[] = []
-    const listeners = new Map<string, (event: unknown) => void>()
+    const bases: string[] = []
+    const listeners = new Map<string, ((event: unknown) => void)[]>()
+    const emit = (type: string, event: unknown) => listeners.get(type)?.forEach((listener) => listener(event))
     const parent = { postMessage: (message: unknown) => sent.push(message) }
     const base = { href: '' }
     const document = {
@@ -144,7 +146,7 @@ describe('枠の中に足す、移ろうとしたのを拾うスクリプト', (
       getElementById: (id: string) => (id === 'menu' ? { scrollIntoView: () => scrolled.push(id) } : null),
       getElementsByName: () => [],
       createElement: () => base,
-      head: { prepend: () => {} },
+      head: { prepend: () => bases.push(base.href) },
     }
     const location = { href: `blob:${origin}/1234` }
     const history = {
@@ -164,15 +166,17 @@ describe('枠の中に足す、移ろうとしたのを拾うスクリプト', (
       }
     }
     new Function('document', 'location', 'history', 'window', 'parent', 'addEventListener', 'dispatchEvent', 'PopStateEvent', 'HashChangeEvent', 'scrollTo', code)(
-      document, location, history, window, parent, (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
+      document, location, history, window, parent, (type: string, listener: (event: unknown) => void) => listeners.set(type, [...(listeners.get(type) ?? []), listener]),
       (event: FakeEvent) => events.push(event.type), FakeEvent, FakeEvent, () => {},
     )
     const press = (target: unknown, defaultPrevented = false) => {
       let stopped = false
-      listeners.get('click')?.({ button: 0, defaultPrevented, target, preventDefault: () => (stopped = true) })
+      emit('click', { button: 0, defaultPrevented, target, preventDefault: () => (stopped = true) })
       return stopped
     }
-    return { sent, gone, scrolled, events, pushed, base, history, window, press, parent, receive: (data: unknown, source: unknown = parent) => listeners.get('message')?.({ data, source }) }
+    // 押した時の知らせのうち、「触った」の知らせを除いた物
+    const moves = () => sent.filter((message) => !isTouched(message))
+    return { sent, moves, emit, gone, scrolled, events, pushed, base, bases, history, window, press, parent, receive: (data: unknown, source: unknown = parent) => emit('message', { data, source }) }
   }
   const anchor = (href: string) => {
     const a = { getAttribute: () => href }
@@ -184,23 +188,35 @@ describe('枠の中に足す、移ろうとしたのを拾うスクリプト', (
     return { closest: (selector: string) => (selector.startsWith('button') ? button : null) }
   }
 
+  it('<base> は、利用者が画面を最初に触った時に1回だけ足し、触ったことを外へ知らせる（開いただけでは足さない）', () => {
+    const frame = run()
+    expect(frame.bases).toEqual([])
+    expect(frame.sent).toEqual([])
+    frame.emit('pointerdown', {})
+    frame.emit('keydown', {})
+    expect(frame.bases).toEqual([`${origin}${FRAME_MOVE_BASE_PATH}`])
+    expect(frame.sent).toEqual([{ kind: FRAME_MESSAGE, touched: true }])
+    expect(isTouched(frame.sent[0])).toBe(true)
+    expect(isTouched({ kind: FRAME_MESSAGE, scroll: 0 })).toBe(false)
+  })
+
   it('リンクを押すと、移らせずに、行き先を外へ知らせる。HTML が自分で止めた時と、javascript: は、何もしない', () => {
     const frame = run()
     expect(frame.press(anchor('b.html'))).toBe(true)
-    expect(frame.sent).toEqual([{ kind: FRAME_MESSAGE, move: `${origin}${FRAME_MOVE_BASE_PATH}b.html`, raw: 'b.html' }])
+    expect(frame.moves()).toEqual([{ kind: FRAME_MESSAGE, move: `${origin}${FRAME_MOVE_BASE_PATH}b.html`, raw: 'b.html' }])
     expect(frame.press(anchor('c.html'), true)).toBe(false)
     expect(frame.press(anchor('javascript:go()'))).toBe(false)
-    expect(frame.sent).toHaveLength(1)
+    expect(frame.moves()).toHaveLength(1)
   })
 
   it('行き先のあるフォームの送るボタンは、行き先を知らせる。行き先の無いフォーム・閉じるだけのフォーム・入れ忘れがある時は、何もしない', () => {
     const frame = run()
     expect(frame.press(submit({ action: 'b.html' }))).toBe(true)
-    expect(frame.sent).toEqual([{ kind: FRAME_MESSAGE, move: `${origin}${FRAME_MOVE_BASE_PATH}b.html`, raw: 'b.html' }])
+    expect(frame.moves()).toEqual([{ kind: FRAME_MESSAGE, move: `${origin}${FRAME_MOVE_BASE_PATH}b.html`, raw: 'b.html' }])
     expect(frame.press(submit({}))).toBe(false)
     expect(frame.press(submit({ action: 'b.html', method: 'dialog' }))).toBe(false)
     expect(frame.press(submit({ action: 'b.html' }, false))).toBe(false)
-    expect(frame.sent).toHaveLength(1)
+    expect(frame.moves()).toHaveLength(1)
   })
 
   it('window.open も、開かせずに、行き先を知らせる', () => {
@@ -215,7 +231,7 @@ describe('枠の中に足す、移ろうとしたのを拾うスクリプト', (
     expect(frame.gone).toEqual([`blob:${origin}/1234#menu`])
     expect(frame.scrolled).toEqual(['menu'])
     expect(frame.events).toEqual(['popstate', 'hashchange'])
-    expect(frame.sent).toEqual([])
+    expect(frame.moves()).toEqual([])
   })
 
   it('history.pushState の # も、枠の中の場所に直す（足した <base> の下にすると、失敗するため）', () => {

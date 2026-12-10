@@ -16,7 +16,9 @@
 //      URL の書き換え（history.replaceState）と、そこまで送ることと、hashchange の知らせを、こちらでする。
 //      下の <base> があると history.pushState の # も別の場所になるので、枠の中の場所に直す
 //   5. スクリプトが行き先を変えた時（location.href = … など）は、枠の中では止められない。そこで、相対の行き先が、
-//      このサイトの /api/frame-move/ の下になるように、<base> を足しておく。移った先の小さなページが、行き先を外へ知らせる。
+//      このサイトの /api/frame-move/ の下になるように、<base> を足す。移った先の小さなページが、行き先を外へ知らせる。
+//      <base> を足すのは、利用者が画面を最初に触った時（触ったことも、外へ知らせる）。開いただけで自分で移る HTML は、
+//      移れないままになるので、読み直しの繰り返しにならない（仕様書は「ボタンを押した後に、HTML が行き先を変えた時」）。
 //      / で始まる行き先は、このサイトの画面（index.html）が開くので、そこから知らせる。
 //      別のサイトへ移った時は知らせが来ないので、枠が読み直された時に、外から声をかけて（ping）、返事（pong）が無いことで分かる
 
@@ -41,7 +43,7 @@ export const FRAME_MOVE_BASE_PATH = `${FRAME_MOVE_PATH}${'_/'.repeat(8)}`
 
 // 別のファイルへ移ろうとしたのを拾う（決まり「リンクで移る」）。枠の中の場所は blob: なので、このサイトの場所は、その中から読む。
 // HTML が自分の <base> を持つ時は、足さない（その HTML の、ほかのファイルの読み方を変えないため）
-const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}function own(h){return location.href.split('#')[0]+h}function jump(h){const old=location.href;try{history.replaceState(history.state,'',own(h))}catch(x){}let id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}const t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0);if(location.href!==old){dispatchEvent(new PopStateEvent('popstate',{state:history.state}));dispatchEvent(new HashChangeEvent('hashchange',{oldURL:old,newURL:location.href}))}}try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}try{['pushState','replaceState'].forEach(function(n){const f=history[n];history[n]=function(s,t,u){if(typeof u==='string'&&u.charAt(0)==='#')u=own(u);return f.call(history,s,t,u)}})}catch(x){}try{const n=String(window.name);if(n.indexOf('${FRAME_HASH_NAME}')===0)jump(n.slice(${FRAME_HASH_NAME.length}))}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(a){const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw))jump(raw.trim());else mv(raw,raw);return}const s=e.target.closest('button,input[type=submit],input[type=image]'),f=s&&s.form;if(!f||(s.tagName==='BUTTON'&&s.type!=='submit'))return;const raw=String(s.getAttribute('formaction')||f.getAttribute('action')||'');if(!raw.trim()||/^\\s*(javascript:|#)/i.test(raw)||/^dialog$/i.test(s.getAttribute('formmethod')||f.getAttribute('method')||''))return;if(!f.noValidate&&!s.formNoValidate&&f.checkValidity&&!f.checkValidity())return;e.preventDefault();mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
+const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}function own(h){return location.href.split('#')[0]+h}let armed=false;function arm(){if(armed)return;armed=true;send({touched:true});try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}}['pointerdown','keydown','click'].forEach(function(t){addEventListener(t,arm,true)});function jump(h){const old=location.href;try{history.replaceState(history.state,'',own(h))}catch(x){}let id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}const t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0);if(location.href!==old){dispatchEvent(new PopStateEvent('popstate',{state:history.state}));dispatchEvent(new HashChangeEvent('hashchange',{oldURL:old,newURL:location.href}))}}try{['pushState','replaceState'].forEach(function(n){const f=history[n];history[n]=function(s,t,u){if(typeof u==='string'&&u.charAt(0)==='#')u=own(u);return f.call(history,s,t,u)}})}catch(x){}try{const n=String(window.name);if(n.indexOf('${FRAME_HASH_NAME}')===0)jump(n.slice(${FRAME_HASH_NAME.length}))}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(a){const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw))jump(raw.trim());else mv(raw,raw);return}const s=e.target.closest('button,input[type=submit],input[type=image]'),f=s&&s.form;if(!f||(s.tagName==='BUTTON'&&s.type!=='submit'))return;const raw=String(s.getAttribute('formaction')||f.getAttribute('action')||'');if(!raw.trim()||/^\\s*(javascript:|#)/i.test(raw)||/^dialog$/i.test(s.getAttribute('formmethod')||f.getAttribute('method')||''))return;if(!f.noValidate&&!s.formNoValidate&&f.checkValidity&&!f.checkValidity())return;e.preventDefault();mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
 
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
 const frameScriptWith = (withSurvey: boolean) =>
@@ -105,6 +107,11 @@ export function scrollOrder(scroll: number): { kind: string; scrollTo: number } 
 /** 枠に、足したスクリプトがまだ居るかを聞く知らせ（決まり「リンクで移る」: 別のサイトへ移ると、返事が来ない） */
 export function pingOrder(): { kind: string; ping: true } {
   return { kind: FRAME_MESSAGE, ping: true }
+}
+
+/** 利用者が、枠の中の画面を触った知らせか */
+export function isTouched(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === FRAME_MESSAGE && (data as { touched?: unknown }).touched === true
 }
 
 /** 上の知らせへの返事か */

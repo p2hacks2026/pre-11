@@ -347,7 +347,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }
 
   // HTML が別のファイルへ移ろうとした時（決まり「リンクで移る」）。同じ名前のタブがあれば替え、無ければ文を出す。
-  // 「気づきを追加」を押している間と、気づきの詳細を重ねている間は、何もしない
+  // 「気づきを追加」を押している間と、気づきの詳細や解決を重ねている間は、何もしない
   const [moveNote, setMoveNote] = useState<{ text: string } | null>(null)
   useEffect(() => {
     if (!moveNote) return
@@ -355,7 +355,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     return () => window.clearTimeout(timer)
   }, [moveNote])
   function move(report: MoveReport): boolean {
-    if (!place || !placeId || adding || detailOpen) return false
+    if (!place || !placeId || adding || detailOpen || solving !== null || done !== null) return false
     const target = moveTarget(report, place.tabs ?? [], placeId, window.location.origin)
     if (target.do === 'switch') {
       navigate(reviewPath(target.placeId))

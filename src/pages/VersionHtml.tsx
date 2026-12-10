@@ -1,7 +1,7 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { HTML_SIZES, HTML_TYPE, type HtmlWidth, htmlContentType } from '../../shared/files.ts'
 import { FRAME_HASH_NAME } from '../../shared/frame.ts'
-import { htmlParts, isPong, layerShift, pingOrder, readFrameReport, scrollOrder } from './html-frame.ts'
+import { htmlParts, isPong, isTouched, layerShift, pingOrder, readFrameReport, scrollOrder } from './html-frame.ts'
 import { type MoveReport, readMoveReport, samePageHash } from './link-move.ts'
 import styles from './review-page.module.css'
 
@@ -79,6 +79,9 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   // 足したスクリプトが、知らせを送ってきたか（送ってこない HTML には、返事を聞かない）
   const spoke = useRef(false)
   const pongTimer = useRef<number | undefined>(undefined)
+  // 今の枠を、利用者が触ったか。触らないまま移って戻すのは、1回だけ（開くと別のサイトへ移る HTML で、繰り返さないように）
+  const touched = useRef(false)
+  const restoredUntouched = useRef(false)
   useEffect(() => {
     latestOnLoad.current = onLoad
     latestOnMove.current = onMove
@@ -132,6 +135,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   useEffect(() => {
     readyNow.current = false
     spoke.current = false
+    touched.current = false
     return () => window.clearTimeout(pongTimer.current)
   }, [resetKey, back.count, localUrl])
 
@@ -142,6 +146,10 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
       if (loadedNow.current) loadedNow.current.gone = true
       const hash = samePageHash(report, window.location.origin)
       if (hash === null && latestOnMove.current?.(report)) return
+      if (!touched.current) {
+        if (restoredUntouched.current) return
+        restoredUntouched.current = true
+      }
       // 同じ画面の中へ飛ぶ時は、送った位置は戻さず、飛んだ先にする
       if (hash) {
         scrollNow.current = 0
@@ -166,6 +174,11 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
         return
       }
       if (isPong(event.data)) return window.clearTimeout(pongTimer.current)
+      if (isTouched(event.data)) {
+        touched.current = true
+        restoredUntouched.current = false
+        return
+      }
       const report = readFrameReport(event.data, size.height)
       if (!report) return
       if (report.height === undefined) {
