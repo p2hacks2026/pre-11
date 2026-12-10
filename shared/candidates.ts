@@ -38,10 +38,14 @@ import type { Point } from './notices.ts'
 //     変わった画素から遠い所まで選んでしまうため、画素までの距離にした
 //   - 画像: 電球の点の画素（前の画像）に、後の画像のどの画素も戻ってこない時は、「ずれを測れなかった所」として、選ばない
 //     （近くにかたまりがあっても、選ばない）
-//   - 画像: 前と後を、同じ大きさに縮めてから測る。大きさは、画素の数が少ない方の画像を、MAX_PIXELS 以下になるまで縮めた物
-//     （画面が止まらないように。縮める時は、画素の面積で平均する）。透ける画素は、白の上に置いた色にする（道具の PNG の読み方と同じ）
-//     【点検の後で直した】最初は前の画像から大きさを決めていた。後の画像の解像度が低い時に、引き伸ばしたぼけを「変わった」と見るため、
-//     どちらも引き伸ばさない大きさにした
+//   - 画像: 画素の数が多い方を、少ない方の大きさに縮めて合わせ、その後に両方を、画素の数が MAX_PIXELS 以下になるまで、
+//     同じ整数の倍率で縮めてから測る（画面が止まらないように。縮める時は、画素の面積で平均する）。透ける画素は、白の上に置いた色にする
+//     （道具の PNG の読み方と同じ）
+//     【点検の後で直した（1回目）】最初は前の画像から大きさを決めていた。後の画像の解像度が低い時に、引き伸ばしたぼけを「変わった」と
+//     見るため、どちらも引き伸ばさない大きさにした
+//     【点検の後で直した（2回目）】両方を別々に3つ目の大きさへ縮めると、解像度だけの違いを「変わった」と見る事があったため、先に低い方へ
+//     合わせる。縮める倍率は、整数にした（小数の倍率だと、端末の倍率 2 や 3 の倍数のずれが、縮めた後に小数の画素のずれになり、
+//     道具は整数のずれでしか重ねないので、字の縁が「変わった」と見えるため）
 //   - 画像: 測る大きさの縦か横が MIN_SIDE（道具の窓の下限）より小さい時は、ずれを測れないので、決められない（点検の後で足した）
 //   - 画像: 前と後で、縦横の比が ASPECT_TOLERANCE より違う時は、重ねられないので、決められない（選ばない）
 //
@@ -134,14 +138,24 @@ function judgeHtml(prev: Layout | null, next: Layout | null, notices: CandidateN
 
 type Gray = { luminance: Float32Array; rgb: Uint8Array }
 
-/** 画素を、w×h に縮めて（面積で平均して）、明るさと色にする。透ける画素は、白の上に置く */
-function toGray(pixels: Pixels, w: number, h: number): Gray {
-  const { width: sw, height: sh, data } = pixels
-  if (data.length !== sw * sh * 4) throw new Error('画素の数が、幅×高さ×4 と合いません')
-  const luminance = new Float32Array(w * h)
-  const rgb = new Uint8Array(w * h * 3)
-  const fx = sw / w
-  const fy = sh / h
+/** 画素を、色（1画素 3 つ、0〜255 の小数）にする。透ける画素は、白の上に置く（道具の PNG の読み方と同じ） */
+function opaque(pixels: Pixels): Float32Array {
+  const { width, height, data } = pixels
+  if (data.length !== width * height * 4) throw new Error('画素の数が、幅×高さ×4 と合いません')
+  const out = new Float32Array(width * height * 3)
+  for (let i = 0; i < width * height; i++) {
+    const a = data[i * 4 + 3] / 255
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = data[i * 4 + k] * a + 255 * (1 - a)
+  }
+  return out
+}
+
+/** 色の画像（sw×sh）の左上の cw×ch の範囲を、w×h に縮める（画素の面積で平均する） */
+function shrink(src: Float32Array, sw: number, sh: number, w: number, h: number, cw = sw, ch = sh): Float32Array {
+  if (w === sw && h === sh && cw === sw && ch === sh) return src
+  const out = new Float32Array(w * h * 3)
+  const fx = cw / w
+  const fy = ch / h
   for (let y = 0; y < h; y++) {
     const y0 = y * fy
     const y1 = y0 + fy
@@ -157,31 +171,45 @@ function toGray(pixels: Pixels, w: number, h: number): Gray {
         for (let sx = Math.floor(x0); sx < Math.min(sw, Math.ceil(x1)); sx++) {
           const wgt = wy * (Math.min(x1, sx + 1) - Math.max(x0, sx))
           if (wgt <= 0) continue
-          const p = (sy * sw + sx) * 4
-          const a = data[p + 3] / 255
-          r += wgt * (data[p] * a + 255 * (1 - a))
-          g += wgt * (data[p + 1] * a + 255 * (1 - a))
-          b += wgt * (data[p + 2] * a + 255 * (1 - a))
+          const p = (sy * sw + sx) * 3
+          r += wgt * src[p]
+          g += wgt * src[p + 1]
+          b += wgt * src[p + 2]
           area += wgt
         }
       }
-      r /= area
-      g /= area
-      b /= area
-      const i = y * w + x
-      luminance[i] = 0.299 * r + 0.587 * g + 0.114 * b
-      rgb[i * 3] = Math.round(r)
-      rgb[i * 3 + 1] = Math.round(g)
-      rgb[i * 3 + 2] = Math.round(b)
+      const i = (y * w + x) * 3
+      out[i] = r / area
+      out[i + 1] = g / area
+      out[i + 2] = b / area
     }
+  }
+  return out
+}
+
+/** 色を、道具に渡す明るさと色（整数）にする */
+function toGray(color: Float32Array, n: number): Gray {
+  const luminance = new Float32Array(n)
+  const rgb = new Uint8Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    const r = color[i * 3]
+    const g = color[i * 3 + 1]
+    const b = color[i * 3 + 2]
+    luminance[i] = 0.299 * r + 0.587 * g + 0.114 * b
+    rgb[i * 3] = Math.round(r)
+    rgb[i * 3 + 1] = Math.round(g)
+    rgb[i * 3 + 2] = Math.round(b)
   }
   return { luminance, rgb }
 }
 
-/** 測る大きさ。前の画像を、画素の数が MAX_PIXELS 以下になるまで縮めた大きさ */
-export function workingSize(width: number, height: number): { width: number; height: number } {
-  const f = Math.max(1, Math.sqrt((width * height) / MAX_PIXELS))
-  return { width: Math.max(1, Math.round(width / f)), height: Math.max(1, Math.round(height / f)) }
+/**
+ * 測る大きさ。画素の数が MAX_PIXELS 以下になるまで、整数の倍率 factor で縮めた大きさ（端の余りは捨てる）。
+ * 整数で縮めるのは、端末の倍率（2 や 3）の倍数のずれが、縮めた後も整数の画素のずれのままになるようにするため
+ */
+export function workingSize(width: number, height: number): { factor: number; width: number; height: number } {
+  const factor = Math.max(1, Math.ceil(Math.sqrt((width * height) / MAX_PIXELS) - 1e-9))
+  return { factor, width: Math.floor(width / factor), height: Math.floor(height / factor) }
 }
 
 function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): CandidateJudgement[] {
@@ -190,12 +218,14 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
   if (Math.abs(aspectNext / aspectPrev - 1) > ASPECT_TOLERANCE) {
     return notices.map((n) => ({ number: n.number, verdict: 'unsure', reason: 'size_mismatch' }))
   }
-  // 画素の数が少ない方から、測る大きさを決める（どちらも引き伸ばさない）
+  // 画素の数が少ない方（base）に、もう片方を合わせてから（どちらも引き伸ばさない）、両方を同じ整数の倍率で縮める
   const base = next.width * next.height < prev.width * prev.height ? next : prev
-  const { width: w, height: h } = workingSize(base.width, base.height)
+  const { width: bw, height: bh } = base
+  const { factor: f, width: w, height: h } = workingSize(bw, bh)
   if (w < MIN_SIDE || h < MIN_SIDE) return notices.map((n) => ({ number: n.number, verdict: 'unsure', reason: 'too_small' }))
-  const before = toGray(prev, w, h)
-  const after = toGray(next, w, h)
+  const onBase = (pixels: Pixels) => shrink(opaque(pixels), pixels.width, pixels.height, bw, bh)
+  const before = toGray(shrink(onBase(prev), bw, bh, w, h, w * f, h * f), w * h)
+  const after = toGray(shrink(onBase(next), bw, bh, w, h, w * f, h * f), w * h)
   const result = measureChanges(before.luminance, after.luminance, w, h, {
     color: { before: before.rgb, after: after.rgb },
     pixelMap: true,
@@ -219,13 +249,17 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
     }
   }
 
-  const near = w * NEAR_FRACTION
+  // 幅の20分の1（測る大きさの画素で）
+  const near = (bw / f) * NEAR_FRACTION
   return notices.map(({ number, point }) => {
-    const bx = Math.min(w - 1, Math.max(0, Math.floor((point[0] * w) / 100)))
-    const by = Math.min(h - 1, Math.max(0, Math.floor((point[1] * h) / 100)))
+    // 電球の点（測る大きさの画素で。小数のまま）
+    const cx = (point[0] * bw) / 100 / f
+    const cy = (point[1] * bh) / 100 / f
+    const bx = Math.min(w - 1, Math.max(0, Math.floor(cx)))
+    const by = Math.min(h - 1, Math.max(0, Math.floor(cy)))
     if (!seen[by * w + bx]) return { number, verdict: 'unsure', reason: 'unseen' }
-    // 点は画素の真ん中
-    return nearChange(changed, w, h, bx + 0.5, by + 0.5, near)
+    // 距離は、画素の真ん中でなく、電球の点そのものから測る（点検の指摘で直した。20分の1ちょうどの所を、近いと数えるため）
+    return nearChange(changed, w, h, cx, cy, near)
       ? { number, verdict: 'changed', reason: 'near_change' }
       : { number, verdict: 'unchanged', reason: 'far' }
   })

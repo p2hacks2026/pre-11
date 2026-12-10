@@ -202,6 +202,47 @@ describe('画像の版（決まり「解決の候補」）', () => {
     expect(candidateNumbers(image(low), image(high), NOTICES)).toEqual([])
   })
 
+  test('2回目の点検の指摘 1: 3倍の画像で、帯で 120 画素ずれただけ → 整数の倍率で縮め、ずれも整数のままなので、選ばれない', () => {
+    // 小数の倍率で縮めると、ずれが小数の画素になり、字の縁が「変わった」と見えていた
+    expect(workingSize(W * 3, H * 3).factor).toBe(3)
+    expect(candidateNumbers(image(enlarge(screen(), 3)), image(enlarge(screen({ band: 40 }), 3)), NOTICES)).toEqual([])
+  })
+
+  test('2回目の点検の指摘 3: 高い解像度の模様と、それを 2×2 で平均した画像 → 先に低い方へ合わせるので、選ばれない', () => {
+    const hw = 1600
+    const hh = 1280
+    const r = random(7)
+    const high: Pixels = { width: hw, height: hh, data: new Uint8ClampedArray(hw * hh * 4) }
+    const hd = high.data as Uint8ClampedArray
+    for (let i = 0; i < hw * hh; i++) hd.set([Math.floor(r() * 256), Math.floor(r() * 256), Math.floor(r() * 256), 255], i * 4)
+    const lw = hw / 2
+    const lh = hh / 2
+    const low: Pixels = { width: lw, height: lh, data: new Uint8ClampedArray(lw * lh * 4) }
+    const ld = low.data as Uint8ClampedArray
+    for (let y = 0; y < lh; y++) {
+      for (let x = 0; x < lw; x++) {
+        for (let k = 0; k < 4; k++) {
+          let sum = 0
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) sum += hd[((2 * y + dy) * hw + 2 * x + dx) * 4 + k]
+          ld[(y * lw + x) * 4 + k] = Math.round(sum / 4)
+        }
+      }
+    }
+    const center = [notice(1, [50, 50])]
+    expect(candidateNumbers(image(high), image(low), center)).toEqual([])
+    expect(candidateNumbers(image(low), image(high), center)).toEqual([])
+  })
+
+  test('2回目の点検の指摘 4: 変わった所の端から、ちょうど幅の20分の1（18 画素）の気づきは選ばれ、それより遠いと選ばれない', () => {
+    // カード 1 の下の端は y=280。電球の点そのものから測る（画素の真ん中に寄せない）
+    const exact = notice(7, [50, (298 / H) * 100])
+    const beyond = notice(8, [50, (298.9 / H) * 100])
+    expect(judgeCandidates(image(screen()), image(screen({ fills: { 1: LIGHT } })), [exact, beyond])).toEqual([
+      { number: 7, verdict: 'changed', reason: 'near_change' },
+      { number: 8, verdict: 'unchanged', reason: 'far' },
+    ])
+  })
+
   test('点検の指摘 3: 縦か横が 32 画素より小さい画像 → ずれを測れないので、止まらずに「決められない」', () => {
     const tiny: Pixels = { width: 16, height: 40, data: new Uint8ClampedArray(16 * 40 * 4).fill(255) }
     expect(judgeCandidates(image(tiny), image(tiny), [NOTICES[0]])).toEqual([{ number: 1, verdict: 'unsure', reason: 'too_small' }])
