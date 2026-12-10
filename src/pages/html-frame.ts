@@ -6,6 +6,9 @@
 //   3. 外から言われた位置まで、中身を送る（読み直して最初の状態に戻した時に、送った位置に戻すため）
 // あわせて、HTML の中のスクロールバーを隠す（スクロールバーが幅を取る端末と取らない端末で、折り返しの位置が変わらないように）。
 // 枠の大きさは、選んだ幅の画面1つ分のまま変えない（100vh などで作った HTML の見た目を変えないため）。
+// 開き終えた時の知らせには、部品の地図（決まり「気づきが付いてくる」）も入れる。
+
+import { type Layout, MAX_PARTS, MAX_PART_TEXT, checkLayout } from '../../shared/layout.ts'
 
 /** やり取りの、印の語 */
 export const FRAME_MESSAGE = 'pre-11:html-frame'
@@ -13,8 +16,13 @@ export const FRAME_MESSAGE = 'pre-11:html-frame'
 /** 中身の高さの上限（CSS の px）。とても長い HTML で、端末が重くならないように */
 export const MAX_HTML_HEIGHT = 20000
 
+// 部品の測量（決まり「気づきが付いてくる」）。開き終えた時に、部品ごとに、種類・中の文字・四角（中身の左上からの CSS の px）を測る。
+// 部品は、ボタン・リンク・入力・画像などと、文字を直に持つ要素。文字を持たない入れ物（div など）は、部品にしない。
+// 読むだけで、HTML の見た目も動きも変えない。数と文字の長さは、上限までで切る
+const survey = `function survey(){let out=[],all=document.body?document.body.getElementsByTagName('*'):[],x0=scrollX,y0=scrollY;for(let i=0;i<all.length&&out.length<${MAX_PARTS};i++){const e=all[i],t=String(e.tagName).toLowerCase();if(e.ownerSVGElement||',script,style,noscript,template,'.indexOf(','+t+',')>=0)continue;let media=',a,button,input,select,textarea,img,svg,video,canvas,picture,iframe,'.indexOf(','+t+',')>=0,own='';for(let c=e.firstChild;c;c=c.nextSibling)if(c.nodeType===3)own+=c.nodeValue;let text=media?(t==='img'?e.getAttribute('alt'):(t==='input'||t==='textarea'||t==='select')?(e.value||e.getAttribute('placeholder')):e.textContent):own;text=String(text||'').replace(/\\s+/g,' ').trim().slice(0,${MAX_PART_TEXT});if(!media&&!text)continue;const r=e.getBoundingClientRect();if(!(r.width>0&&r.height>0))continue;out.push({tag:t,text:text,x:rd(r.left+x0),y:rd(r.top+y0),w:rd(r.width),h:rd(r.height)})}return out}function rd(v){return Math.round(v*100)/100}`
+
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
-const frameScript = `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}addEventListener('message',function(e){const m=e.data;if(e.source===parent&&m&&m.kind===k&&typeof m.scrollTo==='number')scrollTo(0,m.scrollTo)});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function ready(){send({height:size(),scroll:scrollY})}if(document.readyState==='complete')ready();else addEventListener('load',ready)})()</script>`
+const frameScript = `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}${survey}addEventListener('message',function(e){const m=e.data;if(e.source===parent&&m&&m.kind===k&&typeof m.scrollTo==='number')scrollTo(0,m.scrollTo)});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}const m={height:size(),scroll:scrollY};if(laid()){try{m.parts=survey()}catch(x){}}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
 
 /**
  * 出す HTML の中身。HTML の終わりに、上のスクリプトを足す（写さずに、つなげて出す）。
@@ -50,6 +58,17 @@ export function readFrameReport(data: unknown, viewHeight: number): FrameReport 
  */
 export function layerShift(scroll: number, scale: number): number {
   return -scroll * scale
+}
+
+/**
+ * 開き終えた時の知らせから、部品の地図を読む（決まり「気づきが付いてくる」）。
+ * 枠の中は、ほかの人が作った HTML なので、届いた値は、形・数・大きさを確かめてから使う。
+ * 高さは、線の位置の割合の元になる高さ（readFrameReport と同じ直し方）。決めた形でない物は null
+ */
+export function readLayoutReport(data: unknown, width: number, viewHeight: number): Layout | null {
+  const report = readFrameReport(data, viewHeight)
+  if (!report || report.height === undefined) return null
+  return checkLayout({ width, height: report.height, parts: (data as { parts?: unknown }).parts })
 }
 
 /** 枠に、この位置まで中身を送るように言う知らせ */
