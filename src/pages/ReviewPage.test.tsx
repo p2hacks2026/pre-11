@@ -201,8 +201,8 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
         ...place,
         versions: [...place.versions, { ...place.versions[0], number: 2, fileName: '画面 2.png', fileUrl: '/api/places/abc123/versions/2/file' }],
         notices: [
-          { number: 1, versionNumber: 1, lines: lineAt(10), word: '', createdAt: '', createdBy: '見る人', lit: false },
-          { number: 2, versionNumber: 2, lines: lineAt(50), word: '', createdAt: '', createdBy: '見る人', lit: true },
+          { number: 1, versionNumber: 1, lines: lineAt(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 },
+          { number: 2, versionNumber: 2, lines: lineAt(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 1 },
         ],
       },
       loading: false,
