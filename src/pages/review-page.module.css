@@ -395,3 +395,27 @@
     padding: 8px;
   }
 }
+
+/* HTML の版（決まり「HTML の置き方」）。HTML は、選んだ幅の大きさのまま描き、置き場所の幅に収まるように縮める */
+.htmlBox {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #fff;
+}
+
+.html {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  /* いまは、なぞると線が出る。枠の中のボタンを押せるようにするのは、決まり「描くと触る」 */
+  pointer-events: none;
+}
+
+/* スマホの幅の HTML の版は、カードもその幅にする */
+.version.phoneVersion {
+  width: min(100%, 391px);
+}
