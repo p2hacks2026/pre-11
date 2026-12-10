@@ -26,7 +26,7 @@
   cursor: default;
 }
 
-/* 画面を選ぶ3つのボタンは、絵のとおり、縦に並ぶ */
+/* 画面を選ぶボタンは、絵のとおり、縦に並ぶ */
 .choose {
   display: flex;
   flex-direction: column;
@@ -72,6 +72,10 @@
   padding: 4px 10px;
   border: 1px solid #b9b2a3;
   border-radius: 8px;
+}
+
+.group:disabled {
+  opacity: 0.6;
 }
 
 .group legend {

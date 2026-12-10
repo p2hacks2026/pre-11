@@ -1,12 +1,15 @@
 import { isDiscordWebhook } from '../../shared/discord.ts'
 import { HTML_TYPE, IMAGE_TYPES, MAX_FILE_BYTES, fileTypeOf } from '../../shared/files.ts'
 import { type GithubSource, fileNameOfPath, fileTypeOfPath, isGithubSource } from '../../shared/github.ts'
+import { isKotlinFileName } from '../kotlin/to-version.ts'
 
 // 画面「新しく始める」で出す文と、「選んだ時」「押した時」に何をするかの判断（決まり「場の作り方」）。
 // 判断は、画面の部品（NewPage.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 export const messages = {
   nothingChosen: '画像か HTML を選んでください',
+  // 新しく始める画面は、Kotlin も選べる。「直した画面を足す」（review-versions.ts）は、上の文のまま
+  nothingChosenNew: '画像か HTML か Kotlin を選んでください',
   tooLarge: 'ファイルが大きすぎます',
   failed: '場を作れませんでした',
   badDiscord: 'Discord の知らせ先は、Discord の Webhook の URL（https://discord.com/api/webhooks/… の形）を入れてください',
@@ -28,12 +31,25 @@ export function refuseReason(file: ChosenFile | null): string | null {
   return null
 }
 
+/** 新しく始める画面での、画像か HTML の確かめ。受け取れる物は refuseReason と同じで、断る文に Kotlin が入る */
+export function refuseNewReason(file: ChosenFile | null): string | null {
+  const reason = refuseReason(file)
+  return reason === messages.nothingChosen ? messages.nothingChosenNew : reason
+}
+
+/** 「Kotlin を選ぶ」で選んだファイル（zip か .kt）を、受け取れるか。中身は、「場を作る」を押した時に確かめる（決まり「Kotlin の取り込み」） */
+export function refuseKotlinReason(file: ChosenFile | null): string | null {
+  if (!file || !isKotlinFileName(file.name ?? '')) return messages.nothingChosenNew
+  if (file.size > MAX_FILE_BYTES) return messages.tooLarge
+  return null
+}
+
 /**
  * ファイルを選んだ時。選んだ物として覚えるファイルと、出す文を返す。
  * 受け取れないファイルは、選んだ物にしない（上限より大きい時は、「ファイルが大きすぎます」と出る）
  */
-export function afterChoose<F extends ChosenFile>(chosen: F): { file: F | null; message: string } {
-  const reason = refuseReason(chosen)
+export function afterChoose<F extends ChosenFile>(chosen: F, refuse = refuseNewReason): { file: F | null; message: string } {
+  const reason = refuse(chosen)
   return { file: reason ? null : chosen, message: reason ?? '' }
 }
 
@@ -47,9 +63,9 @@ export type CreateStep<F> =
   | { do: 'send'; file: F; name: string }
 
 /** 「場を作る」を押した時。file は選んだ物、name は端末が覚えている名前、discord は Discord の知らせ先の欄（空は、入れていない） */
-export function beforeCreate<F extends ChosenFile>(file: F | null, name: string, discord = ''): CreateStep<F> {
-  const reason = refuseReason(file)
-  if (reason || !file) return { do: 'show', message: reason ?? messages.nothingChosen }
+export function beforeCreate<F extends ChosenFile>(file: F | null, name: string, discord = '', refuse = refuseNewReason): CreateStep<F> {
+  const reason = refuse(file)
+  if (reason || !file) return { do: 'show', message: reason ?? messages.nothingChosenNew }
   // 知らせ先は、入れた時だけ、形を確かめる（決まり「Discord への知らせ」）
   if (discord.trim() && !isDiscordWebhook(discord.trim())) return { do: 'show', message: messages.badDiscord }
   // 名前を入れていない端末は、名前を入れる画面へ
@@ -85,7 +101,7 @@ export function reviewPath(placeId: string): string {
 export function afterFailed(reason: string): { message: string; keepFile: boolean } {
   if (reason === 'too_large') return { message: messages.tooLarge, keepFile: true }
   // 中身が画像でなかった時は、選んでいない形に戻す
-  if (reason === 'unsupported_type') return { message: messages.nothingChosen, keepFile: false }
+  if (reason === 'unsupported_type') return { message: messages.nothingChosenNew, keepFile: false }
   if (reason === 'bad_discord') return { message: messages.badDiscord, keepFile: true }
   // GitHub から取り込む時。ログインが切れた時と、ファイルが無くなった・見られなくなった時
   if (reason === 'not_logged_in') return { message: messages.githubLogin, keepFile: true }

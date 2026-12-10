@@ -6,5 +6,11 @@
     "no-var": "error",
     "typescript/no-explicit-any": "error",
     "react/rules-of-hooks": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/kotlin/runtime/*.js"],
+      "rules": { "no-unused-vars": "off" }
+    }
+  ]
 }
