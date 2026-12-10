@@ -4,6 +4,7 @@ import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
 import { historyStatement, recordHistory } from './history.ts'
 import { isDiscordWebhook } from '../shared/discord.ts'
 import { notifyDiscord } from './discord.ts'
+import { type CheckedSource, checkSource, matchSource } from './github-files.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
@@ -181,9 +182,26 @@ async function putUpload(env: Env, key: string, upload: Upload): Promise<Respons
   return refuse(415, 'unsupported_type')
 }
 
-/** 版の表に入れる値（場の番号と版の番号の後ろ） */
-function versionValues(upload: Upload, key: string, now: string, layout: Layout | null) {
-  return [upload.isHtml ? 'html' : 'image', upload.contentType, key, upload.fileName, upload.size, now, upload.createdBy, upload.htmlWidth, layout ? JSON.stringify(layout) : null] as const
+/** 版の表の列（場の番号と版の番号の後ろ）。versionValues と同じ順 */
+const VERSION_COLUMNS = 'kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout, github_repo, github_branch, github_path, github_sha'
+
+/** 版の表に入れる値（場の番号と版の番号の後ろ）。source は、GitHub から取り込んだ版の出どころ（端末のファイルは null） */
+function versionValues(upload: Upload, key: string, now: string, layout: Layout | null, source: CheckedSource | null = null) {
+  return [
+    upload.isHtml ? 'html' : 'image',
+    upload.contentType,
+    key,
+    upload.fileName,
+    upload.size,
+    now,
+    upload.createdBy,
+    upload.htmlWidth,
+    layout ? JSON.stringify(layout) : null,
+    source?.repo ?? null,
+    source?.branch ?? null,
+    source?.path ?? null,
+    source?.sha ?? null,
+  ] as const
 }
 
 /** 場を作る。POST /api/places（送り方は readUpload） */
@@ -194,8 +212,14 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   const discord = readHeader(request, 'X-Discord-Webhook')
   if (discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
 
+  // GitHub から取り込んだ時は、出どころを確かめる（決まり「ファイルを選ぶ」）。端末のファイルの時は null
+  const source = await checkSource(request, env, upload)
+  if (source instanceof Response) return source
+
   const layout = await takeLayout(upload)
   if (layout instanceof Response) return layout
+  // 中身が GitHub の側のファイルと同じかは、R2 へ流しながら測る
+  const matching = source ? matchSource(upload, source, withLength) : null
 
   const placeId = newPlaceId()
   const key = fileKey(placeId, 1)
@@ -203,13 +227,19 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
+  if (matching && !(await matching)) {
+    // 端末が読んだ物と、GitHub の側の中身が違う（読んだ後に変わった、別の中身を送った）時は、出どころと中身がずれるので、置いた物を片付けて断る
+    await env.FILES.delete(key)
+    return refuse(409, 'github_changed')
+  }
   try {
     await env.DB.batch([
       // 合言葉は、場を作った時に決まる（決まり「場の URL と合言葉」）
       env.DB.prepare('INSERT INTO places (id, created_at, created_by, password, discord_webhook) VALUES (?, ?, ?, ?, ?)').bind(placeId, now, upload.createdBy, newPassword(), discord || null),
-      env.DB.prepare(
-        'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(placeId, ...versionValues(upload, key, now, layout)),
+      env.DB.prepare(`INSERT INTO versions (place_id, number, ${VERSION_COLUMNS}) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+        placeId,
+        ...versionValues(upload, key, now, layout, source),
+      ),
       // 変更の履歴に「場を作った」を残す（決まり「変更の履歴」）
       historyStatement(env, placeId, { kind: 'place_created', version: 1, at: now, by: upload.createdBy }),
     ])
@@ -261,8 +291,8 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
         // 気づきの様子が変わっていた時は、版を入れない（付いてきた気づきの文は、版が無いので、外のキーで失敗し、まとまりごと戻る）
         const [inserted] = await env.DB.batch([
           env.DB.prepare(
-            `INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout)
-             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
+            `INSERT INTO versions (place_id, number, ${VERSION_COLUMNS})
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
           ).bind(placeId, next, ...versionValues(upload, key, now, layout), placeId, state?.state ?? ''),
           ...follows,
         ])

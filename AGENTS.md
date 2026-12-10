@@ -98,3 +98,6 @@
 | GitHub から戻る | `GET /api/github/callback`（許可された時だけ、ログインした印を、画面の JavaScript から読めないクッキー `github_login` で付ける。どの時も `/github` に戻す） | `worker/github.ts` |
 | GitHub でログインしているか | `GET /api/github/session`（`{ configured, loggedIn }`） | `worker/github.ts` |
 | この道具を入れたリポジトリの一覧 | `GET /api/github/repos`（`{ repos: [{ id, fullName, private }], installUrl }`。名前の順。ログインしていない時は、401 と `not_logged_in`） | `worker/github-repos.ts` |
+| リポジトリのブランチ | `GET /api/github/branches?repo=持ち主/名前`（`{ defaultBranch, branches }`） | `worker/github-files.ts` |
+| ブランチの中の、取り込めるファイル | `GET /api/github/files?repo=&branch=`（`{ files, truncated }`。PNG、JPEG、HTML の場所） | `worker/github-files.ts` |
+| GitHub のファイルの中身 | `GET /api/github/file?repo=&branch=&path=`（中身そのもの。端末が地図を測ってから、場を作る道で送る。GitHub から取り込む時は、場を作る時に `X-Github-Repo`・`X-Github-Branch`・`X-Github-Path`（`encodeURIComponent` した物）を添える） | `worker/github-files.ts` |

@@ -1,5 +1,6 @@
 import { isDiscordWebhook } from '../../shared/discord.ts'
 import { HTML_TYPE, IMAGE_TYPES, MAX_FILE_BYTES, fileTypeOf } from '../../shared/files.ts'
+import { type GithubSource, fileNameOfPath, fileTypeOfPath, isGithubSource } from '../../shared/github.ts'
 
 // 画面「新しく始める」で出す文と、「選んだ時」「押した時」に何をするかの判断（決まり「場の作り方」）。
 // 判断は、画面の部品（NewPage.tsx）の外に置く。計算だけなので、テストで確かめられる。
@@ -9,6 +10,10 @@ export const messages = {
   tooLarge: 'ファイルが大きすぎます',
   failed: '場を作れませんでした',
   badDiscord: 'Discord の知らせ先は、Discord の Webhook の URL（https://discord.com/api/webhooks/… の形）を入れてください',
+  // GitHub から取り込む時（決まり「ファイルを選ぶ」）
+  githubLogin: 'GitHub でログインしてください',
+  githubNotFound: 'ファイルが見つかりません',
+  githubChanged: 'GitHub の側でファイルが変わりました。もう一度、場を作ってください',
 }
 
 type ChosenFile = { size: number; type: string; name?: string }
@@ -63,5 +68,20 @@ export function afterFailed(reason: string): { message: string; keepFile: boolea
   // 中身が画像でなかった時は、選んでいない形に戻す
   if (reason === 'unsupported_type') return { message: messages.nothingChosen, keepFile: false }
   if (reason === 'bad_discord') return { message: messages.badDiscord, keepFile: true }
+  // GitHub から取り込む時。ログインが切れた時と、ファイルが無くなった・見られなくなった時
+  if (reason === 'not_logged_in') return { message: messages.githubLogin, keepFile: true }
+  if (reason === 'not_found') return { message: messages.githubNotFound, keepFile: true }
+  if (reason === 'github_changed') return { message: messages.githubChanged, keepFile: true }
   return { message: messages.failed, keepFile: true }
+}
+
+/** 新しく始める画面に戻ってきた時の、GitHub から選んだファイルの出どころ（行き先の state に入っている）。無い時と、形が違う時は null */
+export function githubChoiceOf(state: unknown): GithubSource | null {
+  const github = (state as { github?: unknown } | null)?.github
+  return isGithubSource(github) ? github : null
+}
+
+/** GitHub から選んだファイルを、中身を読む前に、選んだ物として扱う形（種類と名前だけ。大きさは、読んだ後に確かめる） */
+export function githubPlaceholder(source: GithubSource): ChosenFile {
+  return { size: 0, type: fileTypeOfPath(source.path) ?? '', name: fileNameOfPath(source.path) }
 }
