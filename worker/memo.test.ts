@@ -78,7 +78,7 @@ describe('決まり「ミニメモ」（受け口）', () => {
     const placeId = await placeWithNotice(env)
     // 置いた線が、とても大きい気づき（受け口に直接送った物など）
     await env.DB.prepare('UPDATE notices SET lines = ? WHERE place_id = ? AND number = 1')
-      .bind(JSON.stringify([{ color: '#e53935', width: 2, points: Array.from({ length: 150_000 }, () => [10, 10]) }]), placeId)
+      .bind(JSON.stringify([{ color: '#e53935', width: 2, points: Array.from({ length: 200_000 }, () => [10, 10]) }]), placeId)
       .run()
     const refused = await handle(memo(placeId, [pen('#000000')]), env)
     expect(refused.status).toBe(409)
