@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { DEFAULTS, fft2d, labelBlobs, measureChanges, otsuThreshold } from './diff-check-core.mjs';
-import { parseArgs } from './diff-check.mjs';
+import { parseArgs, summaryLines } from './diff-check.mjs';
 import { decodePng } from './diff-check-png.mjs';
 
 const CLI = fileURLToPath(new URL('./diff-check.mjs', import.meta.url));
@@ -483,7 +483,9 @@ test('コマンドの引数: 2枚と場所を読み、誤りは断る', () => {
     after: 'b.png',
     region: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 },
     windowSize: null,
+    retry: true,
   });
+  assert.equal(parseArgs(['a.png', 'b.png', '--no-retry']).retry, false);
   assert.equal(parseArgs(['a.png', 'b.png', '--window', '256']).windowSize, 256);
   assert.throws(() => parseArgs(['a.png', 'b.png', '--window', '100']), /2 の累乗/);
   assert.throws(() => parseArgs(['a.png', 'b.png', '--window', '16']), /2 の累乗/);
@@ -532,4 +534,157 @@ test('コマンド: 2枚の PNG を測り、JSON とまとめを出して 0 で�
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ================================================================ #103 判定できなかった所を出し、試し直す
+
+/**
+ * 390×844 の画面らしい絵（色）。上に動かない頭（高さ 56、(50,60,110)。右上に白い 5×5 の点が3つ）、
+ * その下に字のような模様のカード3枚と、ボタン。
+ * band: 頭のすぐ下（y=56）に高さ 40 の帯を入れ、下を全部 40 下げる。dots: 頭の点3つを残すか
+ */
+function headPage({ band, dots }) {
+  const W = 390;
+  const H = 844;
+  const r = random(21);
+  const base = new Uint8Array(W * (H + 40) * 3).fill(255);
+  const rect = (x, y, w, h, c) => {
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) base.set(c, (yy * W + xx) * 3);
+  };
+  rect(0, 0, W, 56, [50, 60, 110]);
+  for (const x of [346, 356, 366]) rect(x, 26, 5, 5, [255, 255, 255]);
+  for (const top of [80, 300, 520]) {
+    rect(16, top, W - 32, 200, [210, 210, 210]);
+    rect(18, top + 2, W - 36, 196, [255, 255, 255]);
+    for (let line = 0; line < 8; line++) {
+      let x = 30;
+      const y0 = top + 16 + line * 22;
+      while (x < W - 50) {
+        const letters = 2 + Math.floor(r() * 6);
+        for (let c = 0; c < letters; c++) {
+          for (let k = 0; k < 12; k++) if (r() < 0.4) rect(x + (k % 3) * 2, y0 + Math.floor(k / 3) * 3, 2, 3, [40, 40, 40]);
+          x += 8;
+        }
+        x += 8;
+      }
+    }
+  }
+  rect(24, 750, 160, 44, [30, 120, 220]); // ボタン
+  const out = new Uint8Array(W * H * 3);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const src = !band || y < 56 ? y : y < 96 ? -1 : y - 40;
+      const c = src < 0 ? [255, 230, 150] : base.subarray((src * W + x) * 3, (src * W + x) * 3 + 3);
+      out.set(c, (y * W + x) * 3);
+    }
+  }
+  if (!dots) for (const x of [346, 356, 366]) for (let yy = 26; yy < 31; yy++) for (let xx = x; xx < x + 5; xx++) out.set([50, 60, 110], (yy * W + xx) * 3);
+  return out;
+}
+
+const luminanceOf = (rgb) =>
+  Float32Array.from({ length: rgb.length / 3 }, (_, i) => 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]);
+
+function measureColor(rgbBefore, rgbAfter, width, height, options = {}) {
+  return measureChanges(luminanceOf(rgbBefore), luminanceOf(rgbAfter), width, height, {
+    ...options,
+    color: { before: rgbBefore, after: rgbAfter },
+  });
+}
+
+const HEAD = (() => {
+  const before = headPage({ band: false, dots: true });
+  return {
+    before,
+    after: headPage({ band: true, dots: false }), // 帯を入れ、点3つを消した
+    bandOnly: headPage({ band: true, dots: true }), // 帯だけ
+    dotsBox: { x: 346, y: 26, width: 25, height: 5 },
+    head: { x: 0, y: 0, width: 390, height: 56 },
+  };
+})();
+
+test('#103 AT-1 動かない頭の点3つを消し、頭の下に帯を入れた絵 → 点のあった所に、変わった所が出る', () => {
+  const { before, after, dotsBox } = HEAD;
+  const without = measureColor(before, after, 390, 844, { settings: { retry: false } });
+  const result = measureColor(before, after, 390, 844);
+  // 試し直す前（#101 の動き）は、いちばん上の段の窓が「判定できない」になり、点を見落としていた
+  assert.equal(without.changes.filter((b) => overlaps(b, dotsBox)).length, 0, '試し直す前は見落とす（#103 の発端）');
+  assert.ok(without.windows.filter((w) => w.y === 0).every((w) => w.status === 'unsure'));
+  // 試し直した後は、点の所がちょうど出る
+  assert.deepEqual(result.changes.filter((b) => overlaps(b, dotsBox)), [{ ...dotsBox, pixels: 75 }]);
+  assert.ok(result.windowCounts.retried > 0);
+  // 記録: 判定できた面積（試し直しの前 → 後）と、変わった所の数
+  assert.deepEqual(
+    { before: without.judgedFraction, after: result.judgedFraction, changesBefore: without.changes.length, changesAfter: result.changes.length },
+    { before: 0.758, after: 0.865, changesBefore: 0, changesAfter: 1 },
+  );
+  // 試し直しで決めた区画は、測れたずれと見分けられる（窓の status は unsure のまま、retry.blocks にずれ）
+  const top = result.windows.find((w) => w.x === 0 && w.y === 0);
+  assert.equal(top.status, 'unsure');
+  assert.equal(top.dx, null);
+  assert.ok(top.retry.blocks.some((b) => b.dx === 0 && b.dy === 0));
+  assert.deepEqual(result.retry.candidates, [{ dx: 0, dy: 0 }, { dx: 0, dy: 40 }]);
+});
+
+test('#103 AT-2 AT-1 の2枚と、変えていないボタンを囲む場所 → 中は変わっていない、外に頭の点の所が入る', () => {
+  const { before, after, dotsBox } = HEAD;
+  // ボタン（後の絵では x=24 y=790 幅=160 高さ=44）を囲む場所
+  const region = { x: 16 / 390, y: 782 / 844, width: 176 / 390, height: 60 / 844 };
+  const result = measureColor(before, after, 390, 844, { region });
+  assert.equal(result.region.changedInside, false);
+  const dots = result.changes.filter((b) => overlaps(b, dotsBox));
+  assert.equal(dots.length, 1);
+  assert.equal(dots[0].outside, true);
+  assert.ok(result.region.outsideCount >= 1);
+  // 場所の外に見ていない所が残る時は、まとめにその事が1行出る
+  assert.ok(result.region.unseenOutsideCount > 0);
+  assert.ok(summaryLines(result).some((l) => /^注意: 場所の外に、見ていない所が \d+ 個/.test(l)));
+});
+
+test('#103 AT-3 帯だけを入れた絵（点は残る） → 頭の中に、変わった所は出ない（試し直しが誤りを増やさない）', () => {
+  const { before, bandOnly, head } = HEAD;
+  const without = measureColor(before, bandOnly, 390, 844, { settings: { retry: false } });
+  const result = measureColor(before, bandOnly, 390, 844);
+  assert.equal(result.changes.filter((b) => overlaps(b, head)).length, 0);
+  // 記録: 変わった所の数は、試し直しの前と後で同じ（0 → 0）
+  assert.deepEqual({ before: without.changes.length, after: result.changes.length }, { before: 0, after: 0 });
+});
+
+test('#103 AT-4 判定できない窓が残る2枚（縞） → 見ていない所の四角が返り、まとめに出る', () => {
+  const W = 256;
+  const H = 256;
+  const img = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) img[y * W + x] = Math.floor(x / 8) % 2 === 0 ? 40 : 220;
+  const result = measureChanges(img, Float32Array.from(img), W, H);
+  assert.deepEqual(result.unseen, [{ x: 0, y: 0, width: 256, height: 256, pixels: 256 * 256 }]);
+  assert.equal(result.retry.skipped, 'no_other_shift', '比べる相手のずれが無いので、試し直さない');
+  assert.ok(summaryLines(result).some((l) => l.startsWith('見ていない所: 1 個（合計 65536 画素、全体の 100.0%）')));
+  // 試し直しは、縞を (0,0) と決めない（#101 の AT-5 を壊さない）
+  assert.equal(result.windowCounts.ok, 0);
+  assert.equal(result.judgedFraction, 0);
+});
+
+test('#103 AT-5 判定できない窓で、試したどのずれでも差が大きい → 「判定できない」のまま', () => {
+  const W = 256;
+  const H = 384;
+  const big = texture(W, H + 40, 31);
+  const before = crop(big, W, 0, 40, W, H);
+  const after = crop(big, W, 0, 0, W, H); // 全体が下へ 40
+  // 右下（x 128〜、y 192〜）を、どこにも無い新しい模様にする
+  const fresh = texture(128, 192, 32);
+  for (let y = 0; y < 192; y++) for (let x = 0; x < 128; x++) after[(192 + y) * W + 128 + x] = fresh[y * 128 + x];
+  const result = measureChanges(before, after, W, H);
+  assert.deepEqual(result.retry.candidates, [{ dx: 0, dy: 0 }, { dx: 0, dy: 40 }]);
+  const inside = result.windows.filter((w) => w.x === 128 && w.y >= 192);
+  assert.ok(inside.length > 0);
+  for (const w of inside) {
+    assert.equal(w.status, 'unsure');
+    assert.equal(w.dx, null);
+    for (const b of w.retry?.blocks ?? []) {
+      assert.equal(b.dx, null, '当てずっぽうのずれは採らない');
+      assert.equal(b.reason, 'no_match');
+    }
+  }
+  // 新しい模様の真ん中（どの窓でも測れない所）は、見ていない所として返る
+  assert.ok(result.unseen.some((b) => overlaps(b, { x: 200, y: 260, width: 40, height: 40 })));
 });
