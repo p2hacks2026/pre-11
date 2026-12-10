@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Notice, type Place, placeAnswer } from '../api/places.ts'
-import { beforeBang, beforeReply, hasBanged, latestReplyLine, mergeTalk, remember, talkMessages } from './card-talk.ts'
+import { beforeBang, beforeReply, hasBanged, latestReplyLine, mergeTalk, remember, replyText, talkMessages } from './card-talk.ts'
 import { ReviewView } from './ReviewPage.tsx'
 
 // 決まり「「たしかに」」「返信」「ひろげる」
@@ -49,6 +49,12 @@ describe('返信', () => {
   it('いちばん新しい返信の1行目', () => {
     expect(latestReplyLine(notice)).toBeNull()
     expect(latestReplyLine({ ...notice, answers: [reply(1, '古い'), reply(2, '新しい\n2行目')] })).toBe('新しい')
+  })
+
+  it('7版より前の、線だけの返信は、ひろげた所に代わりの語を出し、いちばん新しい返信には使わない', () => {
+    expect(replyText(reply(1, ''))).toBe('（線だけの返信）')
+    expect(replyText(reply(1, 'はい'))).toBe('はい')
+    expect(latestReplyLine({ ...notice, answers: [reply(1, '文の返信'), reply(2, '')] })).toBe('文の返信')
   })
 
   describe('送る（placeAnswer）', () => {

@@ -1,7 +1,7 @@
 import type { Notice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
-import { hasBanged, latestReplyLine } from './card-talk.ts'
+import { hasBanged, latestReplyLine, replyText } from './card-talk.ts'
 import styles from './card-talk.module.css'
 import Sketch from './Sketch.tsx'
 import type { CardTalk } from './use-card-talk.ts'
@@ -63,7 +63,7 @@ export function CardTalkBody({ notice, talk }: Props) {
               {answer.createdBy}
             </span>
             <span className={styles.word} data-part="card-reply-word">
-              {answer.word}
+              {replyText(answer)}
             </span>
           </li>
         ))}

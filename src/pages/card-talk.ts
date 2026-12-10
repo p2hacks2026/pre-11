@@ -52,8 +52,13 @@ export function beforeReply(input: { word: string; name: string | null; sending:
   return { do: 'send', name, answer: { word } }
 }
 
-const joinAnswers = (a: Answer[], b: Answer[]) =>
-  [...a, ...b.filter((added) => !a.some((one) => one.number === added.number))].sort((x, y) => x.number - y.number)
+const joinAnswers = (a: Answer[], b: Answer[]) => {
+  const numbers = new Set(a.map((one) => one.number))
+  return [...a, ...b.filter((added) => !numbers.has(added.number))].sort((x, y) => x.number - y.number)
+}
+
+/** ひろげた所に出す、返信の文。7版より前の、線だけの返信は、文が無いので、代わりの語（数と、並びを合わせる） */
+export const replyText = (answer: Answer) => (answer.word.trim() === '' ? '（線だけの返信）' : answer.word)
 
 /**
  * 読んだ気づきに、この画面で足した「たしかに」と返信を重ねる。
