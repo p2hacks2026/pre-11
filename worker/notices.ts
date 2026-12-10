@@ -1,6 +1,7 @@
 import { type Move, type VersionShape, composeMoves, followNotice, moveLines, stay } from '../shared/follow.ts'
 import { type Part, checkLayout } from '../shared/layout.ts'
 import { type Line, MAX_NOTICE_BYTES, checkAnswer, checkNotice } from '../shared/notices.ts'
+import { recordHistory } from './history.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 気づきを、D1（表）に置く・読む（決まり「気づきの置き方」）。
@@ -162,6 +163,8 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
     .first<NoticeRow>()
   // 描いた後に、新しい版が足された
   if (!row) return refuse(409, 'stale_version')
+  // 変更の履歴に「気づきを置いた」を残す（決まり「変更の履歴」）
+  await recordHistory(env, placeId, { kind: 'notice_placed', notice: row.number, at: row.created_at, by: row.created_by })
   return Response.json(toData(row), { status: 201 })
 }
 
@@ -285,6 +288,7 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   const { versionNumber } = value as { versionNumber?: unknown }
   if (versionNumber !== undefined && !(Number.isInteger(versionNumber) && (versionNumber as number) > 0)) return refuse(400, 'bad_answer')
 
+  const now = new Date().toISOString()
   // その気づきが出ている、いちばん新しい版（付いてきた版があれば、その中のいちばん新しい版。無ければ、置いた版）
   const newest = `COALESCE((SELECT MAX(version_number) FROM notice_versions WHERE place_id = ? AND notice_number = ?), notices.version_number)`
   const found = await env.DB.prepare(`SELECT ${newest} AS version_number FROM notices WHERE place_id = ? AND number = ?`)
@@ -310,7 +314,7 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
       drawnOn,
       JSON.stringify(checked.answer.lines),
       checked.answer.word,
-      new Date().toISOString(),
+      now,
       createdBy,
       placeId,
       noticeNumber,
@@ -320,6 +324,8 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
     )
     .first<{ number: number }>()
   if (!row) return refuse(409, 'stale_version')
+  // 変更の履歴に「答えを置いた」を残す（決まり「変更の履歴」）
+  await recordHistory(env, placeId, { kind: 'answer_placed', notice: noticeNumber, at: now, by: createdBy })
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice, { status: 201 })
@@ -350,11 +356,15 @@ export async function setLight(placeId: string, noticeNumber: number, request: R
   const lit = typeof value === 'object' && value !== null ? (value as { lit?: unknown }).lit : undefined
   if (typeof lit !== 'boolean') return refuse(400, 'bad_light')
 
-  const changed = await env.DB.prepare('UPDATE notices SET lit = ? WHERE place_id = ? AND number = ? RETURNING number')
-    .bind(lit ? 1 : 0, placeId, noticeNumber)
+  // 明かりが変わった時だけ書く（今と同じ明かりを送られた時は、変えず、変更の履歴にも残さない）
+  const changed = await env.DB.prepare('UPDATE notices SET lit = ? WHERE place_id = ? AND number = ? AND lit != ? RETURNING number')
+    .bind(lit ? 1 : 0, placeId, noticeNumber, lit ? 1 : 0)
     .first<{ number: number }>()
-  if (!changed) return refuse(404, 'not_found')
-  // 「!」の数も入れて返す
+  if (changed) {
+    // 変更の履歴に「明かりを点けた」か「明かりを消した」を残す（決まり「変更の履歴」）
+    await recordHistory(env, placeId, { kind: lit ? 'light_on' : 'light_off', notice: noticeNumber, at: new Date().toISOString(), by: name })
+  }
+  // 「!」の数も入れて返す。気づきが無い時は、断る
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice)
@@ -373,10 +383,13 @@ export async function addBang(placeId: string, noticeNumber: number, request: Re
 
   const exists = await readNotice(placeId, noticeNumber, env)
   if (!exists) return refuse(404, 'not_found')
-  // 同じ名前の2回目は、表の決まり（PRIMARY KEY）で、入らない
-  await env.DB.prepare('INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at) VALUES (?, ?, ?, ?)')
-    .bind(placeId, noticeNumber, name, new Date().toISOString())
-    .run()
+  // 同じ名前の2回目は、表の決まり（PRIMARY KEY）で、入らない（入らなかった時は、行が返らない）
+  const now = new Date().toISOString()
+  const added = await env.DB.prepare('INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at) VALUES (?, ?, ?, ?) RETURNING name')
+    .bind(placeId, noticeNumber, name, now)
+    .first<{ name: string }>()
+  // 変更の履歴に「「!」を足した」を残す（足せた時だけ。決まり「変更の履歴」）
+  if (added) await recordHistory(env, placeId, { kind: 'bang_added', notice: noticeNumber, at: now, by: name })
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice)

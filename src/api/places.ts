@@ -2,6 +2,7 @@ import { HTML_TYPE, type HtmlWidth, fileTypeOf } from '../../shared/files.ts'
 import type { Move } from '../../shared/follow.ts'
 import { MAX_LAYOUT_BYTES } from '../../shared/layout.ts'
 import type { AnswerInput, Line, NoticeInput } from '../../shared/notices.ts'
+import type { HistoryRow } from '../../shared/history.ts'
 import { measureHtml } from './measure-html.ts'
 
 // Worker の /api/places を呼ぶ所。
@@ -184,6 +185,16 @@ export async function placeAnswer(placeId: string, noticeNumber: number, answer:
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || !Array.isArray(data.answers)) throw new Error(data.error ?? 'failed')
   return data as Notice
+}
+
+/** 変更の履歴を読む（新しい順）。無い場の時は null。読めなかった時は、エラーを投げる（決まり「変更の履歴」） */
+export async function fetchHistory(placeId: string): Promise<HistoryRow[] | null> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/history`)
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`変更の履歴を読めませんでした（${response.status}）`)
+  const data = (await response.json()) as { rows?: HistoryRow[] }
+  if (!Array.isArray(data.rows)) throw new Error('変更の履歴を読めませんでした')
+  return data.rows
 }
 
 /** 気づきが出ている版（決まり「気づきが付いてくる」）。appearances が無い時は、置いた版にだけ出ている */

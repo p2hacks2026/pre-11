@@ -1,6 +1,7 @@
 import { HTML_HEAD_BYTES, HTML_SIZES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, htmlContentType, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
 import { type Layout, MAX_LAYOUT_BYTES, checkLayout } from '../shared/layout.ts'
 import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
+import { historyStatement, recordHistory } from './history.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
@@ -204,6 +205,8 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
       env.DB.prepare(
         'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).bind(placeId, ...versionValues(upload, key, now, layout)),
+      // 変更の履歴に「場を作った」を残す（決まり「変更の履歴」）
+      historyStatement(env, placeId, { kind: 'place_created', version: 1, at: now, by: upload.createdBy }),
     ])
   } catch (error) {
     // 途中で失敗した時は、置いたファイルを片付ける（場も版も、できていない形に戻す）
@@ -232,20 +235,21 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
   const now = new Date().toISOString()
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
+  let number: number
   try {
     for (let attempt = 1; ; attempt++) {
       const prev = await env.DB.prepare('SELECT number, kind, layout FROM versions WHERE place_id = ? ORDER BY number DESC LIMIT 1')
         .bind(placeId)
         .first<{ number: number; kind: string; layout: string | null }>()
       if (!prev) throw new Error('版が無い場')
-      const number = prev.number + 1
+      const next = prev.number + 1
       // 決める前の、気づきの様子。表に入れる時に、これと同じかを、版を入れる文の中で確かめる
       const state = await env.DB.prepare(`SELECT (${NOTICE_STATE_SQL}) AS state`).bind(placeId).first<{ state: string }>()
       const follows = await followStatements(
         env,
         placeId,
         { number: prev.number, kind: prev.kind, layout: parseLayout(prev.layout) },
-        { number, kind: upload.isHtml ? 'html' : 'image', layout },
+        { number: next, kind: upload.isHtml ? 'html' : 'image', layout },
       )
       try {
         // 気づきの様子が変わっていた時は、版を入れない（付いてきた気づきの文は、版が無いので、外のキーで失敗し、まとまりごと戻る）
@@ -253,14 +257,17 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
           env.DB.prepare(
             `INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout)
              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
-          ).bind(placeId, number, ...versionValues(upload, key, now, layout), placeId, state?.state ?? ''),
+          ).bind(placeId, next, ...versionValues(upload, key, now, layout), placeId, state?.state ?? ''),
           ...follows,
         ])
-        if (inserted.meta.changes === 1) return Response.json({ number }, { status: 201 })
+        if (inserted.meta.changes === 1) {
+          number = next
+          break
+        }
         if (attempt >= 5) throw new Error('気づきの様子が変わり続け、版を足せなかった')
       } catch (error) {
         // ほかの人が、同じ番号の版を先に足していた時と、気づきの様子が変わった時は、決め直す
-        const taken = await env.DB.prepare('SELECT 1 AS taken FROM versions WHERE place_id = ? AND number = ?').bind(placeId, number).first()
+        const taken = await env.DB.prepare('SELECT 1 AS taken FROM versions WHERE place_id = ? AND number = ?').bind(placeId, next).first()
         const after = await env.DB.prepare(`SELECT (${NOTICE_STATE_SQL}) AS state`).bind(placeId).first<{ state: string }>()
         if ((!taken && after?.state === state?.state) || attempt >= 5) throw error
       }
@@ -270,6 +277,9 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
     await env.FILES.delete(key)
     throw error
   }
+  // 変更の履歴に「直した画面を足した」を残す（決まり「変更の履歴」。版ができた後なので、ファイルは片付けない）
+  await recordHistory(env, placeId, { kind: 'version_added', version: number, at: now, by: upload.createdBy })
+  return Response.json({ number }, { status: 201 })
 }
 
 type VersionRow = {
