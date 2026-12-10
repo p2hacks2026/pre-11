@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CreatePlaceError, addBang, createPlace, fetchPlace, placeNotice, setLight } from './places.ts'
+import { CreatePlaceError, addBang, createPlace, fetchHistory, fetchPlace, placeNotice, setLight } from './places.ts'
 
 // 通信（fetch）を、まねに差し替えて、何を送るか・返事をどう読むかを確かめる。
 
@@ -140,5 +140,23 @@ describe('「!」を足す（addBang）', () => {
     await expect(addBang('abc', 1, '')).rejects.toThrow('no_name')
     fakeFetch(new Response('壊れた返事', { status: 200 }))
     await expect(addBang('abc', 1, '見る人')).rejects.toThrow('failed')
+  })
+})
+
+describe('変更の履歴を読む（fetchHistory）', () => {
+  it('GET /api/places/:placeId/history の行を返す。無い場は null', async () => {
+    const rows = [{ id: 1, kind: 'place_created', noticeNumber: null, versionNumber: 1, createdAt: '', createdBy: '作る人' }]
+    const calls = fakeFetch(Response.json({ rows }))
+    expect(await fetchHistory('a/b')).toEqual(rows)
+    expect(calls[0].url).toBe('/api/places/a%2Fb/history')
+    fakeFetch(Response.json({ error: 'not_found' }, { status: 404 }))
+    expect(await fetchHistory('zzz')).toBeNull()
+  })
+
+  it('ほかの失敗と、返事が読めない時は、エラーを投げる', async () => {
+    fakeFetch(Response.json({ error: 'failed' }, { status: 500 }))
+    await expect(fetchHistory('abc')).rejects.toThrow('変更の履歴を読めませんでした')
+    fakeFetch(Response.json({}))
+    await expect(fetchHistory('abc')).rejects.toThrow('変更の履歴を読めませんでした')
   })
 })

@@ -1,4 +1,5 @@
 import { HTML_HEAD_BYTES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, htmlContentType, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
+import { historyStatement, recordHistory } from './history.ts'
 import { listNotices } from './notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
@@ -105,6 +106,8 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
       env.DB.prepare(
         'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).bind(placeId, ...versionValues(upload, key, now)),
+      // 変更の履歴に「場を作った」を残す（決まり「変更の履歴」）
+      historyStatement(env, placeId, { kind: 'place_created', version: 1, at: now, by: upload.createdBy }),
     ])
   } catch (error) {
     // 途中で失敗した時は、置いたファイルを片付ける（場も版も、できていない形に戻す）
@@ -129,6 +132,7 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
   const now = new Date().toISOString()
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
+  let number: number
   try {
     const added = await env.DB.prepare(
       `INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width)
@@ -138,12 +142,15 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
       .bind(placeId, placeId, ...versionValues(upload, key, now))
       .first<{ number: number }>()
     if (!added) throw new Error('版を足せなかった')
-    return Response.json({ number: added.number }, { status: 201 })
+    number = added.number
   } catch (error) {
     // 途中で失敗した時は、置いたファイルを片付ける（版ができていない形に戻す）
     await env.FILES.delete(key)
     throw error
   }
+  // 変更の履歴に「直した画面を足した」を残す（決まり「変更の履歴」。版ができた後なので、ファイルは片付けない）
+  await recordHistory(env, placeId, { kind: 'version_added', version: number, at: now, by: upload.createdBy })
+  return Response.json({ number }, { status: 201 })
 }
 
 type VersionRow = {
