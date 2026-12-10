@@ -43,9 +43,15 @@ describe('画面「気づきの詳細」', () => {
     expect(html).toMatch(/<a[^>]*href="\/review\/abc123"[^>]*>閉じる<\/a>/)
   })
 
-  it('「明かりを点ける」ボタンと「明かりを消す」ボタンは、同時には出ない', () => {
-    expect(count('light-on') + count('light-off')).toBe(1)
-    expect(html.includes('明かりを点ける') && html.includes('明かりを消す')).toBe(false)
+  it('「直す!」ボタンと「「直す!」を外す」ボタンは、同時には出ない', () => {
+    expect(count('fix-on') + count('fix-off')).toBe(1)
+  })
+
+  it('明かりを手で点ける・消すボタンは無い（AT-3）。明かりが点いているかは、見るだけで出る', () => {
+    expect(html).not.toContain('明かりを点ける')
+    expect(html).not.toContain('明かりを消す')
+    expect(count('light-on') + count('light-off')).toBe(0)
+    expect(count('light-state')).toBe(1)
   })
 
   it('場の番号に # が入っていても、「閉じる」の行き先が壊れない', () => {
@@ -104,7 +110,7 @@ describe('気づきの詳細に出る物（場を読んだ結果ごと）', () =
     for (const part of ['notice-author', 'bang-count', 'add-bang', 'answers', 'draw-answer', 'place-answer']) {
       expect(countIn(shown, part), part).toBe(1)
     }
-    expect(countIn(shown, 'light-on') + countIn(shown, 'light-off')).toBe(1)
+    expect(countIn(shown, 'fix-on') + countIn(shown, 'fix-off')).toBe(1)
   })
 
   it('無い気づきと、読んでいる間は、版も一言も出さない', () => {
@@ -115,14 +121,14 @@ describe('気づきの詳細に出る物（場を読んだ結果ごと）', () =
   })
 })
 
-// 明かりの見た目で、点けるボタンか消すボタンの、どちらか1つが出る（決まり「明かり」）
-describe('気づきの詳細の明かり', () => {
-  const placeWith = (lit: boolean): Place => ({
+// 明かりは見るだけ（決まり「明かり」）。「直す!」は、今付いているかで、付けるボタンか外すボタンの、どちらか1つが出る（決まり「「直す!」」）
+describe('気づきの詳細の明かりと「直す!」', () => {
+  const placeWith = (lit: boolean, fixed = false): Place => ({
     id: 'abc123',
     createdAt: '',
     createdBy: '作る人',
     versions: [{ number: 1, kind: 'image', fileName: 'a.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '', createdBy: '作る人' }],
-    notices: [{ number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '', createdAt: '', createdBy: '見る人', lit, bangs: 1, answers: [] }],
+    notices: [{ number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '', createdAt: '', createdBy: '見る人', lit, fixed, bangs: lit ? 2 : 1, answers: [] }],
   })
   const view = (place: Place) =>
     renderToString(
@@ -131,19 +137,24 @@ describe('気づきの詳細の明かり', () => {
       </StaticRouter>,
     )
 
-  it('明かりが消えている気づきは「明かりを点ける」だけが出る', () => {
-    const shown = view(placeWith(false))
-    expect(shown).toContain('明かりを点ける')
-    expect(shown).not.toContain('明かりを消す')
+  it('明かりが点いているかが、見た目で出る', () => {
+    expect(view(placeWith(false))).toMatch(/data-part="light-state" data-lit="false"[^>]*>消えている</)
+    expect(view(placeWith(true))).toMatch(/data-part="light-state" data-lit="true"[^>]*>点いている</)
   })
 
-  it('明かりが点いている気づきは「明かりを消す」だけが出る', () => {
-    const shown = view(placeWith(true))
-    expect(shown).toContain('明かりを消す')
-    expect(shown).not.toContain('明かりを点ける')
+  it('「直す!」が付いていない気づきは「直す!」だけが、付いている気づきは「「直す!」を外す」と札が出る', () => {
+    const off = view(placeWith(false))
+    expect(off).toContain('data-part="fix-on"')
+    expect(off).not.toContain('data-part="fix-off"')
+    expect(off).not.toContain('data-part="fix-tag"')
+    const on = view(placeWith(false, true))
+    expect(on).toContain('data-part="fix-off"')
+    expect(on).toContain('「直す!」を外す')
+    expect(on).not.toContain('data-part="fix-on"')
+    expect(on).toContain('data-part="fix-tag"')
   })
 
-  it('開いたばかりの時は、案内役は出ていない（点けた時だけ出る。決まり「案内役」）', () => {
+  it('開いたばかりの時は、案内役は出ていない（「!」を足して点いた時だけ出る。決まり「案内役」）', () => {
     expect(view(placeWith(false))).not.toContain('data-part="light-guide"')
     expect(view(placeWith(true))).not.toContain('data-part="light-guide"')
   })

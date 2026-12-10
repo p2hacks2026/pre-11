@@ -28,8 +28,8 @@ import { refuseReason } from './new-place.ts'
 
 // 見本の印（消えた見た目と、点いた見た目を1つずつ）。x と y は、版の画面の左上からの割合（%）
 const sampleMarks = [
-  { noticeId: 1, lit: false, bangs: 1, x: 34, y: 30 },
-  { noticeId: 2, lit: true, bangs: 1, x: 70, y: 62 },
+  { noticeId: 1, lit: false, fixed: false, bangs: 1, x: 34, y: 30 },
+  { noticeId: 2, lit: true, fixed: true, bangs: 2, x: 70, y: 62 },
 ]
 
 // 線1本。描き終えた線は変わらないので、なぞっている間に、作り直さない
@@ -87,7 +87,7 @@ type ReviewViewProps = {
 }
 
 /** 印1つ。x と y は、版の画面（HTML の版では、中身の高さいっぱいの層）の左上からの割合（%） */
-type Mark = { noticeId: number; lit: boolean; bangs: number; x: number; y: number }
+type Mark = { noticeId: number; lit: boolean; fixed: boolean; bangs: number; x: number; y: number }
 
 /** HTML の版の時は、その幅（決まり「HTML の置き方」）。画像の版では undefined */
 const htmlWidthOf = (version: Version | undefined) => (version?.kind === 'html' ? (version.htmlWidth ?? 'phone') : undefined)
@@ -119,9 +119,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     for (const [versionNumber, list] of noticesByVersion(notices)) {
       grouped.set(versionNumber, {
         notices: list,
-        // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。どの版で見ても同じ）。
+        // 印は、線のそばに1つ。明かりは、気づきの明かり（決まり「明かり」。「!」の数が 2 以上で点く。どの版で見ても同じ）。
+        // 「直す!」も、気づきの物（決まり「「直す!」」。どの版で見ても同じ）。
         // 「!」の数は、気づきの「!」の数（決まり「「!」を足す」。置いたばかりの気づきは 1）
-        marks: list.map(({ notice, mark: [x, y] }) => ({ noticeId: notice.number, lit: notice.lit, bangs: notice.bangs, x, y })),
+        marks: list.map(({ notice, mark: [x, y] }) => ({ noticeId: notice.number, lit: notice.lit, fixed: notice.fixed === true, bangs: notice.bangs, x, y })),
       })
     }
     return { allNotices: notices, byVersion: grouped }
@@ -150,6 +151,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const noticeCount = place ? allNotices.length : allMarks.length
   // 付いてきた気づきは、いくつの版に出ていても、1つと数える（決まり「気づきが付いてくる」）
   const litCount = place ? allNotices.filter((notice) => notice.lit).length : allMarks.filter((mark) => mark.lit).length
+  // 「直す!」が付いた数も、付いてきた気づきは1つと数える（決まり「数」）
+  const fixedCount = place ? allNotices.filter((notice) => notice.fixed === true).length : allMarks.filter((mark) => mark.fixed).length
 
   // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
   // 置く前の線は、この端末の中だけにある（ほかの端末には、出ない）。
@@ -355,6 +358,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const group = version ? byVersion.get(version.number) : undefined
     const marks = sample ? sampleMarks : (group?.marks ?? [])
     const lit = marks.filter((mark) => mark.lit).length
+    const fixed = marks.filter((mark) => mark.fixed).length
     const source = versionSource(version)
     // 画面の上の線と印。HTML の版では、中身と一緒に動く層に置く（決まり「線と画面の位置」）
     const overlay = (
@@ -373,7 +377,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
             data-part="mark"
             data-lit={mark.lit}
-            aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
+            data-fixed={mark.fixed}
+            aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}${mark.fixed ? '、「直す!」が付いている' : ''}）`}
           >
             <img src={mark.lit ? markOn : markOff} alt="" />
             <span className={styles.markNumber} data-part="mark-number">
@@ -382,6 +387,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             <span className={styles.markBangs} data-part="mark-bangs">
               !{mark.bangs}
             </span>
+            {/* 「直す!」の札（決まり「「直す!」」）。印のそばに出る */}
+            {mark.fixed && (
+              <span className={styles.markFix} data-part="mark-fix">
+                直す!
+              </span>
+            )}
           </Link>
         ))}
       </>
@@ -407,6 +418,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <span>{label}</span>
           <span>{`気づき ${marks.length}`}</span>
           <span>{`明かり ${lit}`}</span>
+          <span>{`直す! ${fixed}`}</span>
         </h2>
         {source && (
           <p className={styles.versionSource} data-part="version-source">
@@ -488,6 +500,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             <div>
               <dt>明かりが点いた数</dt>
               <dd data-part="lit-count">{litCount}</dd>
+            </div>
+            <div>
+              <dt>「直す!」が付いた数</dt>
+              <dd data-part="fixed-count">{fixedCount}</dd>
             </div>
             <div>
               <dt>付いてこなかった気づきの数</dt>

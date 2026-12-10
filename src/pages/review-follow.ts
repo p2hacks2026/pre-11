@@ -25,12 +25,12 @@ export function noticesByVersion(notices: Notice[]): Map<number, NoticeOnVersion
 }
 
 /**
- * 付いてこなかった気づきの数。いちばん新しい版に出ていない、明かりが消えている気づき。
+ * 付いてこなかった気づきの数。いちばん新しい版に出ていない、「直す!」が付いていない気づき。
  * 版が1つの場では、どの気づきも、いちばん新しい版に出ているので 0
  */
 export function leftBehindCount(notices: Notice[], latestNumber: number | undefined): number {
   if (latestNumber === undefined) return 0
-  return notices.filter((notice) => !notice.lit && !appearancesOf(notice).some((appearance) => appearance.versionNumber === latestNumber)).length
+  return notices.filter((notice) => notice.fixed !== true && !appearancesOf(notice).some((appearance) => appearance.versionNumber === latestNumber)).length
 }
 
 /** 新しい版ができた時に出す文。付いてこなかった気づきが無い時は、出さない（空） */

@@ -11,7 +11,7 @@ const htmlFile = new TextEncoder().encode('<!doctype html><button>送る</button
 
 type Env = ReturnType<typeof fakeEnv>['env']
 type Appearance = { versionNumber: number; move: { sx: number; sy: number; tx: number; ty: number } }
-type NoticeData = { number: number; lit: boolean; appearances: Appearance[]; answers: { versionNumber: number }[] }
+type NoticeData = { number: number; fixed: boolean; appearances: Appearance[]; answers: { versionNumber: number }[] }
 
 /** 画面のファイルを送る。layout を渡すと、本文の頭に部品の地図を付ける（HTML の時） */
 function upload(path: string, file: Uint8Array, options: { layout?: Layout | string; type?: string; headers?: Record<string, string> } = {}) {
@@ -93,10 +93,10 @@ describe('版を足した時に、気づきが付いてくる', () => {
     expect(notice.appearances.map((one) => one.versionNumber)).toEqual([1])
   })
 
-  it('明かりが点いた気づきは、付いてこない（AT-3）', async () => {
+  it('「直す!」が付いた気づきは、付いてこない（AT-3・AT-6）', async () => {
     const { env, placeId } = await htmlPlace(layoutWith(button(100)))
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
-    await handle(json(`/api/places/${placeId}/notices/1/light`, { lit: true }, 'PUT'), env)
+    await handle(json(`/api/places/${placeId}/notices/1/fix`, { fixed: true }, 'PUT'), env)
     await addHtml(env, placeId, layoutWith(button(100)))
     expect((await notices(env, placeId))[0].appearances.map((one) => one.versionNumber)).toEqual([1])
   })
@@ -195,7 +195,7 @@ describe('版を足している間に、ほかの人が気づきを変えた時�
     ])
   })
 
-  it('決めた後に、ほかの人が明かりを点けた時は、付いてこない（決め直す）', async () => {
+  it('決めた後に、ほかの人が「直す!」を付けた時は、付いてこない（決め直す）', async () => {
     const { env, placeId } = await htmlPlace(layoutWith(button(100)))
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
     const batch = env.DB.batch.bind(env.DB)
@@ -203,7 +203,7 @@ describe('版を足している間に、ほかの人が気づきを変えた時�
     env.DB.batch = (async (statements: D1PreparedStatement[]) => {
       if (first) {
         first = false
-        await handle(json(`/api/places/${placeId}/notices/1/light`, { lit: true }, 'PUT'), env)
+        await handle(json(`/api/places/${placeId}/notices/1/fix`, { fixed: true }, 'PUT'), env)
       }
       return batch(statements)
     }) as typeof env.DB.batch

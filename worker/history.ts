@@ -23,6 +23,9 @@ export async function recordHistory(env: Env, placeId: string, entry: Entry): Pr
   await historyStatement(env, placeId, entry).run()
 }
 
+// 6版より前の「明かりを点けた・消した」の行は、「直す!」を付けた・外した行として読む（決まり「「直す!」」。意味が同じなので）
+const legacyKinds: Record<string, HistoryKind> = { light_on: 'fix_added', light_off: 'fix_removed' }
+
 type Row = { id: number; kind: HistoryKind; notice_number: number | null; version_number: number | null; created_at: string; created_by: string }
 
 /** 変更の履歴を読む。GET /api/places/:placeId/history。新しい順の行（{ rows }）が返る */
@@ -36,7 +39,7 @@ export async function getHistory(placeId: string, env: Env): Promise<Response> {
     .all<Row>()
   const data: HistoryRow[] = rows.results.map((row) => ({
     id: row.id,
-    kind: row.kind,
+    kind: legacyKinds[row.kind] ?? row.kind,
     noticeNumber: row.notice_number,
     versionNumber: row.version_number,
     createdAt: row.created_at,

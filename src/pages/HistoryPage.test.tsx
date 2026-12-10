@@ -61,7 +61,7 @@ describe('変更の履歴に、本物の行が出る（決まり「変更の履�
       </StaticRouter>,
     )
   const rows: HistoryRow[] = [
-    { id: 3, kind: 'light_on', noticeNumber: 2, versionNumber: null, createdAt: '2026-12-10T03:02:00.000Z', createdBy: '直す人' },
+    { id: 3, kind: 'fix_added', noticeNumber: 2, versionNumber: null, createdAt: '2026-12-10T03:02:00.000Z', createdBy: '直す人' },
     { id: 2, kind: 'notice_placed', noticeNumber: 2, versionNumber: null, createdAt: '2026-12-10T03:01:00.000Z', createdBy: '見る人' },
     { id: 1, kind: 'place_created', noticeNumber: null, versionNumber: 1, createdAt: '2026-12-10T03:00:00.000Z', createdBy: '作る人' },
   ]
@@ -69,7 +69,7 @@ describe('変更の履歴に、本物の行が出る（決まり「変更の履�
   it('行が、いつ、誰が、何をしたかと一緒に、新しい順に出る', () => {
     const shown = view(rows)
     const whats = [...shown.matchAll(/data-part="row-what"[^>]*>([^<]*)</g)].map((match) => match[1])
-    expect(whats).toEqual(['明かりを点けた（気づき 2）', '気づきを置いた（気づき 2）', '場を作った（版 1）'])
+    expect(whats).toEqual(['「直す!」を付けた（気づき 2）', '気づきを置いた（気づき 2）', '場を作った（版 1）'])
     const whos = [...shown.matchAll(/data-part="row-who"[^>]*>([^<]*)</g)].map((match) => match[1])
     expect(whos).toEqual(['直す人', '見る人', '作る人'])
     expect(shown).toContain('12月10日 12:02')

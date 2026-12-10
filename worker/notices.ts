@@ -15,8 +15,10 @@ export type NoticeData = {
   word: string
   createdAt: string
   createdBy: string
-  /** 明かりが点いているか（決まり「明かり」）。置いたばかりの気づきは false */
+  /** 明かりが点いているか（決まり「明かり」）。「!」の数が 2 以上の時に点く。置いたばかりの気づきは false */
   lit: boolean
+  /** 「直す!」が付いているか（決まり「「直す!」」）。表の列 lit に入っている（6版より前の「明かりが点いた」も、そのまま「直す!」として読む） */
+  fixed: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いた時に付く「!」を 1 と数え、足された数を足す */
   bangs: number
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
@@ -74,6 +76,7 @@ type NoticeRow = {
   word: string
   created_at: string
   created_by: string
+  /** 「直す!」が付いているか（1 か 0）。列の名前は、6版より前の「明かり」のまま */
   lit: number
   /** 足された「!」の数（置いた時の「!」は入らない）。置いたばかりの時は、無い */
   added_bangs?: number
@@ -86,18 +89,25 @@ const NOTICE_COLUMNS = 'number, version_number, lines, word, created_at, created
 const NOTICE_COLUMNS_WITH_BANGS = `${NOTICE_COLUMNS},
   (SELECT COUNT(*) FROM bangs WHERE bangs.place_id = notices.place_id AND bangs.notice_number = notices.number) AS added_bangs`
 
-const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance[] = []): NoticeData => ({
-  number: row.number,
-  versionNumber: row.version_number,
-  lines: JSON.parse(row.lines) as Line[],
-  word: row.word,
-  createdAt: row.created_at,
-  createdBy: row.created_by,
-  lit: row.lit === 1,
-  bangs: 1 + (row.added_bangs ?? 0),
-  answers,
-  appearances: [{ versionNumber: row.version_number, move: stay }, ...followed],
-})
+/** 明かりが点く「!」の数（決まり「明かり」） */
+export const LIT_BANGS = 2
+
+const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance[] = []): NoticeData => {
+  const bangs = 1 + (row.added_bangs ?? 0)
+  return {
+    number: row.number,
+    versionNumber: row.version_number,
+    lines: JSON.parse(row.lines) as Line[],
+    word: row.word,
+    createdAt: row.created_at,
+    createdBy: row.created_by,
+    lit: bangs >= LIT_BANGS,
+    fixed: row.lit === 1,
+    bangs,
+    answers,
+    appearances: [{ versionNumber: row.version_number, move: stay }, ...followed],
+  }
+}
 
 /** 気づきを1つ、足された「!」の数と、答えと一緒に読む。無い時は null */
 async function readNotice(placeId: string, noticeNumber: number, env: Env): Promise<NoticeData | null> {
@@ -199,8 +209,8 @@ export async function listNotices(placeId: string, env: Env): Promise<NoticeData
 }
 
 /**
- * 場の気づきの今の様子（数・番号・明かり）を1つの文字にする式。版を足す時に、付いてくる気づきを決めてから表に入れるまでに、
- * ほかの人が気づきを置いたり、明かりを変えたりしていないかを確かめるために使う（変わっていたら、決め直す）
+ * 場の気づきの今の様子（数・番号・「直す!」。列 lit が「直す!」）を1つの文字にする式。版を足す時に、付いてくる気づきを決めてから表に入れるまでに、
+ * ほかの人が気づきを置いたり、「直す!」を変えたりしていないかを確かめるために使う（変わっていたら、決め直す）
  */
 export const NOTICE_STATE_SQL = `SELECT COUNT(*) || ':' || COALESCE(group_concat(number || '=' || lit), '') FROM (SELECT number, lit FROM notices WHERE place_id = ? ORDER BY number)`
 
@@ -230,7 +240,7 @@ export async function followStatements(
   for (const row of rows.results) {
     const onPrev: Move = { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty }
     const lines = moveLines(JSON.parse(row.lines) as Line[], onPrev)
-    const result = followNotice(prev, next, { lines, lit: row.lit === 1, anchor: readAnchor(row.anchor) })
+    const result = followNotice(prev, next, { lines, fixed: row.lit === 1, anchor: readAnchor(row.anchor) })
     if (!result.followed) continue
     const move = composeMoves(onPrev, result.move)
     statements.push(
@@ -334,40 +344,41 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   return Response.json(notice, { status: 201 })
 }
 
-/** 明かりを変える時に送る物の大きさの上限（{ "lit": true } だけなので、小さくてよい） */
-const MAX_LIGHT_BYTES = 1_000
+/** 「直す!」を変える時に送る物の大きさの上限（{ "fixed": true } だけなので、小さくてよい） */
+const MAX_FIX_BYTES = 1_000
 
 /**
- * 明かりを点ける・消す（決まり「明かり」）。PUT /api/places/:placeId/notices/:number/light
- * 本文は JSON（{ lit: true か false }）。X-Name は、点ける・消す人の名前（encodeURIComponent した物）。
- * その場を開ける人なら、誰でも、点けることも消すこともできる（気づきを置いた人でなくてよい）。
- * 道具は、解決したかどうかを確かめない（答えが無くても点く）。変えた後の気づきが返る。
+ * 「直す!」を付ける・外す（決まり「「直す!」」）。PUT /api/places/:placeId/notices/:number/fix
+ * 本文は JSON（{ fixed: true か false }）。X-Name は、付ける・外す人の名前（encodeURIComponent した物）。
+ * その場を開ける人なら、誰でも、付けることも外すこともできる（気づきを置いた人でなくてよい）。
+ * 道具は、解決したかどうかを確かめない（答えが無くても付く）。明かりは変わらない。変えた後の気づきが返る。
+ * 表は、6版より前の「明かり」の列（lit）を、そのまま使う（置き場所の表を作り直さない）
  */
-export async function setLight(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+export async function setFixed(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
   const name = readHeader(request, 'X-Name')
   if (!name) return refuse(400, 'no_name')
   if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
 
   const body = await request.arrayBuffer()
-  if (body.byteLength > MAX_LIGHT_BYTES) return refuse(413, 'too_large')
+  if (body.byteLength > MAX_FIX_BYTES) return refuse(413, 'too_large')
   let value: unknown
   try {
     value = JSON.parse(new TextDecoder().decode(body))
   } catch {
-    return refuse(400, 'bad_light')
+    return refuse(400, 'bad_fix')
   }
-  const lit = typeof value === 'object' && value !== null ? (value as { lit?: unknown }).lit : undefined
-  if (typeof lit !== 'boolean') return refuse(400, 'bad_light')
+  const fixed = typeof value === 'object' && value !== null ? (value as { fixed?: unknown }).fixed : undefined
+  if (typeof fixed !== 'boolean') return refuse(400, 'bad_fix')
 
-  // 明かりが変わった時だけ書く（今と同じ明かりを送られた時は、変えず、変更の履歴にも残さない）
+  // 変わった時だけ書く（今と同じ物を送られた時は、変えず、変更の履歴にも残さない）
   const changed = await env.DB.prepare('UPDATE notices SET lit = ? WHERE place_id = ? AND number = ? AND lit != ? RETURNING number')
-    .bind(lit ? 1 : 0, placeId, noticeNumber, lit ? 1 : 0)
+    .bind(fixed ? 1 : 0, placeId, noticeNumber, fixed ? 1 : 0)
     .first<{ number: number }>()
   if (changed) {
-    // 変更の履歴に「明かりを点けた」か「明かりを消した」を残す（決まり「変更の履歴」）
-    await recordHistory(env, placeId, { kind: lit ? 'light_on' : 'light_off', notice: noticeNumber, at: new Date().toISOString(), by: name })
-    // 点けた時だけ知らせる（消した時は、知らせない）
-    if (lit) await notifyDiscord(env, request, placeId, { kind: 'light_on', by: name, notice: noticeNumber })
+    // 変更の履歴に「「直す!」を付けた」か「「直す!」を外した」を残す（決まり「変更の履歴」）
+    await recordHistory(env, placeId, { kind: fixed ? 'fix_added' : 'fix_removed', notice: noticeNumber, at: new Date().toISOString(), by: name })
+    // 付けた時だけ知らせる（外した時は、知らせない）
+    if (fixed) await notifyDiscord(env, request, placeId, { kind: 'fix_added', by: name, notice: noticeNumber })
   }
   // 「!」の数も入れて返す。気づきが無い時は、断る
   const notice = await readNotice(placeId, noticeNumber, env)

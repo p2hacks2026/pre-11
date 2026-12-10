@@ -35,7 +35,7 @@ import type { Line, Point } from './notices.ts'
 //     結び付いた部品が分からない時（割合が同じ所に出した後）だけ、その版の上の線から決める
 //
 // 入力と出力:
-//   followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; lit: boolean; anchor?: Part | null }): FollowResult
+//   followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; fixed: boolean; anchor?: Part | null }): FollowResult
 //     prev は、それまでのいちばん新しい版。next は、新しい版。notice.lines は、prev の上での線（割合）
 //     notice.anchor は、prev の上で結び付いている部品（null は「背景だけ」。無い時は、線から決める）
 //     付いてくる時は { followed: true, move, anchor }。move は、prev の上の割合 → next の上の割合 に直す形。
@@ -139,9 +139,9 @@ export function samePart(part: Part, next: Layout): Part | null {
 const sameRatio = (): FollowResult => ({ followed: true, move: stay })
 
 /** 気づきが、新しい版に付いてくるか（入力と出力は、このファイルの頭のとおり） */
-export function followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; lit: boolean; anchor?: Part | null }): FollowResult {
-  // 明かりが点いた気づきは、付いてこず、前の版に残る
-  if (notice.lit) return { followed: false }
+export function followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; fixed: boolean; anchor?: Part | null }): FollowResult {
+  // 「直す!」が付いた気づきは、付いてこず、前の版に残る（決まり「気づきが付いてくる」）
+  if (notice.fixed) return { followed: false }
   // 画像の版と、種類が違う時は、割合が同じ所
   if (prev.kind !== 'html' || next.kind !== 'html') return sameRatio()
   // 部品の地図が無い時は、部品が分からないので、割合が同じ所

@@ -7,13 +7,13 @@ const whatOf: Record<HistoryKind, string> = {
   notice_placed: '気づきを置いた',
   answer_placed: '答えを置いた',
   bang_added: '「!」を足した',
-  light_on: '明かりを点けた',
-  light_off: '明かりを消した',
+  fix_added: '「直す!」を付けた',
+  fix_removed: '「直す!」を外した',
   version_added: '直した画面を足した',
   latest_imported: '最新を取り込んだ',
 }
 
-/** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 明かりを点けた（気づき 2）） */
+/** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 「直す!」を付けた（気づき 2）） */
 export function historyWhat(row: Pick<HistoryRow, 'kind' | 'noticeNumber' | 'versionNumber'>): string {
   const about = [row.noticeNumber !== null ? `気づき ${row.noticeNumber}` : '', row.versionNumber !== null ? `版 ${row.versionNumber}` : '']
     .filter(Boolean)

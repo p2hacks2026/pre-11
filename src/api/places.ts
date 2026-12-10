@@ -16,8 +16,10 @@ export type Notice = {
   word: string
   createdAt: string
   createdBy: string
-  /** 明かりが点いているか（決まり「明かり」）。置いたばかりの気づきは false */
+  /** 明かりが点いているか（決まり「明かり」）。「!」の数が 2 以上の時に点く。置いたばかりの気づきは false */
   lit: boolean
+  /** 「直す!」が付いているか（決まり「「直す!」」）。無い時は、付いていない物として扱う */
+  fixed?: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いたばかりの気づきは 1 */
   bangs: number
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
@@ -186,18 +188,18 @@ export async function placeNotice(placeId: string, notice: NoticeInput, name: st
   return data as Notice
 }
 
-/** 明かりを点ける（lit が true）・消す（false）。変えた後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function setLight(placeId: string, noticeNumber: number, lit: boolean, name: string): Promise<Notice> {
-  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/light`, {
+/** 「直す!」を付ける（fixed が true）・外す（false）。変えた後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
+export async function setFixed(placeId: string, noticeNumber: number, fixed: boolean, name: string): Promise<Notice> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/fix`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
       'X-Name': encodeURIComponent(name),
     },
-    body: JSON.stringify({ lit }),
+    body: JSON.stringify({ fixed }),
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
-  if (!response.ok || typeof data.lit !== 'boolean') throw new Error(data.error ?? 'failed')
+  if (!response.ok || typeof data.fixed !== 'boolean') throw new Error(data.error ?? 'failed')
   return data as Notice
 }
 
