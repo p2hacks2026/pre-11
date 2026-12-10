@@ -1,7 +1,7 @@
 import { HTML_HEAD_BYTES, HTML_SIZES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, htmlContentType, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
 import { type Layout, MAX_LAYOUT_BYTES, checkLayout } from '../shared/layout.ts'
-import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
-import { historyStatement, recordHistory } from './history.ts'
+import { NOTICE_STATE_SQL, checkSolvable, followStatements, listNotices, solveStatement } from './notices.ts'
+import { historyStatement, historyStatementIfVersion } from './history.ts'
 import { isDiscordWebhook } from '../shared/discord.ts'
 import { normalizePassword } from '../shared/password.ts'
 import { notifyDiscord } from './discord.ts'
@@ -205,13 +205,34 @@ function versionValues(upload: Upload, key: string, now: string, layout: Layout 
   ] as const
 }
 
-/** 場を作る。POST /api/places（送り方は readUpload） */
+/** 「＋」から作る時の、元の場 */
+type FromPlace = { id: string; group_id: string | null; discord_webhook: string | null }
+
+/**
+ * レビューの場の「＋」から作る時の、元の場（決まり「タブ」）。X-From-Place に、元の場の番号を入れる。
+ * 入れていない時は null（つながらない場）。その場が無い時は、400 と bad_from
+ */
+async function readFromPlace(request: Request, env: Env): Promise<FromPlace | null | Response> {
+  const fromId = request.headers.get('X-From-Place')
+  if (fromId === null) return null
+  if (!/^[a-z0-9]{16}$/.test(fromId)) return refuse(400, 'bad_from')
+  const from = await env.DB.prepare('SELECT id, group_id, discord_webhook FROM places WHERE id = ?').bind(fromId).first<FromPlace>()
+  return from ?? refuse(400, 'bad_from')
+}
+
+/**
+ * 場を作る。POST /api/places（送り方は readUpload）。
+ * X-From-Place（「＋」から作る時の、元の場の番号）を入れると、元の場とつながり、元の場の Discord の知らせ先を使う（X-Discord-Webhook は使わない）
+ */
 export async function createPlace(request: Request, env: Env): Promise<Response> {
   const upload = readUpload(request)
   if (upload instanceof Response) return upload
   // Discord の知らせ先（決まり「Discord への知らせ」）。入れていない時は、空。形が違う時は、断る
-  const discord = readHeader(request, 'X-Discord-Webhook')
-  if (discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
+  // レビューの場の「＋」から作る時は、元の場（決まり「タブ」）。元の場とつなぎ、元の場の知らせ先を、そのまま使う
+  const from = await readFromPlace(request, env)
+  if (from instanceof Response) return from
+  const discord = from ? (from.discord_webhook ?? '') : readHeader(request, 'X-Discord-Webhook')
+  if (!from && discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
 
   // GitHub から取り込んだ時は、出どころを確かめる（決まり「ファイルを選ぶ」）。端末のファイルの時は null
   const source = await checkSource(request, env, upload)
@@ -236,7 +257,14 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   try {
     await env.DB.batch([
       // 合言葉は、場を作った時に決まる（決まり「場の URL と合言葉」）
-      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password, discord_webhook) VALUES (?, ?, ?, ?, ?)').bind(placeId, now, upload.createdBy, newPassword(), discord || null),
+      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password, discord_webhook, group_id) VALUES (?, ?, ?, ?, ?, ?)').bind(
+        placeId,
+        now,
+        upload.createdBy,
+        newPassword(),
+        discord || null,
+        from ? (from.group_id ?? from.id) : null,
+      ),
       env.DB.prepare(`INSERT INTO versions (place_id, number, ${VERSION_COLUMNS}) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
         placeId,
         ...versionValues(upload, key, now, layout, source),
@@ -271,23 +299,54 @@ async function checkLatestSource(placeId: string, request: Request, env: Env, up
   return source
 }
 
+/** 版を足す時に、一緒に解決にする気づき。numbers は気づきの番号、base は、見比べた時のいちばん新しい版の番号 */
+type Solve = { numbers: number[]; base: number }
+
 /**
- * 直した画面を、新しい版として足す。POST /api/places/:placeId/versions（送り方は readUpload）（決まり「直した画面」）。
- * 版の番号は、足した順に、1 から。ファイルの置き場所は、版の番号ではなく、毎回ちがう名前にする（同時に足された時のため）。
- * 版を足す時に、それまでのいちばん新しい版に出ていた気づきが、新しい版に付いてくるかを決めて、表に入れる（決まり「気づきが付いてくる」）。
- * 版と、付いてきた気づきは、1つのまとまり（batch）で入れる。ほかの人と同時に足して番号がぶつかった時と、
- * 決めている間に、ほかの人が気づきを置いたり明かりを変えたりした時は、版を入れずに、決め直す
+ * 解決にする気づきを読む（決まり「解決」）。版が増えるのは解決の時だけなので、1つも無い時は断る。
+ * X-Solve は、気づきの番号を「,」でつないだ物。X-Base-Version は、前の画面にした版の番号
  */
-export async function addVersion(placeId: string, request: Request, env: Env): Promise<Response> {
+function readSolve(request: Request): Solve | Response {
+  const solve = (request.headers.get('X-Solve') ?? '').trim()
+  if (!solve) return refuse(400, 'no_solve')
+  const base = (request.headers.get('X-Base-Version') ?? '').trim()
+  if (!/^[1-9][0-9]{0,8}(,[1-9][0-9]{0,8}){0,999}$/.test(solve) || !/^[1-9][0-9]{0,8}$/.test(base)) return refuse(400, 'bad_solve')
+  return { numbers: [...new Set(solve.split(',').map(Number))], base: Number(base) }
+}
+
+/** 解決にできるかを確かめる。前の画面にした版がもう古い時と、ほかの人が先に解決にした時は、409 と stale_version */
+async function refuseSolve(env: Env, placeId: string, solve: Solve, latest: number): Promise<Response | null> {
+  if (latest !== solve.base) return refuse(409, 'stale_version')
+  const solvable = await checkSolvable(env, placeId, solve.numbers)
+  if (solvable === 'unknown') return refuse(400, 'bad_solve')
+  return solvable === 'solved' ? refuse(409, 'stale_version') : null
+}
+
+/**
+ * 解決にする: 修正後の画面を新しい版にして、選んだ気づきを解決にする。POST /api/places/:placeId/versions
+ * （送り方は readUpload と readSolve）（決まり「解決」「版」）。
+ * 版の番号は、足した順に、1 から。ファイルの置き場所は、版の番号ではなく、毎回ちがう名前にする（同時に足された時のため）。
+ * 解決していない残りの気づきは、新しい版に付いてくる（決まり「気づきが付いてくる」）。
+ * 版、解決、付いてきた気づき、変更の履歴は、1つのまとまり（batch）で入れる（版だけが増えて、気づきが解決にならない形を残さない）。
+ * 決めている間に、ほかの人が気づきを置いたり解決にしたりした時は、版を入れずに、決め直す。
+ * defer を渡すと、Discord への知らせは、返事を返した後に出す（解決にした人を、待たせないように）
+ */
+export async function addVersion(placeId: string, request: Request, env: Env, defer?: (work: Promise<unknown>) => void): Promise<Response> {
   const place = await env.DB.prepare('SELECT id FROM places WHERE id = ?').bind(placeId).first()
   if (!place) return refuse(404, 'not_found')
   const upload = readUpload(request)
   if (upload instanceof Response) return upload
+  const solve = readSolve(request)
+  if (solve instanceof Response) return solve
   // 出どころを添えた時は、「最新を取り込む」（決まり「最新を取り込む」）。端末のファイルの時は null
   const source = await checkLatestSource(placeId, request, env, upload)
   if (source instanceof Response) return source
   const layout = await takeLayout(upload)
   if (layout instanceof Response) return layout
+  // ファイルを置く前に、解決にできるかを確かめる（できない時に、大きいファイルを置いて片付ける事にならないように）
+  const newest = await env.DB.prepare('SELECT MAX(number) AS number FROM versions WHERE place_id = ?').bind(placeId).first<{ number: number }>()
+  const early = await refuseSolve(env, placeId, solve, newest?.number ?? 0)
+  if (early) return early
   // 中身が GitHub の側のファイルと同じかは、R2 へ流しながら測る
   const matching = source ? matchSource(upload, source, withLength) : null
 
@@ -299,6 +358,7 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
     await env.FILES.delete(key)
     return refuse(409, 'github_changed')
   }
+  const kind = source ? 'latest_imported' : 'version_added'
   let number: number
   try {
     for (let attempt = 1; ; attempt++) {
@@ -309,20 +369,31 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
       const next = prev.number + 1
       // 決める前の、気づきの様子。表に入れる時に、これと同じかを、版を入れる文の中で確かめる
       const state = await env.DB.prepare(`SELECT (${NOTICE_STATE_SQL}) AS state`).bind(placeId).first<{ state: string }>()
+      const late = await refuseSolve(env, placeId, solve, prev.number)
+      if (late) {
+        await env.FILES.delete(key)
+        return late
+      }
       const follows = await followStatements(
         env,
         placeId,
         { number: prev.number, kind: prev.kind, layout: parseLayout(prev.layout) },
         { number: next, kind: upload.isHtml ? 'html' : 'image', layout },
+        solve.numbers,
       )
       try {
-        // 気づきの様子が変わっていた時は、版を入れない（付いてきた気づきの文は、版が無いので、外のキーで失敗し、まとまりごと戻る）
+        // 気づきの様子が変わっていた時は、版を入れない（解決と履歴の文は、この版が入った時だけ変える。
+        // 付いてきた気づきの文は、版が無いので、外のキーで失敗し、まとまりごと戻る）
         const [inserted] = await env.DB.batch([
           env.DB.prepare(
             `INSERT INTO versions (place_id, number, ${VERSION_COLUMNS})
              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
           ).bind(placeId, next, ...versionValues(upload, key, now, layout, source), placeId, state?.state ?? ''),
           ...follows,
+          solveStatement(env, placeId, solve.numbers, next, upload.createdBy, key),
+          // 変更の履歴（決まり「変更の履歴」）。「直した画面を足した」か「最新を取り込んだ」と、気づきごとの「解決した」
+          historyStatementIfVersion(env, placeId, { kind, version: next, at: now, by: upload.createdBy }, next, key),
+          ...solve.numbers.map((notice) => historyStatementIfVersion(env, placeId, { kind: 'solved', notice, at: now, by: upload.createdBy }, next, key)),
         ])
         if (inserted.meta.changes === 1) {
           number = next
@@ -341,10 +412,13 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
     await env.FILES.delete(key)
     throw error
   }
-  // 変更の履歴に「直した画面を足した」か「最新を取り込んだ」を残す（決まり「変更の履歴」。版ができた後なので、ファイルは片付けない）
-  const kind = source ? 'latest_imported' : 'version_added'
-  await recordHistory(env, placeId, { kind, version: number, at: now, by: upload.createdBy })
-  await notifyDiscord(env, request, placeId, { kind, by: upload.createdBy, version: number })
+  // 版が増えた知らせと、気づきごとの「解決した」知らせ（決まり「Discord への知らせ」）
+  const notify = async () => {
+    await notifyDiscord(env, request, placeId, { kind, by: upload.createdBy, version: number })
+    for (const notice of solve.numbers) await notifyDiscord(env, request, placeId, { kind: 'solved', by: upload.createdBy, notice })
+  }
+  if (defer) defer(notify())
+  else await notify()
   return Response.json({ number }, { status: 201 })
 }
 
@@ -390,9 +464,9 @@ export async function openPlace(request: Request, env: Env): Promise<Response> {
 }
 
 export async function getPlace(placeId: string, env: Env): Promise<Response> {
-  const place = await env.DB.prepare('SELECT id, created_at, created_by, password FROM places WHERE id = ?')
+  const place = await env.DB.prepare('SELECT id, created_at, created_by, password, COALESCE(group_id, id) AS root FROM places WHERE id = ?')
     .bind(placeId)
-    .first<{ id: string; created_at: string; created_by: string; password: string | null }>()
+    .first<{ id: string; created_at: string; created_by: string; password: string | null; root: string }>()
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
@@ -401,6 +475,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
     .bind(placeId)
     .all<VersionRow>()
   const notices = await listNotices(placeId, env)
+  const tabs = await listTabs(place.root, env)
 
   return Response.json({
     id: place.id,
@@ -423,7 +498,31 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
         : {}),
     })),
     notices,
+    // つながった場ごとのタブ（決まり「タブ」）。作った順。「＋」を使っていない場では、その場の1つだけ
+    tabs,
   })
+}
+
+/**
+ * 解決していない気づきの式（notices の行に対して）。7版の仮の答えで、「直す!」が付いた気づき（列 lit が 1）を、解決した物として扱う
+ * （仕様書「まだ決めていないこと」の「7版より前に作った場の気づき」）
+ */
+export const UNRESOLVED_NOTICE_SQL = 'lit = 0'
+
+/**
+ * つながった場の、タブの並び（決まり「タブ」）。root は、つながりの最初の場。どの場から読んでも、同じ並び（作った順）。
+ * 名前は、その場の1つ目の版のファイルの名前。open は、解決していない気づきの数
+ */
+async function listTabs(root: string, env: Env): Promise<{ placeId: string; fileName: string; open: number }[]> {
+  const rows = await env.DB.prepare(
+    `SELECT p.id, v.file_name, (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.${UNRESOLVED_NOTICE_SQL}) AS open
+     FROM places p JOIN versions v ON v.place_id = p.id AND v.number = 1
+     WHERE p.id = ?1 OR p.group_id = ?1
+     ORDER BY p.created_at, p.rowid`,
+  )
+    .bind(root)
+    .all<{ id: string; file_name: string; open: number }>()
+  return rows.results.map((row) => ({ placeId: row.id, fileName: row.file_name, open: row.open }))
 }
 
 /** 版のファイルを返す。GET /api/places/:placeId/versions/:number/file */

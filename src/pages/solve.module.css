@@ -1,0 +1,335 @@
+/* 解決の、重ねて出る画面（決まり「解決」「解決した後」「見た目」）。色は4つ: 夜 #343857、紙 #EFE9DC、主 #6268CE、明かり #FFE933 */
+
+.backdrop,
+.show {
+  --night: #343857;
+  --paper: #efe9dc;
+  --main: #6268ce;
+  --light: #ffe933;
+  --ink: #22243a;
+
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: auto;
+  display: flex;
+  font-family: system-ui, sans-serif;
+}
+
+.backdrop *,
+.show * {
+  box-sizing: border-box;
+}
+
+.backdrop {
+  padding: 16px;
+  background: rgba(20, 21, 36, 0.72);
+}
+
+.pickDialog,
+.selectDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: auto;
+  padding: 20px 22px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  outline: none;
+}
+
+.pickDialog {
+  width: min(420px, 100%);
+}
+
+.selectDialog {
+  width: min(880px, 100%);
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.main,
+.sub,
+.close {
+  padding: 10px 20px;
+  border: 1.5px solid var(--main);
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.main {
+  background: var(--main);
+  color: #fff;
+}
+
+.sub {
+  background: transparent;
+  color: var(--main);
+}
+
+.main:disabled,
+.sub:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.message {
+  margin: 0;
+  color: #c62828;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.message:empty {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* 前の画面と、修正後の画面を並べる */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.figure figcaption {
+  margin-bottom: 4px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.screen {
+  position: relative;
+  max-height: 52dvh;
+  margin: 0 auto;
+  overflow: auto;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+/* HTML の版は、枠の高さが決まっているので、画面1つ分が収まる幅にする */
+.screen[data-kind='html'] {
+  max-height: none;
+  overflow: hidden;
+}
+
+.figure[data-width='phone'] .screen {
+  max-width: min(100%, calc(52dvh * 375 / 812)) !important;
+}
+
+.canvas {
+  position: relative;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 画面の上に重ねる物（電球、比べた結果の枠）。押しても何も起きない */
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bulb {
+  position: absolute;
+  line-height: 0;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+.bulb b {
+  position: absolute;
+  right: -10px;
+  bottom: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--main);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.bulb[data-chosen='true'] b {
+  background: var(--light);
+  color: var(--ink);
+}
+
+.bulb[data-chosen='true'] {
+  filter: drop-shadow(0 0 5px var(--light)) drop-shadow(0 0 2px var(--main));
+}
+
+.list {
+  flex: none;
+  max-height: 22dvh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 4px;
+  border-bottom: 1px solid rgba(34, 36, 58, 0.15);
+  cursor: pointer;
+}
+
+.list input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--main);
+}
+
+.number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--main);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.word {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 解決の演出 */
+.show {
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 18px;
+  padding: 18px;
+  background: var(--night);
+  color: var(--paper);
+  animation: appear 0.25s ease-out;
+}
+
+.shout {
+  margin: 0;
+  color: var(--light);
+  font-size: clamp(2rem, 7vw, 3.6rem);
+  text-shadow: 0 0 22px rgba(255, 233, 51, 0.6);
+  animation: shout 0.5s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) 120px minmax(0, 260px);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.stage .screen {
+  max-height: 55dvh;
+  overflow: hidden;
+}
+
+/* PC の幅の HTML は、横に広いので、並べる所を広くする */
+.stage:has([data-width='pc']) {
+  grid-template-columns: minmax(0, 440px) 100px minmax(0, 440px);
+}
+
+.shine {
+  position: relative;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 0 22px var(--light));
+  animation: shout 0.7s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+.shine svg {
+  position: relative;
+  max-width: 100%;
+}
+
+.rays {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 233, 51, 0.6) 0 8deg, transparent 8deg 22deg);
+  mask: radial-gradient(circle, transparent 34%, #000 36%, #000 60%, transparent 70%);
+  animation: spin 6s linear infinite;
+}
+
+.close {
+  border-color: var(--paper);
+  background: transparent;
+  color: var(--paper);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes shout {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 599px) {
+  /* PC の幅の HTML は、狭い端末では、縦に並べる */
+  .pair:has([data-width='pc']) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stage,
+  .stage:has([data-width='pc']) {
+    grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .rays {
+    width: 120px;
+    height: 120px;
+  }
+}

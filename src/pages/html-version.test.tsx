@@ -123,16 +123,14 @@ describe('レビューの場に、HTML の版を出す', () => {
     expect(/<iframe\b[^>]*>/.exec(view('phone'))?.[0]).toContain('width="375"')
   })
 
-  it('最初は「描く」。枠は指やマウスを受け取らず（tabindex -1）、画面は描く形', () => {
+  it('「気づきを追加」を押していない時は「触る」。枠は指やマウスを受け取る（決まり「触る」。HTML の中のボタンやリンクを押せる）', () => {
     const shown = view('phone')
-    const radio = (value: string) => shown.match(new RegExp(`<input\\b[^>]*name="mode"[^>]*value="${value}"[^>]*>`))?.[0] ?? ''
-    expect(radio('draw')).toContain('checked=""')
-    expect(radio('touch')).not.toContain('checked')
-    expect(shown).toContain('data-mode="draw"')
-    expect(/<iframe\b[^>]*>/.exec(shown)?.[0]).toContain('tabindex="-1"')
+    expect(shown).toContain('data-adding="false"')
+    expect(/<iframe\b[^>]*>/.exec(shown)?.[0]).toContain('tabindex="0"')
   })
 
   it('選んだ幅より大きくは伸ばさない', () => {
-    expect(view('phone')).toMatch(/data-part="version-screen"[^>]*style="max-width:375px"|style="max-width:375px"[^>]*data-part="version-screen"/)
+    expect(view('phone')).toContain('style="max-width:375px"')
+    expect(view('pc')).toContain('style="max-width:1280px"')
   })
 })

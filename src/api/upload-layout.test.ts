@@ -40,7 +40,7 @@ describe('HTML を送る時の、部品の地図', () => {
     for (const one of [null, big]) {
       measured.layout = one
       const calls = fakeFetch(() => Response.json({ number: 2 }, { status: 201 }))
-      await addVersion('abc123', html, '直す人', 'phone')
+      await addVersion('abc123', html, '直す人', 'phone', { numbers: [1], base: 1 })
       expect(new Headers(calls[0].init?.headers).get('X-Layout-Length')).toBeNull()
       expect(calls[0].init?.body).toBe(html)
     }

@@ -78,22 +78,29 @@ describe('決まり「Discord への知らせ」', () => {
     expect(sent).toHaveLength(0)
   })
 
-  it('答えを置いた時、「直す!」を付けた時、直した画面を足した時は、知らせが出る', async () => {
+  it('返信を置いた時、解決で版が増えた時と解決した時（気づきごと）は、知らせが出る', async () => {
     const sent = spyDiscord()
     const { env } = fakeEnv()
     const placeId = await newPlace(env, webhook)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
     await handle(json(`/${placeId}/notices/1/answers`, 'POST', { lines: [], word: '直しました' }, '作る人'), env)
-    await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: true }, '直す人'), env)
-    await handle(upload(`/${placeId}/versions`, '作る人'), env)
+    await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
+    await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
+    const adding = upload(`/${placeId}/versions`, '作る人')
+    adding.headers.set('X-Solve', '2,3')
+    adding.headers.set('X-Base-Version', '1')
+    await handle(adding, env)
     expect(sent.slice(2).map((one) => one.body.content.split('\n')[0])).toEqual([
-      '作る人 さんが、気づき 1 に答えを置きました',
-      '直す人 さんが、気づき 1 に「直す!」を付けました',
+      '作る人 さんが、気づき 1 に返信を置きました',
+      '見る人 さんが、気づき 2 を置きました',
+      '見る人 さんが、気づき 3 を置きました',
       '作る人 さんが、直した画面を足しました（版 2）',
+      '作る人 さんが、気づき 2 を解決しました',
+      '作る人 さんが、気づき 3 を解決しました',
     ])
   })
 
-  it('「!」を足した時と、「直す!」を外した時は、知らせは出ない', async () => {
+  it('「!」を足した時は、知らせは出ない', async () => {
     const sent = spyDiscord()
     const { env } = fakeEnv()
     const placeId = await newPlace(env, webhook)
@@ -101,8 +108,6 @@ describe('決まり「Discord への知らせ」', () => {
     const before = sent.length
     const bang = await handle(new Request(`${base}/${placeId}/notices/1/bangs`, { method: 'POST', headers: { 'X-Name': encodeURIComponent('別の人') } }), env)
     expect(bang.status).toBe(200)
-    const off = await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: false }, '別の人'), env)
-    expect(off.status).toBe(200)
     expect(sent).toHaveLength(before)
   })
 

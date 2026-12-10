@@ -6,8 +6,8 @@ import App from '../App.tsx'
 import { DetailView } from './DetailPage.tsx'
 import { ReviewView } from './ReviewPage.tsx'
 
-// 決まり「残る」（6版）。置いた気づき、ミニスペースの絵、答え、一言、足した版を、消す操作・変える操作は、どの画面にも無い。
-// 「直す!」が付いた後も、気づきの線と印とカードは、レビューの場に出ている
+// 決まり「残る」（7版）。置いた気づき、一言、返信、ミニメモの線、足した版を、消す操作・変える操作は、どの画面にも無い。
+// 解決した気づきは、レビューの場からは無くなるが、消えてはいない（夜の街の窓から見られる。窓は Issue #132）
 
 const lineAt = (x: number) => [{ color: '#e53935', width: 2, points: [[x, 20], [x + 5, 40]] as [number, number][] }]
 const sketch = [{ color: '#1e88e5', width: 4, points: [[0, 0], [50, 75]] as [number, number][] }]
@@ -73,7 +73,7 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
 
   it('置いた気づきと答えがあるレビューの場と、気づきの詳細にも、消す・変える操作が無い', () => {
     const place = placeWith([notice(1), notice(2, { fixed: true, lit: true, bangs: 2 })])
-    for (const html of [review(place), detail(place, '1'), detail(place, '2')]) {
+    for (const html of [review(place), detail(place, '2')]) {
       const controls = controlsOf(html)
       expect(controls.length).toBeGreaterThan(0)
       for (const word of forbidden) expect(controls.filter((text) => text.includes(word)), word).toEqual([])
@@ -89,65 +89,45 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
       )
     const place = placeWith([notice(1), notice(2, { fixed: true, lit: true, bangs: 2 })])
 
-    // レビューの場: 履歴・版を足す・最新を取り込む・印・カードの電球と「!」・描く道具（「1つ戻す」は、置く前の線だけを消す。review-undo.test.ts）
+    // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」（カードのボタンは、後の Issue が足す）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'add-version', 'version-file', 'import-latest', 'import-login', 'new-version-notice', 'mark', 'card-bulb', 'card-add-bang', 'undo', 'place-notice', 'input:radio']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
-    expect(cards).toHaveLength(2)
-    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-add-bang', 'card-bulb'])
+    expect(cards).toHaveLength(1)
+    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-select', 'card-solve'])
 
-    // 気づきの詳細: 閉じる・「!」を足す・「直す!」を付ける／外す・答えを描いて置く。置いた答えの所には、押せる物が無い
-    for (const id of ['1', '2']) {
-      const detailHtml = detail(place, id)
-      const detailAllowed = ['close', 'add-bang', 'fix-on', 'fix-off', 'draw-answer', 'word', 'place-answer']
-      expect(partsOf(detailHtml).filter((part) => !detailAllowed.includes(part))).toEqual([])
-      const answers = /data-part="answers"[\s\S]*?<\/ol>/.exec(detailHtml)?.[0] ?? ''
-      expect(answers).toContain('直します')
-      expect(partsOf(answers)).toEqual([])
-    }
+    // 気づきの詳細: 閉じる、だけ。返信の所には、押せる物が無い
+    const detailHtml = detail(place, '2')
+    expect(partsOf(detailHtml)).toEqual(['close'])
+    const answers = /data-part="answers"[\s\S]*?<\/ol>/.exec(detailHtml)?.[0] ?? ''
+    expect(answers).toContain('直します')
+    expect(partsOf(answers)).toEqual([])
   })
 
-  it('気づきの詳細で、置いた気づきの一言と線と絵は、文字と絵として出るだけ。書き込める欄は、答えの一言の1つだけ', () => {
-    const html = detail(placeWith([notice(1)]), '1')
+  it('気づきの詳細で、置いた気づきの一言と絵は、文字と絵として出るだけ。書き込める欄は無い', () => {
+    const html = detail(placeWith([notice(1, { fixed: true })]), '1')
     expect(html).toMatch(/data-part="notice-word"[^>]*>一言 1</)
-    // 書き込める欄（input と textarea）は、答えの一言（data-part="word"）だけ
-    const fields = html.match(/<(input|textarea)\b[^>]*>/g) ?? []
-    expect(fields).toHaveLength(1)
-    expect(fields[0]).toContain('data-part="word"')
+    expect(html.match(/<(input|textarea)\b[^>]*>/g)).toBeNull()
     // 置いた絵を、なぞって描き足す所（置く前のミニスペース）は出ない
     expect(html).not.toContain('data-part="sketch-area"')
   })
 })
 
-describe('「直す!」が付いた後も、気づきの線と印とカードは、レビューの場に出ている（決まり「残る」・AT-3）', () => {
-  const marksOf = (html: string) => html.match(/<a\b[^>]*data-part="mark"[^>]*>/g) ?? []
+describe('解決した気づきは、レビューの場からは無くなるが、消えてはいない（決まり「残る」・AT-3）', () => {
+  const bulbsOf = (html: string) => html.match(/<button\b[^>]*data-part="bulb"[^>]*>/g) ?? []
   const cardsOf = (html: string) => html.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
-  const linesOf = (html: string) => (html.match(/data-part="line"/g) ?? []).length
 
-  it('いちばん新しい版で「直す!」を付けた気づきも、線・印・カード（一言と絵）が出る。明かりが点いていても同じ', () => {
-    for (const more of [{ fixed: true }, { fixed: true, lit: true, bangs: 2 }]) {
-      const html = review(placeWith([notice(1, more)]))
-      const [mark] = marksOf(html)
-      expect(mark).toContain('data-notice="1"')
-      expect(mark).toContain('data-fixed="true"')
-      expect(linesOf(html)).toBe(1)
-      const [card] = cardsOf(html)
-      expect(card).toContain('data-notice="1"')
-      expect(card).toMatch(/data-part="card-word"[^>]*>一言 1</)
-      expect(card).toContain('data-part="sketch"')
-    }
+  it('解決した気づき（7版より前の「直す!」が付いた物も）の電球とカードは、レビューの場に出ない。灯った明かりの数には数える', () => {
+    const html = review(placeWith([notice(1, { fixed: true }), notice(2)]))
+    expect(bulbsOf(html).map((bulb) => /data-notice="(\d+)"/.exec(bulb)?.[1])).toEqual(['2'])
+    expect(cardsOf(html)).toHaveLength(1)
+    expect(/data-part="lit-count"[^>]*>(\d+)</.exec(html)?.[1]).toBe('1')
   })
 
-  it('「直す!」を付けた後に版を足すと、その気づきは前の版に残り、線・印・カードが、前の版の所に出る', () => {
-    const fixed = notice(1, { fixed: true, appearances: [{ versionNumber: 1, move: { sx: 1, sy: 1, tx: 0, ty: 0 } }] })
-    const html = review(placeWith([fixed], [version(1), version(2)]))
-    const [first, latest] = html.split('data-part="version"').slice(1)
-    expect(marksOf(first)).toHaveLength(1)
-    expect(marksOf(first)[0]).toContain('data-fixed="true"')
-    expect(linesOf(first)).toBe(1)
-    expect(cardsOf(first)).toHaveLength(1)
-    expect(marksOf(latest)).toHaveLength(0)
-    expect(cardsOf(latest)).toHaveLength(0)
+  it('解決した気づきも、場の中に残っていて、気づきの詳細を開くと、一言と答えが出る', () => {
+    const html = detail(placeWith([notice(1, { fixed: true })]), '1')
+    expect(html).toMatch(/data-part="notice-word"[^>]*>一言 1</)
+    expect(html).toContain('直します')
   })
 })

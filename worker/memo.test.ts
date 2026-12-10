@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MEMO_MAX_LINES } from '../shared/notices.ts'
 import { handle } from './index.ts'
-import { fakeEnv } from './testing/fakes.ts'
+import { fakeEnv, solving } from './testing/fakes.ts'
 
 // 決まり「ミニメモ」の受け口: カードの「かく」で描いた線を、「のせる」で、その気づきのミニメモに足す。足すだけで、消せない。200本まで。
 
@@ -158,7 +158,7 @@ describe('決まり「ミニメモ」（受け口）', () => {
       new Request(`${base}/${placeId}/versions`, {
         method: 'POST',
         body: png,
-        headers: { 'Content-Type': 'image/png', 'Content-Length': String(png.byteLength), 'X-File-Name': 'a2.png', 'X-Name': encodeURIComponent('直す人') },
+        headers: { 'Content-Type': 'image/png', 'Content-Length': String(png.byteLength), 'X-File-Name': 'a2.png', 'X-Name': encodeURIComponent('直す人'), ...solving(env, placeId) },
       }),
       env,
     )

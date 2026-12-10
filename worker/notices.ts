@@ -23,6 +23,10 @@ export type NoticeData = {
   fixed: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いた時に付く「!」を 1 と数え、足された数を足す */
   bangs: number
+  /** 解決した時にできた版の番号（決まり「解決」）。解決していない時と、7版より前の「直す!」の気づきは null */
+  solvedVersion: number | null
+  /** 解決した人が入れた名前（決まり「名前の出方」）。解決していない時は null */
+  solvedBy: string | null
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: AnswerData[]
   /**
@@ -82,15 +86,21 @@ type NoticeRow = {
   created_by: string
   /** 「直す!」が付いているか（1 か 0）。列の名前は、6版より前の「明かり」のまま */
   lit: number
+  solved_version: number | null
+  solved_by: string | null
   /** 足された「!」の数（置いた時の「!」は入らない）。置いたばかりの時は、無い */
   added_bangs?: number
 }
 
 /** 気づきを読む時の列 */
-const NOTICE_COLUMNS = 'number, version_number, lines, word, sketch, created_at, created_by, lit'
+const BASE_COLUMNS = 'number, version_number, lines, word, sketch, created_at, created_by, lit, solved_version'
+const NOTICE_COLUMNS = `${BASE_COLUMNS}, solved_by`
 
 /** 気づきを、足された「!」の数と一緒に読む時の列（SELECT で使う） */
-const NOTICE_COLUMNS_WITH_BANGS = `${NOTICE_COLUMNS},
+const NOTICE_COLUMNS_WITH_BANGS = `${BASE_COLUMNS},
+  -- 7版より前に「直す!」を付けた気づきの「解決した人」は、変更の履歴の、いちばん新しい「直す!」を付けた行の人
+  COALESCE(solved_by, (SELECT created_by FROM history WHERE history.place_id = notices.place_id AND history.notice_number = notices.number
+    AND history.kind IN ('fix_added', 'light_on') ORDER BY history.id DESC LIMIT 1)) AS solved_by,
   (SELECT COUNT(*) FROM bangs WHERE bangs.place_id = notices.place_id AND bangs.notice_number = notices.number) AS added_bangs`
 
 /** 明かりが点く「!」の数（決まり「明かり」） */
@@ -109,6 +119,9 @@ const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance
     lit: bangs >= LIT_BANGS,
     fixed: row.lit === 1,
     bangs,
+    // 解決を外した（6版の「直す!」を外した）気づきには、解決の版と人を付けない
+    solvedVersion: row.lit === 1 ? row.solved_version : null,
+    solvedBy: row.lit === 1 ? row.solved_by : null,
     answers,
     appearances: [{ versionNumber: row.version_number, move: stay }, ...followed],
   }
@@ -232,7 +245,8 @@ export const NOTICE_STATE_SQL = `SELECT COUNT(*) || ':' || COALESCE(group_concat
 
 /**
  * 新しい版ができた時に、付いてくる気づきを、表に入れる文（決まり「気づきが付いてくる」）。
- * prev は、それまでのいちばん新しい版、next は新しい版。prev に出ている気づきの1つずつで、shared/follow.ts の followNotice を使う。
+ * prev は、それまでのいちばん新しい版、next は新しい版。解決していない気づきの全部（solving の、今解決にする物は除く）の
+ * 1つずつで、shared/follow.ts の followNotice を使う。
  * 付いてきた気づきの、新しい版の上での動かし方は、「置いた版 → prev」と「prev → next」をつなげた物
  */
 export async function followStatements(
@@ -240,23 +254,26 @@ export async function followStatements(
   placeId: string,
   prev: VersionShape & { number: number },
   next: VersionShape & { number: number },
+  solving: number[] = [],
 ): Promise<D1PreparedStatement[]> {
-  // prev に出ている気づき。置いた版が prev の物と、prev に付いてきていた物（prev の上で結び付いた部品も読む）
+  // 解決していない気づきと、その気づきが、最後に出た所（付いてきた版の行。置いた版にしか出ていない時は、行が無い）。
+  // 6版で「付いてこなかった」気づきは、最後に出た版が prev より前。レビューの場では、同じ割合の所に出ているので、prev の上もその所とする
   const rows = await env.DB.prepare(
-    `SELECT number, lines, lit, 1.0 AS sx, 1.0 AS sy, 0.0 AS tx, 0.0 AS ty, NULL AS anchor FROM notices WHERE place_id = ? AND version_number = ?
-     UNION ALL
-     SELECT n.number, n.lines, n.lit, v.sx, v.sy, v.tx, v.ty, v.anchor FROM notice_versions v
-       JOIN notices n ON n.place_id = v.place_id AND n.number = v.notice_number
-       WHERE v.place_id = ? AND v.version_number = ?
-     ORDER BY number`,
+    `SELECT n.number, n.lines, n.version_number, v.version_number AS shown_on, v.sx, v.sy, v.tx, v.ty, v.anchor FROM notices n
+       LEFT JOIN notice_versions v ON v.place_id = n.place_id AND v.notice_number = n.number
+         AND v.version_number = (SELECT MAX(version_number) FROM notice_versions WHERE place_id = n.place_id AND notice_number = n.number)
+     WHERE n.place_id = ? AND n.lit = 0 AND n.number NOT IN (SELECT value FROM json_each(?))
+     ORDER BY n.number`,
   )
-    .bind(placeId, prev.number, placeId, prev.number)
-    .all<{ number: number; lines: string; lit: number; sx: number; sy: number; tx: number; ty: number; anchor: string | null }>()
+    .bind(placeId, JSON.stringify(solving))
+    .all<{ number: number; lines: string; version_number: number; shown_on: number | null; sx: number; sy: number; tx: number; ty: number; anchor: string | null }>()
   const statements: D1PreparedStatement[] = []
   for (const row of rows.results) {
-    const onPrev: Move = { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty }
+    const onPrev: Move = row.shown_on === null ? stay : { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty }
     const lines = moveLines(JSON.parse(row.lines) as Line[], onPrev)
-    const result = followNotice(prev, next, { lines, fixed: row.lit === 1, anchor: readAnchor(row.anchor) })
+    // 結び付いた部品は、prev に出ている時だけ使う（出ていなかった物は、prev の上の所から決める）
+    const anchor = (row.shown_on ?? row.version_number) === prev.number ? readAnchor(row.anchor) : undefined
+    const result = followNotice(prev, next, { lines, fixed: false, anchor })
     if (!result.followed) continue
     const move = composeMoves(onPrev, result.move)
     statements.push(
@@ -273,6 +290,27 @@ export async function followStatements(
     )
   }
   return statements
+}
+
+/**
+ * 気づきを解決にする文（決まり「解決」）。版 version が、このファイル（fileKey）で入った時だけ変える（版を足すのと同じ batch に入れる）。
+ * 番号の並びは、JSON の1つの値で渡す（D1 の文に付けられる値の数に、上限があるため）
+ */
+export function solveStatement(env: Env, placeId: string, numbers: number[], version: number, by: string, fileKey: string): D1PreparedStatement {
+  return env.DB.prepare(
+    `UPDATE notices SET lit = 1, solved_version = ?, solved_by = ?
+     WHERE place_id = ? AND number IN (SELECT value FROM json_each(?))
+       AND EXISTS (SELECT 1 FROM versions WHERE place_id = ? AND number = ? AND file_key = ?)`,
+  ).bind(version, by, placeId, JSON.stringify(numbers), placeId, version, fileKey)
+}
+
+/** numbers の気づきが、全部、この場にあって、解決していないか。無い番号がある時は 'unknown'、解決した物がある時は 'solved' */
+export async function checkSolvable(env: Env, placeId: string, numbers: number[]): Promise<'ok' | 'unknown' | 'solved'> {
+  const rows = await env.DB.prepare('SELECT lit FROM notices WHERE place_id = ? AND number IN (SELECT value FROM json_each(?))')
+    .bind(placeId, JSON.stringify(numbers))
+    .all<{ lit: number }>()
+  if (rows.results.length !== numbers.length) return 'unknown'
+  return rows.results.some((row) => row.lit === 1) ? 'solved' : 'ok'
 }
 
 /** 表に入れた、結び付いた部品を読む。'null' は背景だけ（null）。無い時と、読めない時は、分からない（undefined） */
@@ -358,48 +396,6 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice, { status: 201 })
-}
-
-/** 「直す!」を変える時に送る物の大きさの上限（{ "fixed": true } だけなので、小さくてよい） */
-const MAX_FIX_BYTES = 1_000
-
-/**
- * 「直す!」を付ける・外す（決まり「「直す!」」）。PUT /api/places/:placeId/notices/:number/fix
- * 本文は JSON（{ fixed: true か false }）。X-Name は、付ける・外す人の名前（encodeURIComponent した物）。
- * その場を開ける人なら、誰でも、付けることも外すこともできる（気づきを置いた人でなくてよい）。
- * 道具は、解決したかどうかを確かめない（答えが無くても付く）。明かりは変わらない。変えた後の気づきが返る。
- * 表は、6版より前の「明かり」の列（lit）を、そのまま使う（置き場所の表を作り直さない）
- */
-export async function setFixed(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
-  const name = readHeader(request, 'X-Name')
-  if (!name) return refuse(400, 'no_name')
-  if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
-
-  const body = await request.arrayBuffer()
-  if (body.byteLength > MAX_FIX_BYTES) return refuse(413, 'too_large')
-  let value: unknown
-  try {
-    value = JSON.parse(new TextDecoder().decode(body))
-  } catch {
-    return refuse(400, 'bad_fix')
-  }
-  const fixed = typeof value === 'object' && value !== null ? (value as { fixed?: unknown }).fixed : undefined
-  if (typeof fixed !== 'boolean') return refuse(400, 'bad_fix')
-
-  // 変わった時だけ書く（今と同じ物を送られた時は、変えず、変更の履歴にも残さない）
-  const changed = await env.DB.prepare('UPDATE notices SET lit = ? WHERE place_id = ? AND number = ? AND lit != ? RETURNING number')
-    .bind(fixed ? 1 : 0, placeId, noticeNumber, fixed ? 1 : 0)
-    .first<{ number: number }>()
-  if (changed) {
-    // 変更の履歴に「「直す!」を付けた」か「「直す!」を外した」を残す（決まり「変更の履歴」）
-    await recordHistory(env, placeId, { kind: fixed ? 'fix_added' : 'fix_removed', notice: noticeNumber, at: new Date().toISOString(), by: name })
-    // 付けた時だけ知らせる（外した時は、知らせない）
-    if (fixed) await notifyDiscord(env, request, placeId, { kind: 'fix_added', by: name, notice: noticeNumber })
-  }
-  // 「!」の数も入れて返す。気づきが無い時は、断る
-  const notice = await readNotice(placeId, noticeNumber, env)
-  if (!notice) return refuse(404, 'not_found')
-  return Response.json(notice)
 }
 
 /**
