@@ -27,12 +27,18 @@ describe('画面「GitHub から選ぶ」', () => {
   })
 
   it('リポジトリに書き込む操作（コミット、PR を作る）のボタンは、出ない', () => {
-    // 押せる物は、「GitHub でログイン」「取り込む」「閉じる」の3つだけ
-    const buttons = html.match(/<button\b[^>]*>[^<]*<\/button>/g) ?? []
-    expect(buttons).toHaveLength(2)
-    expect(html.match(/<a\b/g) ?? []).toHaveLength(1)
-    for (const text of ['コミット', 'プルリク', 'PR', 'push', 'プッシュ']) {
-      expect(html, text).not.toContain(text)
+    // 押せる物（button と a）の名前を、中の部品の有る無しに関わらず読む。名前は、この3つだけ
+    const controls = [...html.matchAll(/<(button|a)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((match) =>
+      match[2].replace(/<[^>]*>/g, '').trim(),
+    )
+    expect(controls.sort()).toEqual(['GitHub でログイン', '取り込む', '閉じる'].sort())
+    expect(html.match(/<(button|a)\b/g) ?? []).toHaveLength(3)
+  })
+
+  it('動きがまだ無い見本は、押せない（押せるのは「閉じる」だけ）', () => {
+    for (const part of ['login', 'repos', 'branch', 'files', 'import']) {
+      expect(html, part).toMatch(new RegExp(`<[a-z]+\\b[^>]*data-part="${part}"[^>]*\\bdisabled=""`))
     }
+    expect(html).not.toMatch(/<a\b[^>]*data-part="close"[^>]*disabled/)
   })
 })
