@@ -1,0 +1,43 @@
+/* 決まり「取り組む」の見た目。札は、主の色の地に白い文字（絵の「◯◯さん取り組み中」）。
+   色は、決まり「見た目」の4つ（夜 #343857・紙 #EFE9DC・主 #6268CE・明かり #FFE933）。 */
+
+.wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.start,
+.tag,
+.stop {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.start {
+  border: 1.5px solid #6268ce;
+  background: #efe9dc;
+  color: #343857;
+}
+
+.tag {
+  border: 0;
+  background: #6268ce;
+  color: #fff;
+  font-weight: 700;
+}
+
+.stop {
+  border: 1.5px solid #343857;
+  background: #fff;
+  color: #343857;
+}
+
+.start:disabled,
+.stop:disabled {
+  opacity: 0.5;
+}
