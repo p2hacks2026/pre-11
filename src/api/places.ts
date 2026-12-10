@@ -1,4 +1,4 @@
-import { HTML_TYPE, type HtmlWidth } from '../../shared/files.ts'
+import { HTML_TYPE, type HtmlWidth, fileTypeOf } from '../../shared/files.ts'
 import type { Line, NoticeInput } from '../../shared/notices.ts'
 
 // Worker の /api/places を呼ぶ所。
@@ -49,11 +49,12 @@ export async function createPlace(file: File, name: string, signal?: AbortSignal
     method: 'POST',
     signal,
     headers: {
-      'Content-Type': file.type,
+      // ブラウザが種類を付けなかった .html も、HTML として送る
+      'Content-Type': fileTypeOf(file),
       // ヘッダーには日本語をそのまま入れられないので、URL 用の形に直して送る
       'X-File-Name': encodeURIComponent(file.name),
       'X-Name': encodeURIComponent(name),
-      ...(file.type === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
+      ...(fileTypeOf(file) === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
     },
     body: file,
   })

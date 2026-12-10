@@ -1,4 +1,4 @@
-import { HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
+import { HTML_HEAD_BYTES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, htmlContentType, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
 import { listNotices } from './notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
@@ -129,10 +129,12 @@ export async function getVersionFile(placeId: string, versionNumber: number, env
   if (!file) return refuse(404, 'not_found')
 
   const isHtml = version.content_type === HTML_TYPE
+  // HTML は、文字コードの書き込みがあればそれに従い、無ければ UTF-8 として読ませる
+  const head = isHtml ? await env.FILES.get(version.file_key, { range: { offset: 0, length: HTML_HEAD_BYTES } }) : null
+  const contentType = head ? htmlContentType(new Uint8Array(await head.arrayBuffer())) : version.content_type
   return new Response(file.body, {
     headers: {
-      // HTML は、文字化けしないように UTF-8 として読ませる
-      'Content-Type': isHtml ? `${HTML_TYPE}; charset=utf-8` : version.content_type,
+      'Content-Type': contentType,
       // HTML は、ほかの人が作った物なので、閉じた所（このサイトとは別の、名前の無い場所）で動かす。
       // このサイトの名前や、端末が覚えた物を、HTML の中から読めないようにする。直に開いた時も同じ
       ...(isHtml ? { 'Content-Security-Policy': 'sandbox allow-scripts' } : {}),

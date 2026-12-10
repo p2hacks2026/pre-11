@@ -22,6 +22,25 @@ export const HTML_SIZES: Record<HtmlWidth, { width: number; height: number }> = 
   pc: { width: 1280, height: 800 },
 }
 
+/** 選んだファイルの種類。ブラウザが種類を付けなかった .html と .htm は、HTML として扱う */
+export function fileTypeOf(file: { type: string; name?: string }): string {
+  if (file.type) return file.type
+  return /\.html?$/i.test(file.name ?? '') ? HTML_TYPE : ''
+}
+
+/** HTML の頭から、文字コードの書き込みを探す長さ（HTML の決まりでも、頭の 1024 バイトの中に書く） */
+export const HTML_HEAD_BYTES = 1024
+
+/**
+ * HTML を出す時の種類。文字コードを書いてある HTML（Shift_JIS など）は、その書き込みに従う。
+ * 書いていない HTML は、UTF-8 として読む（文字化けしないように）
+ */
+export function htmlContentType(head: Uint8Array): string {
+  const text = new TextDecoder('windows-1252').decode(head.subarray(0, HTML_HEAD_BYTES))
+  const declared = /<meta\b[^>]*charset/i.test(text) || head[0] === 0xef || head[0] === 0xfe || head[0] === 0xff
+  return declared ? HTML_TYPE : `${HTML_TYPE}; charset=utf-8`
+}
+
 /** 送られた幅の語が、決めた物か */
 export function isHtmlWidth(value: string): value is HtmlWidth {
   return value === 'phone' || value === 'pc'

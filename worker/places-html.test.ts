@@ -87,6 +87,20 @@ describe('HTML の版を置く（決まり「HTML の置き方」）', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(html)
   })
 
+  it('文字コードを書いてある HTML は、UTF-8 と決めつけずに返す（書き込みに従わせる）', async () => {
+    const { env } = fakeEnv()
+    const sjis = new TextEncoder().encode('<html><head><meta charset="Shift_JIS"></head><body>a</body></html>')
+    const request = new Request('https://example.test/api/places', {
+      method: 'POST',
+      body: sjis,
+      headers: { 'Content-Type': 'text/html', 'Content-Length': String(sjis.byteLength), 'X-File-Name': 'a.html', 'X-Name': 'a', 'X-Html-Width': 'phone' },
+    })
+    const { placeId } = (await (await handle(request, env)).json()) as { placeId: string }
+    const response = await handle(get(`/api/places/${placeId}/versions/1/file`), env)
+    expect(response.headers.get('Content-Type')).toBe('text/html')
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(sjis)
+  })
+
   it('画像のファイルには、sandbox を付けない', async () => {
     const { env } = fakeEnv()
     const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1])

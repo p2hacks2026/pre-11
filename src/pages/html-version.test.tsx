@@ -3,6 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Place, createPlace } from '../api/places.ts'
 import App from '../App.tsx'
+import { fileTypeOf, htmlContentType } from '../../shared/files.ts'
 import { refuseReason } from './new-place.ts'
 import { ReviewView } from './ReviewPage.tsx'
 
@@ -21,6 +22,14 @@ describe('新しく始めるで、HTML を選ぶ', () => {
     expect(refuseReason({ size: 10, type: 'text/html' })).toBeNull()
   })
 
+  it('ブラウザが種類を付けなかった .html と .htm も、HTML として受け取る。ほかの物は受け取らない', () => {
+    expect(refuseReason({ size: 10, type: '', name: '画面.HTML' })).toBeNull()
+    expect(fileTypeOf({ type: '', name: '画面.htm' })).toBe('text/html')
+    expect(fileTypeOf({ type: '', name: '資料.txt' })).toBe('')
+    expect(fileTypeOf({ type: '', name: 'xhtml' })).toBe('')
+    expect(refuseReason({ size: 10, type: '', name: '資料.txt' })).toBe('画像か HTML を選んでください')
+  })
+
   it('「HTML を選ぶ」で、HTML のファイルを選べる', () => {
     const input = /<input\b[^>]*data-part="html-file"[^>]*>/.exec(html)?.[0] ?? ''
     expect(input).toContain('type="file"')
@@ -31,6 +40,18 @@ describe('新しく始めるで、HTML を選ぶ', () => {
     const radio = (value: string) => html.match(new RegExp(`<input\\b[^>]*value="${value}"[^>]*>`))?.[0] ?? ''
     expect(radio('phone')).toContain('checked=""')
     expect(radio('pc')).not.toContain('checked')
+  })
+})
+
+describe('HTML の文字コード', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
+  it('文字コードを書いていない HTML は、UTF-8 として読む', () => {
+    expect(htmlContentType(bytes('<!doctype html><p>こんにちは</p>'))).toBe('text/html; charset=utf-8')
+    expect(htmlContentType(bytes('<metadata>charset</metadata>'))).toBe('text/html; charset=utf-8')
+  })
+  it('文字コードを書いてある HTML（Shift_JIS など）は、その書き込みに従う', () => {
+    expect(htmlContentType(bytes('<html><head><meta charset="Shift_JIS">'))).toBe('text/html')
+    expect(htmlContentType(bytes('<META http-equiv="Content-Type" content="text/html; charset=Shift_JIS">'))).toBe('text/html')
   })
 })
 
@@ -50,6 +71,13 @@ describe('HTML の場を作る（createPlace）', () => {
     await createPlace(file, '作る人', undefined, 'pc')
     expect(new Headers(calls[0].headers).get('X-Html-Width')).toBe('pc')
     expect(new Headers(calls[0].headers).get('Content-Type')).toBe('text/html')
+  })
+
+  it('ブラウザが種類を付けなかった .html も、HTML として送り、幅を送る', async () => {
+    const calls = fakeFetch()
+    await createPlace(new File(['<p>a</p>'], '画面.html'), '作る人', undefined, 'phone')
+    expect(new Headers(calls[0].headers).get('Content-Type')).toBe('text/html')
+    expect(new Headers(calls[0].headers).get('X-Html-Width')).toBe('phone')
   })
 
   it('画像の時は、幅を送らない', async () => {
@@ -81,7 +109,9 @@ describe('レビューの場に、HTML の版を出す', () => {
     const shown = view('pc')
     const frame = /<iframe\b[^>]*>/.exec(shown)?.[0] ?? ''
     expect(frame).toContain('data-part="version-html"')
-    expect(frame).toContain('src="/api/places/abc123/versions/1/file"')
+    // 場の番号の入った URL は、枠に渡さない（端末の中だけの URL にしてから出す）。どこから開いたかも渡さない
+    expect(frame).not.toContain('abc123')
+    expect(frame).toContain('referrerPolicy="no-referrer"')
     // allow-same-origin を付けない（HTML の中から、このサイトの名前で動けない）
     expect(frame).toContain('sandbox="allow-scripts"')
     expect(frame).not.toContain('allow-same-origin')
