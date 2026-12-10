@@ -375,7 +375,7 @@ export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProp
           </div>
           <div>
             <dt>場の合言葉</dt>
-            <dd data-part="place-password">--------</dd>
+            <dd data-part="place-password">{place?.password ?? '--------'}</dd>
           </div>
         </dl>
         <dl className={styles.counts}>
