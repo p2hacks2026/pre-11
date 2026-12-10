@@ -49,12 +49,19 @@ async function filledPlace(env: Env) {
   return { placeId, base }
 }
 
-/** 場で読める物の全部（場、履歴、版のファイル） */
+/** 場で読める物の全部（場、履歴、版のファイル）。どれも読める（200）事も、ここで確かめる */
 async function snapshot(env: Env, placeId: string) {
   const base = `/api/places/${placeId}`
-  const place = await json(await handle(get(base), env))
-  const history = await json(await handle(get(`${base}/history`), env))
-  const files = await Promise.all([1, 2].map(async (number) => [...new Uint8Array(await (await handle(get(`${base}/versions/${number}/file`), env)).arrayBuffer())]))
+  const read = async (path: string) => {
+    const response = await handle(get(path), env)
+    expect({ path, status: response.status }).toEqual({ path, status: 200 })
+    return response
+  }
+  const place = await json(await read(base))
+  const history = await json(await read(`${base}/history`))
+  const files = await Promise.all([1, 2].map(async (number) => [...new Uint8Array(await (await read(`${base}/versions/${number}/file`)).arrayBuffer())]))
+  // 版のファイルは、送った物そのもの（断った返事を、ファイルとして比べないように）
+  expect(files).toEqual([[...png], [...png2]])
   return { place, history, files }
 }
 
@@ -146,7 +153,8 @@ describe('置いた物は、消せない・変えられない（決まり「残�
 })
 
 describe('日が変わっても、開き直すと出る（決まり「残る」）', () => {
-  it('作った次の日にも、1年後にも、合言葉で開き直すと、版・気づき・答え・履歴・版のファイルが、前と同じに出る（手元の時計を進めて確かめる）', async () => {
+  // 手元の時計を進めて、時刻で消す・隠す処理が Worker に無い事を見る（置き場所の D1・R2 の設定は、ここでは見られない）
+  it('時計を次の日と1年後に進めても、合言葉で開き直すと、版・気づき・答え・履歴・版のファイルが、前と同じに出る', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-10T23:50:00+09:00'))
     const { env } = fakeEnv()
@@ -166,35 +174,65 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
     }
   })
 
-  it('D1 の表には、消える期限も、行を消す仕掛け（トリガー）も無い。場・版・気づき・答え・「!」・履歴を消す文も、Worker に無い', () => {
+  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは「直す!」の列だけ', () => {
     const migrations = readdirSync('migrations')
       .filter((name) => name.endsWith('.sql'))
       .map((name) => readFileSync(`migrations/${name}`, 'utf8').replace(/--.*$/gm, ''))
       .join('\n')
-    expect(migrations).not.toMatch(/\bTRIGGER\b/i)
-    expect(migrations).not.toMatch(/\bDELETE\b/i)
-    // 期限の列は、GitHub でログインした印（github_logins）にだけある。置いた物の表には無い
-    const expiring = [...migrations.matchAll(/CREATE TABLE\s+(\w+)\s*\(([^;]*?)\);/gi)].filter(([, , body]) => /expire|ttl/i.test(body)).map(([, table]) => table)
-    expect(expiring).toEqual(['github_logins'])
+    // 置いた物の表は、GitHub でログインした印（github_logins。期限が来たら消してよい）のほかの、全部の表
+    const tables = [...migrations.matchAll(/CREATE TABLE(?: IF NOT EXISTS)?\s+(\w+)/gi)].map(([, table]) => table)
+    const kept = tables.filter((table) => table !== 'github_logins')
+    expect(kept).toEqual(expect.arrayContaining(['places', 'versions', 'notices']))
+    const keptPattern = kept.join('|')
 
-    const sources = readdirSync('worker')
-      .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
+    // 期限の列は、置いた物の表には無い（後から ALTER TABLE で足した列も見る）
+    const expiring = migrations
+      .split(';')
+      .filter((statement) => /expire|ttl/i.test(statement))
+      .map((statement) => /(?:CREATE TABLE(?: IF NOT EXISTS)?|ALTER TABLE|ON)\s+(\w+)/i.exec(statement)?.[1] ?? statement.trim())
+    expect(expiring.filter((table) => !tables.includes(table) || kept.includes(table))).toEqual([])
+
+    // 置いた物の表の行を、消す・書き換える文と仕掛け（トリガーの中も含む）は、マイグレーションにも Worker にも無い
+    const sources = readdirSync('worker', { recursive: true, encoding: 'utf8' })
+      .map((name) => name.replaceAll('\\', '/'))
+      .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && !name.startsWith('testing/'))
       .map((name) => readFileSync(`worker/${name}`, 'utf8'))
       .join('\n')
-    expect([...sources.matchAll(/DELETE FROM\s+(\w+)/gi)].map(([, table]) => table)).toEqual(['github_logins'])
-    // 書き換えるのは、「直す!」の列（表の名前は lit）だけ
-    expect([...sources.matchAll(/UPDATE\s+(\w+)\s+SET\s+(\w+)/gi)].map(([, table, column]) => `${table}.${column}`)).toEqual(['notices.lit'])
-    expect(sources).not.toMatch(/INSERT OR REPLACE|ON CONFLICT|REPLACE INTO/i)
+    for (const [where, text] of [['migrations', migrations], ['worker', sources]]) {
+      const removing = new RegExp(`(?:DELETE\\s+FROM|DROP\\s+TABLE(?:\\s+IF\\s+EXISTS)?|REPLACE\\s+INTO|INSERT\\s+OR\\s+REPLACE\\s+INTO)\\s+(?:${keptPattern})\\b`, 'gi')
+      expect([...text.matchAll(removing)].map(([found]) => `${where}: ${found}`)).toEqual([])
+      expect([...text.matchAll(/ON\s+CONFLICT[^;'`]*DO\s+UPDATE/gi)].map(([found]) => `${where}: ${found}`)).toEqual([])
+    }
+    expect([...migrations.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET`, 'gi'))].map(([found]) => found)).toEqual([])
+    // Worker が書き換えるのは、「直す!」の列（表の名前は lit）だけ。SET から WHERE の手前までの、全部の列を見る
+    const updated = [...sources.matchAll(new RegExp(`UPDATE\\s+(${keptPattern})\\s+SET\\s+([\\s\\S]*?)\\s+WHERE\\b`, 'gi'))].flatMap(([, table, set]) =>
+      [...set.matchAll(/(\w+)\s*=/g)].map(([, column]) => `${table}.${column}`),
+    )
+    expect([...new Set(updated)]).toEqual(['notices.lit'])
+    // WHERE の無い UPDATE（上で拾えない形）も、置いた物の表には無い
+    const allUpdates = [...sources.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET\\b`, 'gi'))].length
+    expect(allUpdates).toBe(updated.length)
   })
 
-  it('R2 に置く時に、消える期限を付けない。R2 のファイルを消すのは、版にならなかった（断った・失敗した）ファイルを片付ける時だけ', async () => {
-    const { env, FILES } = fakeEnv()
+  it('R2 に置く時に、消える期限を付けない。版を足して、断られた時と、途中で失敗した時は、その時のファイルだけを片付け、前の版のファイルは残る', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { env, DB, FILES } = fakeEnv()
     const put = vi.spyOn(FILES, 'put')
-    const remove = vi.spyOn(FILES, 'delete')
-    await filledPlace(env)
-    expect(put).toHaveBeenCalledTimes(2)
-    for (const [, , options] of put.mock.calls) expect(Object.keys(options ?? {})).toEqual(['httpMetadata'])
-    expect(remove).not.toHaveBeenCalled()
+    const { placeId, base } = await filledPlace(env)
+    const before = await snapshot(env, placeId)
     expect(FILES.files.size).toBe(2)
+    for (const [, , options] of put.mock.calls) expect(Object.keys(options ?? {}).filter((key) => /expir|ttl|lifecycle/i.test(key))).toEqual([])
+
+    // 中身が名乗った種類と違う（PNG と言って PNG でない）時は、断られる
+    const notPng = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect((await handle(upload(`${base}/versions`, notPng), env)).status).toBe(415)
+    // 版を表に入れる所で失敗した時は、500
+    vi.spyOn(DB, 'batch').mockRejectedValueOnce(new Error('表に入れられなかった'))
+    expect((await handle(upload(`${base}/versions`, png), env)).status).toBe(500)
+
+    // どちらも、R2 に置いたその時のファイルだけが片付き、前の 2 つの版のファイルは、読める
+    expect(put).toHaveBeenCalledTimes(4)
+    expect(FILES.files.size).toBe(2)
+    expect(await snapshot(env, placeId)).toEqual(before)
   })
 })

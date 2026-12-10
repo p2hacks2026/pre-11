@@ -80,6 +80,34 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
     }
   })
 
+  // 言葉で探すだけだと、「除去」のような言い方の消すボタンを見逃すので、押せる物を、部品の名前で、決まった物だけに限る
+  it('置いた物があるレビューの場と、気づきの詳細で、押せる物は、決まった物だけ。カードと答えには、消す・変える物を置かない', () => {
+    /** 押せる物（ボタン・リンク・入力の欄）の部品の名前。名前の無い入力の欄は、type を出す */
+    const partsOf = (html: string) =>
+      (html.match(/<(button|a|input|textarea|select)\b[^>]*>/g) ?? []).map(
+        (tag) => /data-part="([^"]*)"/.exec(tag)?.[1] ?? `${/^<(\w+)/.exec(tag)?.[1]}:${/type="([^"]*)"/.exec(tag)?.[1] ?? ''}`,
+      )
+    const place = placeWith([notice(1), notice(2, { fixed: true, lit: true, bangs: 2 })])
+
+    // レビューの場: 履歴・版を足す・最新を取り込む・印・カードの電球と「!」・描く道具（「1つ戻す」は、置く前の線だけを消す。review-undo.test.ts）
+    const reviewHtml = review(place)
+    const reviewAllowed = ['history', 'add-version', 'version-file', 'import-latest', 'import-login', 'new-version-notice', 'mark', 'card-bulb', 'card-add-bang', 'undo', 'place-notice', 'input:radio']
+    expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
+    const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
+    expect(cards).toHaveLength(2)
+    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-add-bang', 'card-bulb'])
+
+    // 気づきの詳細: 閉じる・「!」を足す・「直す!」を付ける／外す・答えを描いて置く。置いた答えの所には、押せる物が無い
+    for (const id of ['1', '2']) {
+      const detailHtml = detail(place, id)
+      const detailAllowed = ['close', 'add-bang', 'fix-on', 'fix-off', 'draw-answer', 'word', 'place-answer']
+      expect(partsOf(detailHtml).filter((part) => !detailAllowed.includes(part))).toEqual([])
+      const answers = /data-part="answers"[\s\S]*?<\/ol>/.exec(detailHtml)?.[0] ?? ''
+      expect(answers).toContain('直します')
+      expect(partsOf(answers)).toEqual([])
+    }
+  })
+
   it('気づきの詳細で、置いた気づきの一言と線と絵は、文字と絵として出るだけ。書き込める欄は、答えの一言の1つだけ', () => {
     const html = detail(placeWith([notice(1)]), '1')
     expect(html).toMatch(/data-part="notice-word"[^>]*>一言 1</)
