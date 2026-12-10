@@ -123,6 +123,15 @@ describe('レビューの場に、HTML の版を出す', () => {
     expect(/<iframe\b[^>]*>/.exec(view('phone'))?.[0]).toContain('width="375"')
   })
 
+  it('最初は「描く」。枠は指やマウスを受け取らず（tabindex -1）、画面は描く形', () => {
+    const shown = view('phone')
+    const radio = (value: string) => shown.match(new RegExp(`<input\\b[^>]*name="mode"[^>]*value="${value}"[^>]*>`))?.[0] ?? ''
+    expect(radio('draw')).toContain('checked=""')
+    expect(radio('touch')).not.toContain('checked')
+    expect(shown).toContain('data-mode="draw"')
+    expect(/<iframe\b[^>]*>/.exec(shown)?.[0]).toContain('tabindex="-1"')
+  })
+
   it('選んだ幅より大きくは伸ばさない', () => {
     expect(view('phone')).toMatch(/data-part="version-screen"[^>]*style="max-width:375px"|style="max-width:375px"[^>]*data-part="version-screen"/)
   })

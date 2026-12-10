@@ -411,11 +411,21 @@
   display: block;
   border: 0;
   transform-origin: 0 0;
-  /* いまは、なぞると線が出る。枠の中のボタンを押せるようにするのは、決まり「描くと触る」 */
+  /* 「描く」の時は、枠は指やマウスを受け取らない（なぞると線が出る）。「触る」の時は、下の .touchable で受け取る */
   pointer-events: none;
 }
 
 /* スマホの幅の HTML の版は、カードもその幅にする */
 .version.phoneVersion {
   width: min(100%, 391px);
+}
+
+/* 「触る」の時（決まり「描くと触る」）。なぞると、面が送られる。HTML の中のボタンやリンクを押せる */
+.screen.touching {
+  cursor: auto;
+  touch-action: auto;
+}
+
+.html.touchable {
+  pointer-events: auto;
 }

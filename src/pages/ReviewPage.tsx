@@ -1,4 +1,4 @@
-import { type PointerEvent, memo, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type PointerEvent, memo, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { type Notice, type Place, placeNotice } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
@@ -112,6 +112,17 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   // 色と太さは、最初に選ばれている物。選べるようにするのは、決まり「ペン」
   const pen = { color: penColors[0].color, width: penWidths[0].width }
 
+  // 「描く」と「触る」（決まり「描くと触る」）。「触る」の時は、線は出ず、なぞると面が送られ、HTML の中を押せる。
+  // 「触る」から「描く」に切り替えると、HTML を最初の状態に戻す（読み直す）。送った位置は、そのまま残る
+  const [mode, setMode] = useState<'draw' | 'touch'>('draw')
+  const [resetKey, setResetKey] = useState(0)
+  function chooseMode(event: ChangeEvent<HTMLInputElement>) {
+    const next = event.target.value === 'touch' ? 'touch' : 'draw'
+    if (next === mode) return
+    if (next === 'draw') setResetKey((key) => key + 1)
+    setMode(next)
+  }
+
   // 版の画像が出るまでは、描けない
   const [shownImage, setShownImage] = useState('')
   const canDraw = canDrawOn(loading, firstVersion?.fileUrl, shownImage)
@@ -156,6 +167,8 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
 
   function startLine(event: PointerEvent<HTMLDivElement>) {
+    // 「触る」の時は、線を出さない
+    if (mode === 'touch') return
     const started = send({
       type: 'down',
       pointerId: event.pointerId,
@@ -227,7 +240,8 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
             <span>{`明かり ${litCount}`}</span>
           </h2>
           <div
-            className={firstVersion ? `${styles.screen} ${styles.hasImage}` : styles.screen}
+            className={[styles.screen, firstVersion ? styles.hasImage : '', mode === 'touch' ? styles.touching : ''].filter(Boolean).join(' ')}
+            data-mode={mode}
             // HTML は、選んだ幅より大きくはしない（スマホの幅の HTML を、PC で大きく伸ばさない）
             style={htmlWidth ? { maxWidth: HTML_SIZES[htmlWidth].width } : undefined}
             data-part="version-screen"
@@ -240,7 +254,14 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
             onPointerLeave={(event) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) })}
           >
             {firstVersion && htmlWidth && (
-              <VersionHtml src={firstVersion.fileUrl} width={htmlWidth} title={`版 1 の画面（${firstVersion.fileName}）`} onLoad={() => setShownImage(firstVersion.fileUrl)} />
+              <VersionHtml
+                src={firstVersion.fileUrl}
+                width={htmlWidth}
+                title={`版 1 の画面（${firstVersion.fileName}）`}
+                touchable={mode === 'touch'}
+                resetKey={resetKey}
+                onLoad={() => setShownImage(firstVersion.fileUrl)}
+              />
             )}
             {firstVersion && !htmlWidth && (
               <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
@@ -284,11 +305,11 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
           <fieldset className={styles.group} data-part="mode">
             <legend>描くと触る</legend>
             <label>
-              <input type="radio" name="mode" value="draw" defaultChecked />
+              <input type="radio" name="mode" value="draw" checked={mode === 'draw'} onChange={chooseMode} />
               描く
             </label>
             <label>
-              <input type="radio" name="mode" value="touch" />
+              <input type="radio" name="mode" value="touch" checked={mode === 'touch'} onChange={chooseMode} />
               触る
             </label>
           </fieldset>
