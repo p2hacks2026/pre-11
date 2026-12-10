@@ -81,6 +81,8 @@ describe('「のせる」の後', () => {
     expect(afterPostFailed({ lines: [a], stroke: null }, [a], 'memo_full').lines).toEqual([])
     expect(afterPostFailed({ lines: [a], stroke: null }, [a], 'failed').lines).toEqual([a])
     expect(postFailedMessage('failed')).toBe('描いた線を、のせられませんでした')
+    expect(postFailedMessage('solved')).toBe('この気づきは、もう解決しています')
+    expect(afterPostFailed({ lines: [a], stroke: null }, [a], 'solved').lines).toEqual([])
   })
 })
 

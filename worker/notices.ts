@@ -421,7 +421,8 @@ export async function addBang(placeId: string, noticeNumber: number, request: Re
  * 本文は JSON（{ lines }）。X-Name は、描く人の名前（encodeURIComponent した物）。その場を開ける人なら、誰でも描き足せる。
  * 線は、そのミニメモに足すだけ（消せない。消しゴムは、紙の色の太い線を足す物）。ミニメモの絵は、気づきの sketch に入っている
  * （6版の「ミニスペース」の絵も、そのまま、ミニメモの絵として読む）。
- * 足すと 200 本を超える時（と、絵が大きすぎる時）は、どの線も足さず、409 と memo_full。足した後の気づきが返る。
+ * 足すと 200 本を超える時（と、絵が大きすぎる時）は、どの線も足さず、409 と memo_full。解決した気づきには足せず、409 と solved。
+ * 足した後の気づきが返る。
  * 変更の履歴に「ミニメモに描いた」を残す。Discord には知らせない
  */
 export async function addMemo(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
@@ -451,12 +452,13 @@ export async function addMemo(placeId: string, noticeNumber: number, request: Re
   const now = new Date().toISOString()
   const updated = await env.DB.prepare(
     `UPDATE notices SET sketch = CASE WHEN json_array_length(sketch) = 0 THEN ?1 ELSE substr(sketch, 1, length(sketch) - 1) || ',' || substr(?1, 2) END
-     WHERE place_id = ?2 AND number = ?3 AND json_array_length(sketch) + ?4 <= ?5 AND length(lines) + length(word) + length(sketch) + length(?1) <= ?6
+     WHERE place_id = ?2 AND number = ?3 AND lit = 0 AND json_array_length(sketch) + ?4 <= ?5 AND length(lines) + length(word) + length(sketch) + length(?1) <= ?6
      RETURNING number`,
   )
     .bind(added, placeId, noticeNumber, checked.lines.length, MEMO_MAX_LINES, MEMO_MAX_BYTES)
     .first<{ number: number }>()
-  if (!updated) return refuse(409, 'memo_full')
+  // 解決した気づきには、足せない（古い画面から押した時。「たしかに」と返信と同じ）
+  if (!updated) return refuse(409, (await readNotice(placeId, noticeNumber, env))?.fixed ? 'solved' : 'memo_full')
   // 変更の履歴に「ミニメモに描いた」を残す（決まり「変更の履歴」。知らせは出さない）
   await recordHistory(env, placeId, { kind: 'memo_drawn', notice: noticeNumber, at: now, by: name })
   const notice = await readNotice(placeId, noticeNumber, env)
@@ -472,6 +474,7 @@ const MAX_WORK_BYTES = 1_000
  * 本文は JSON（{ working: true か false }）。X-Name は、押した人の名前（encodeURIComponent した物）。
  * true で「◯◯さん取り組み中」（◯◯ は押した人の名前）の札が付く。もう札が付いている時は、変えない（先に押した人の札のまま）。
  * false で札を外す。その場を開ける人なら、誰でも外せる（札の人でなくてよい）。
+ * 解決した気づきでは変えられず、409 と solved。
  * 変わった時だけ、変更の履歴に「取り組み始めた」「取り組みをやめた」を残す。Discord には知らせない。変えた後の気づきが返る
  */
 export async function setWorking(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
@@ -492,10 +495,10 @@ export async function setWorking(placeId: string, noticeNumber: number, request:
 
   // 札が無い時だけ付け、札がある時だけ外す（同時に押されても、先に押した人の札になり、履歴も1行だけ残る）
   const changed = working
-    ? await env.DB.prepare('UPDATE notices SET working_by = ? WHERE place_id = ? AND number = ? AND working_by IS NULL RETURNING number')
+    ? await env.DB.prepare('UPDATE notices SET working_by = ? WHERE place_id = ? AND number = ? AND lit = 0 AND working_by IS NULL RETURNING number')
         .bind(name, placeId, noticeNumber)
         .first<{ number: number }>()
-    : await env.DB.prepare('UPDATE notices SET working_by = NULL WHERE place_id = ? AND number = ? AND working_by IS NOT NULL RETURNING number')
+    : await env.DB.prepare('UPDATE notices SET working_by = NULL WHERE place_id = ? AND number = ? AND lit = 0 AND working_by IS NOT NULL RETURNING number')
         .bind(placeId, noticeNumber)
         .first<{ number: number }>()
   if (changed) {
@@ -504,5 +507,7 @@ export async function setWorking(placeId: string, noticeNumber: number, request:
   }
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
+  // 解決した気づきの札は、変えられない（古い画面から押した時。「たしかに」と返信と同じ）
+  if (!changed && notice.fixed) return refuse(409, 'solved')
   return Response.json(notice)
 }

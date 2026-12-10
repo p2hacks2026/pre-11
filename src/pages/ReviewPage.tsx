@@ -28,10 +28,13 @@ import { solveMessages } from './review-solve.ts'
 import SolveFlow, { type Solved } from './SolveFlow.tsx'
 import SolveShow from './SolveShow.tsx'
 import { useCardTalk } from './use-card-talk.ts'
+import { useWork } from './use-work.ts'
 import { usePlace } from './use-place.ts'
 import { useRefresh } from './use-refresh.ts'
 import { versionSource } from './version-source.ts'
 import VersionHtml from './VersionHtml.tsx'
+import { withWorking } from './work.ts'
+import WorkTag, { WorkStartButton } from './WorkTag.tsx'
 
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
@@ -120,9 +123,11 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const talk = useCardTalk(place?.id, placePath)
   // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、「ひろげる」にも、詳細にも、これを重ねて出す）
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
+  // 「取り組む」の札（決まり「取り組む」）
+  const working = useWork({ placeId: place?.id, placePath, source: place?.notices, say: talk.say })
   const notices = useMemo(
-    () => (place ? withPostedSketches(mergeTalk(added.reduce(addNotice, place.notices), talk.updates), postedSketches) : []),
-    [place, added, talk.updates, postedSketches],
+    () => (place ? withWorking(withPostedSketches(mergeTalk(added.reduce(addNotice, place.notices), talk.updates), postedSketches), working.changes, place.notices) : []),
+    [place, added, talk.updates, postedSketches, working.changes],
   )
   // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）
   const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
@@ -363,8 +368,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const isHot = hot === notice.number
     return (
       <li key={notice.number} className={styles.card} data-part="card" data-notice={notice.number} data-hot={isHot}>
-        {/* 「取り組み中」などの札の置き場所 */}
-        <div className={styles.cardTags} data-part="card-tags" />
+        {/* 「取り組み中」の札の置き場所 */}
+        <div className={styles.cardTags} data-part="card-tags">
+          {notice.workingBy && <WorkTag workingBy={notice.workingBy} onStop={() => void working.change(notice.number, false)} busy={working.isBusy(notice.number)} />}
+        </div>
         <button type="button" className={styles.cardBody} data-part="card-select" onClick={() => pressCard(notice.number)} aria-pressed={isHot}>
           <span className={styles.cardHead}>
             <span className={styles.cardNumber} data-part="card-number">
@@ -387,6 +394,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             かく
           </button>
           <OpenButton notice={notice} talk={talk} disabled={!place || putting} />
+          {!notice.workingBy && (
+            <WorkStartButton className={talkStyles.tool} onStart={() => void working.change(notice.number, true)} disabled={!place || putting || working.isBusy(notice.number)} />
+          )}
           <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
             解決
           </button>

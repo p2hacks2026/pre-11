@@ -1,4 +1,5 @@
 import { MEMO_FULL_MESSAGE } from '../api/places.ts'
+import { talkMessages } from './card-talk.ts'
 import type { Drawing, Line, Pen } from './review-lines.ts'
 
 // 決まり「ミニメモ」: カードの「かく」で出る、みんなで描き足せる絵。ペンの色は5つ、消しゴムは、紙の色の太い線。
@@ -70,13 +71,14 @@ export function afterPosted(drawing: Drawing, sent: Line[]): Drawing {
 /** のせられなかった時の文。reason は、Worker が返した error の語 */
 export function postFailedMessage(reason: string): string {
   if (reason === 'memo_full') return MEMO_FULL_MESSAGE
+  if (reason === 'solved') return talkMessages.solved
   return '描いた線を、のせられませんでした'
 }
 
 /**
- * のせられなかった時の、描いた線。200本を超えた時は、もう足せないので、描いた線を消す（その「のせる」の線は、どれも足されない）。
+ * のせられなかった時の、描いた線。200本を超えた時と、もう解決していた時は、足せないので、描いた線を消す（その「のせる」の線は、どれも足されない）。
  * ほかの時（通信が切れた時など）は、もう一度「のせる」を押せるように、残す
  */
 export function afterPostFailed(drawing: Drawing, sent: Line[], reason: string): Drawing {
-  return reason === 'memo_full' ? afterPosted(drawing, sent) : drawing
+  return reason === 'memo_full' || reason === 'solved' ? afterPosted(drawing, sent) : drawing
 }

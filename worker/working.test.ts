@@ -119,6 +119,18 @@ describe('決まり「取り組む」（受け口）', () => {
     expect((await historyOf(env, placeId)).filter((row) => row.kind.startsWith('work_')).map((row) => row.kind)).toEqual(['work_started'])
   })
 
+  it('解決した気づきの札は、変えられない（409 と solved。履歴も増えない）', async () => {
+    const { env } = fakeEnv()
+    const placeId = await placeWithNotice(env)
+    await env.DB.prepare('UPDATE notices SET lit = 1 WHERE place_id = ? AND number = 1').bind(placeId).run()
+    const before = await historyOf(env, placeId)
+    const refused = await handle(work(placeId, true, 'Aさん'), env)
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: 'solved' })
+    expect(await workingOf(env, placeId)).toBeNull()
+    expect(await historyOf(env, placeId)).toEqual(before)
+  })
+
   it('形が違う時は 400 と bad_work、名前が無い時は 400、無い気づきは 404', async () => {
     const { env } = fakeEnv()
     const placeId = await placeWithNotice(env)
