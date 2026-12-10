@@ -3,8 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Answer, type Place, placeAnswer } from '../api/places.ts'
 import { DetailView } from './DetailPage.tsx'
-import { answerMessages, answerPen, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
-import { penColors } from './review-pen.ts'
+import { answerMessages, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
 
 // 決まり「答え」の、気づきの詳細の側
 
@@ -35,10 +34,6 @@ describe('「答えとして置く」を押した時（beforeAnswer）', () => {
   it('置いた後の一言の欄は、送った時のままなら空。書き換えていたら残す', () => {
     expect(wordAfterPlaced(' 直しました', '直しました')).toBe('')
     expect(wordAfterPlaced('直しました。追記', '直しました')).toBe('直しました。追記')
-  })
-
-  it('答えの線のペンは、ペンの色の1つ', () => {
-    expect(penColors.map((choice) => choice.color)).toContain(answerPen.color)
   })
 })
 

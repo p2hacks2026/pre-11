@@ -6,7 +6,7 @@ import { GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, beforeCreate, githubChoiceOf, githubPlaceholder, messages, refuseReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, messages, newPath, refuseReason, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
@@ -14,10 +14,13 @@ import styles from './new-page.module.css'
 // HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせ先を入れて作ると、決まり「Discord への知らせ」で、知らせが出る。
 // GitHub から選んだファイルは、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、ファイルの場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
+// レビューの場の「＋」から来た時（`?from=元の場`）は、できた場が元の場とつながる（決まり「タブ」）。Discord の欄は出さず、元の場の知らせ先を使う。「戻る」は、元のレビューの場へ。
 
 export default function NewPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  // レビューの場の「＋」から来た時の、元の場（決まり「タブ」）。来ていない時は null
+  const from = fromPlaceOf(location.search)
   const imageInput = useRef<HTMLInputElement>(null)
   const htmlInput = useRef<HTMLInputElement>(null)
   // HTML の出る幅（決まり「HTML の置き方」）。最初は、スマホの幅
@@ -53,14 +56,14 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
-    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', discord)
+    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', from ? '' : discord)
     if (step.do === 'show') {
       setMessage(step.message)
       return
     }
     if (step.do === 'go') {
       // 名前を入れたら、この画面に戻る
-      navigate(step.to, { state: { from: '/new' } })
+      navigate(step.to, { state: { from: newPath(from) } })
       return
     }
     const controller = new AbortController()
@@ -76,7 +79,7 @@ export default function NewPage() {
         if (reason) throw new CreatePlaceError(reason === messages.tooLarge ? 'too_large' : 'unsupported_type')
       }
       if (!sendFile) throw new CreatePlaceError('failed')
-      const placeId = await createPlace(sendFile, step.name, controller.signal, htmlWidth, discord, github)
+      const placeId = await createPlace(sendFile, step.name, controller.signal, htmlWidth, from ? '' : discord, github, from)
       if (controller.signal.aborted) return
       navigate(reviewPath(placeId))
     } catch (error) {
@@ -112,7 +115,7 @@ export default function NewPage() {
             HTML を選ぶ
           </button>
           <input ref={htmlInput} type="file" accept={`${HTML_TYPE},.html,.htm`} hidden data-part="html-file" onChange={chooseFile} />
-          <Link to="/github" className={styles.linkButton} data-part="choose-github">
+          <Link to={from ? `/github?from=${from}` : '/github'} className={styles.linkButton} data-part="choose-github">
             GitHub から取り込む
           </Link>
         </section>
@@ -138,26 +141,29 @@ export default function NewPage() {
           </label>
         </fieldset>
 
-        <label className={styles.field}>
-          Discord の知らせ先
-          <input
-            type="url"
-            name="discord"
-            data-part="discord"
-            placeholder="https://discord.com/api/webhooks/…"
-            autoComplete="off"
-            value={discord}
-            onChange={(event) => setDiscord(event.target.value)}
-            disabled={creating}
-          />
-        </label>
+        {/* 「＋」から来た時は、出さない（元の場の知らせ先を使う。決まり「Discord への知らせ」） */}
+        {!from && (
+          <label className={styles.field}>
+            Discord の知らせ先
+            <input
+              type="url"
+              name="discord"
+              data-part="discord"
+              placeholder="https://discord.com/api/webhooks/…"
+              autoComplete="off"
+              value={discord}
+              onChange={(event) => setDiscord(event.target.value)}
+              disabled={creating}
+            />
+          </label>
+        )}
 
         <p className={styles.message} role="alert" data-part="message">
           {message}
         </p>
 
         <section className={styles.actions} aria-label="進む・戻る">
-          <Link to="/" className={`${styles.linkButton} ${styles.back}`} data-part="back">
+          <Link to={backPath(from)} className={`${styles.linkButton} ${styles.back}`} data-part="back">
             戻る
           </Link>
           <button type="button" className={styles.create} data-part="create-place" onClick={create} disabled={creating}>
