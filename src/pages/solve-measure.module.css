@@ -43,25 +43,26 @@
   }
 }
 
-/* 枠は、変わった所の外側に描く（中身にかぶらないように） */
+/* 枠は、変わった所の外側に描く（中身にかぶらないように）。画面の端では、はみ出すと切れるので、内側に描く */
 .area {
-  position: absolute;
-  animation: appear 0.35s ease-out both;
-}
+  --grow: 4px;
 
-.area::before {
-  content: '';
   position: absolute;
-  inset: -4px;
+  top: max(0px, calc(var(--y) - var(--grow)));
+  right: max(0px, calc(var(--r) - var(--grow)));
+  bottom: max(0px, calc(var(--b) - var(--grow)));
+  left: max(0px, calc(var(--x) - var(--grow)));
   border: 2px solid var(--light);
   border-radius: 4px;
   box-shadow:
     0 0 0 1px var(--night),
     inset 0 0 0 1px var(--night);
+  animation: appear 0.35s ease-out both;
 }
 
-.area[data-noticed='true']::before {
-  inset: -7px;
+.area[data-noticed='true'] {
+  --grow: 7px;
+
   border-width: 5px;
   box-shadow:
     0 0 0 1.5px var(--night),
@@ -81,12 +82,15 @@
   }
 }
 
+/* 札は、枠の上。上の端では、画面の中に残す。横は、四角が右にあるほど、札を左へ寄せて、はみ出さないようにする */
 .label {
+  --lift: 25px;
+
   position: absolute;
   z-index: 1;
-  bottom: 100%;
-  left: -4px;
-  margin-bottom: 6px;
+  top: max(0px, calc(var(--y) - var(--lift)));
+  left: var(--x);
+  transform: translateX(calc(var(--x) * -1));
   padding: 1px 6px;
   border-radius: 3px;
   background: var(--night);
@@ -96,19 +100,8 @@
   white-space: nowrap;
 }
 
-.area[data-noticed='true'] .label {
-  margin-bottom: 9px;
-}
-
-.label[data-right='true'] {
-  right: -4px;
-  left: auto;
-}
-
-.label[data-below='true'] {
-  top: 100%;
-  bottom: auto;
-  margin-top: 6px;
+.label[data-noticed='true'] {
+  --lift: 28px;
 }
 
 .note {

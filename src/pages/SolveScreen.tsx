@@ -18,34 +18,47 @@ type Props = {
   children?: ReactNode
   /** 見えている所に重ねる物（なぞる線）。中身を送っても、動かない */
   overlay?: ReactNode
+  /** 画面の中身が出た時（画像を読めなかった時も） */
+  onShown?: () => void
 }
 
 const noop = () => {}
 
-export default function SolveScreen({ side, caption, src, kind, htmlWidth, touchable = false, children, overlay }: Props) {
+export default function SolveScreen({ side, caption, src, kind, htmlWidth, touchable = false, children, overlay, onShown = noop }: Props) {
   const width = kind === 'html' ? (htmlWidth ?? 'phone') : undefined
   const layer = (
     <div className={styles.layer} data-part={`solve-layer-${side}`}>
       {children}
     </div>
   )
+  const screen = (
+    <div className={styles.screen} data-kind={kind} style={width ? { maxWidth: HTML_SIZES[width].width } : undefined}>
+      {src && width && (
+        <VersionHtml key={src} src={src} width={width} title={`${caption}の画面`} touchable={touchable} resetKey={0} onLoad={onShown}>
+          {layer}
+        </VersionHtml>
+      )}
+      {src && !width && (
+        <div className={styles.canvas}>
+          <img className={styles.image} src={src} alt={`${caption}の画面`} draggable={false} onLoad={onShown} onError={onShown} />
+          {layer}
+        </div>
+      )}
+      {width && overlay}
+    </div>
+  )
   return (
     <figure className={styles.figure} data-part={`solve-${side}`} data-width={width}>
       <figcaption>{caption}</figcaption>
-      <div className={styles.screen} data-kind={kind} style={width ? { maxWidth: HTML_SIZES[width].width } : undefined}>
-        {src && width && (
-          <VersionHtml key={src} src={src} width={width} title={`${caption}の画面`} touchable={touchable} resetKey={0} onLoad={noop}>
-            {layer}
-          </VersionHtml>
-        )}
-        {src && !width && (
-          <div className={styles.canvas}>
-            <img className={styles.image} src={src} alt={`${caption}の画面`} draggable={false} />
-            {layer}
-          </div>
-        )}
-        {overlay}
-      </div>
+      {/* 画像の画面は、中身を送れるので、線は、送れる所の外に重ねる */}
+      {!width && overlay !== undefined ? (
+        <div className={styles.view}>
+          {screen}
+          {overlay}
+        </div>
+      ) : (
+        screen
+      )}
     </figure>
   )
 }

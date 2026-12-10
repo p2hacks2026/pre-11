@@ -42,11 +42,16 @@ export type SolveCompare = {
   note: ReactNode
   /** 修正後の画面の、見えている所に重ねる物（なぞる線）。中身を送っても、動かない */
   sweep: ReactNode
+  /** 修正後の画面が出たら呼ぶ。線は、ここから引き始める */
+  onAfterShown: () => void
   /** 比べた結果（shared/candidates.ts の compareVersions の形）。比べている間と、失敗した時は null */
   comparison: Comparison | null
   /** 比べている間は true */
   measuring: boolean
 }
+
+/** 修正後の画面が出るのを待つ長さ。過ぎたら、線を引き始める */
+const SHOWN_WAIT_MS = 8_000
 
 /** 画像を比べるのを待つ長さ。過ぎたら、比べるのをやめる（候補は空になる） */
 const IMAGE_WAIT_MS = 30_000
@@ -110,12 +115,20 @@ export function useSolveCompare({ before, after, bulbs }: CompareInput): SolveCo
   const comparison = current?.comparison ?? null
 
   const mismatch = (before.kind === 'html' ? 'html' : 'image') !== after.kind
+  // 線は、修正後の画面が出てから引く（出たと分からない時も、しばらくしたら引く）
+  const [visible, setVisible] = useState<AfterScreen | null>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(after), SHOWN_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [after])
+  const ready = visible === after
   // 線は、修正後の画面ごとに、1回だけ
   const [swept, setSwept] = useState<AfterScreen | null>(null)
   useEffect(() => {
+    if (!ready) return
     const timer = setTimeout(() => setSwept(after), SWEEP_MS)
     return () => clearTimeout(timer)
-  }, [after])
+  }, [after, ready])
   const sweeping = !mismatch && swept !== after
   // 気づきが増えて比べ直している間は、前の結果の枠を出したままにする
   const shown = done && done.before === before && done.after === after ? done.comparison : undefined
@@ -128,7 +141,8 @@ export function useSolveCompare({ before, after, bulbs }: CompareInput): SolveCo
     beforeLayer: frames('prev'),
     afterLayer: frames('next'),
     note: createElement(MeasureNote, { measure }),
-    sweep: sweeping ? createElement(Sweep) : null,
+    sweep: sweeping && ready ? createElement(Sweep) : null,
+    onAfterShown: () => setVisible(after),
     comparison,
     measuring: current === null,
   }

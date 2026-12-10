@@ -138,6 +138,7 @@
   max-width: min(100%, calc(52dvh * 375 / 812)) !important;
 }
 
+.view,
 .canvas {
   position: relative;
 }

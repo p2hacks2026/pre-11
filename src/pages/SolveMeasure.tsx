@@ -1,3 +1,4 @@
+import { type CSSProperties, Fragment } from 'react'
 import type { ChangedArea } from '../../shared/candidates.ts'
 import { type Measure, SWEEP_MS, areaLabels, noteLines } from './solve-measure.ts'
 import styles from './solve-measure.module.css'
@@ -13,25 +14,30 @@ export function Sweep() {
   )
 }
 
-/** 変わった所の枠。位置は、画面の中身の左上からの割合（%）。気づきがある所は、太い線 */
+const percent = (value: number) => `${Math.max(0, Math.min(100, value))}%`
+
+/** 変わった所の枠と札。位置は、画面の中身の左上からの割合（%）。気づきがある所は、太い線。画面の端では、内側に描く（CSS） */
 export function AreaFrames({ areas }: { areas: ChangedArea[] }) {
-  return areas.map(({ box, reason, notices }, index) => (
-    <span
-      key={index}
-      className={styles.area}
-      style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.width}%`, height: `${box.height}%` }}
-      data-part="solve-area"
-      data-reason={reason}
-      data-noticed={notices.length > 0}
-    >
-      {areaLabels[reason] && (
-        // 画面の上の端と右の端では、札が切れないように、内側へ寄せる
-        <b className={styles.label} data-below={box.y < 4} data-right={box.x > 50}>
-          {areaLabels[reason]}
-        </b>
-      )}
-    </span>
-  ))
+  return areas.map(({ box, reason, notices }, index) => {
+    // 四角の左と上、右と下の余り
+    const place = {
+      '--x': percent(box.x),
+      '--y': percent(box.y),
+      '--r': percent(100 - box.x - box.width),
+      '--b': percent(100 - box.y - box.height),
+    } as CSSProperties
+    const noticed = notices.length > 0
+    return (
+      <Fragment key={index}>
+        <span className={styles.area} style={place} data-part="solve-area" data-reason={reason} data-noticed={noticed} />
+        {areaLabels[reason] && (
+          <b className={styles.label} style={place} data-part="solve-label" data-noticed={noticed}>
+            {areaLabels[reason]}
+          </b>
+        )}
+      </Fragment>
+    )
+  })
 }
 
 /** 画面の下の文 */

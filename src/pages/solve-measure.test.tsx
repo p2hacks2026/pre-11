@@ -65,7 +65,7 @@ describe('画面に出る物', () => {
 
   it('枠は、画面の割合の所に出て、気づきがある所は太い線。札は、理由ごと', () => {
     const html = renderToString(<AreaFrames areas={[area('text', [1]), area('size'), area('gone'), area('pixels')]} />)
-    expect(html).toContain('left:10%;top:20%;width:30%;height:5%')
+    expect(html).toContain('--x:10%;--y:20%;--r:60%;--b:75%')
     expect([...html.matchAll(/data-reason="(\w+)" data-noticed="(\w+)"/g)].map((m) => [m[1], m[2]])).toEqual([
       ['text', 'true'],
       ['size', 'false'],
