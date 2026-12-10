@@ -99,6 +99,8 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
       ? []
       : [sampleNotice.oldestVersion, sampleNotice.newestVersion].map((number) => ({ number, fileUrl: '', fileName: '', htmlWidth: undefined, lines: null, move: null }))
   const word = notice ? notice.word : loading || place ? '' : sampleNotice.word
+  // 置いた人は、その人が入れた名前（決まり「名前の出方」。GitHub の名前は出ない）
+  const author = notice ? notice.createdBy : loading || place ? '' : sampleNotice.author
 
   // 明かり（決まり「明かり」）と「!」（決まり「「!」を足す」）。送れたら、返ってきた気づきで、この画面も変える
   const navigate = useNavigate()
@@ -349,7 +351,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
         <dl className={styles.facts}>
           <div>
             <dt>置いた人</dt>
-            <dd data-part="notice-author">{sampleNotice.author}</dd>
+            <dd data-part="notice-author">{author}</dd>
           </div>
           <div>
             <dt>「!」の数</dt>
