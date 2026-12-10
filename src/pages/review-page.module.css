@@ -122,6 +122,50 @@
   background-size: 16px 16px;
   /* 版の画面の幅は、この面の幅から決める（cqw）。カードの分は、その外に足す */
   container-type: inline-size;
+  /* 光る線の層の位置の基準。線の重なりは、この面の中だけで決める（道具の帯より上に出ない） */
+  position: relative;
+  isolation: isolate;
+}
+
+/* 光る線の層（決まり「光る線」）。面の中身いっぱいに重ね、面を送ると一緒に動く。指やマウスは、下の画面とカードに通す */
+.glowLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* 明かりが消えている気づきの線。光らない */
+.plainUnder {
+  fill: none;
+  stroke: rgb(255 255 255 / 80%);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.plainLine {
+  fill: none;
+  stroke: rgb(52 56 87 / 75%);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+/* 明かりが点いた気づきの線。明るい色の芯に、ぼかした光を重ねる（伸びる動きは付けない） */
+.glowCore {
+  fill: none;
+  stroke: #fff8c4;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.glowHalo {
+  fill: none;
+  stroke: var(--light);
+  stroke-width: 10;
+  stroke-linecap: round;
+  opacity: 0.9;
 }
 
 /* いちばん新しい版（いちばん右）を大きく、前の版を小さく出す */
@@ -274,6 +318,13 @@
   font-size: 0.8rem;
   color: #555;
   overflow-wrap: anywhere;
+}
+
+/* いちばん新しい版の画面は、枠が光る。前の版の枠は、光らない（決まり「光る線」） */
+.version[data-latest='true'] .screen {
+  box-shadow:
+    0 0 0 2px var(--light),
+    0 0 18px 6px rgb(255 233 51 / 65%);
 }
 
 .screen {
