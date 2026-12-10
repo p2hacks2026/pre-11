@@ -23,6 +23,8 @@ export type NoticeData = {
   fixed: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いた時に付く「!」を 1 と数え、足された数を足す */
   bangs: number
+  /** 「たしかに」を押した人の名前（置いた時の 1 の分は入らない）。画面が、押した人のボタンの色を決めるのに使う */
+  bangNames: string[]
   /** 解決した時にできた版の番号（決まり「解決」）。解決していない時と、7版より前の「直す!」の気づきは null */
   solvedVersion: number | null
   /** 解決した人が入れた名前（決まり「名前の出方」）。解決していない時は null */
@@ -88,8 +90,8 @@ type NoticeRow = {
   lit: number
   solved_version: number | null
   solved_by: string | null
-  /** 足された「!」の数（置いた時の「!」は入らない）。置いたばかりの時は、無い */
-  added_bangs?: number
+  /** 「!」（「たしかに」）を足した人の名前の並び（JSON）。置いた時の「!」は入らない。置いたばかりの時は、無い */
+  bang_names?: string
 }
 
 /** 気づきを読む時の列 */
@@ -101,13 +103,14 @@ const NOTICE_COLUMNS_WITH_BANGS = `${BASE_COLUMNS},
   -- 7版より前に「直す!」を付けた気づきの「解決した人」は、変更の履歴の、いちばん新しい「直す!」を付けた行の人
   COALESCE(solved_by, (SELECT created_by FROM history WHERE history.place_id = notices.place_id AND history.notice_number = notices.number
     AND history.kind IN ('fix_added', 'light_on') ORDER BY history.id DESC LIMIT 1)) AS solved_by,
-  (SELECT COUNT(*) FROM bangs WHERE bangs.place_id = notices.place_id AND bangs.notice_number = notices.number) AS added_bangs`
+  (SELECT json_group_array(name) FROM bangs WHERE bangs.place_id = notices.place_id AND bangs.notice_number = notices.number) AS bang_names`
 
 /** 明かりが点く「!」の数（決まり「明かり」） */
 export const LIT_BANGS = 2
 
 const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance[] = []): NoticeData => {
-  const bangs = 1 + (row.added_bangs ?? 0)
+  const bangNames = row.bang_names ? (JSON.parse(row.bang_names) as string[]) : []
+  const bangs = 1 + bangNames.length
   return {
     number: row.number,
     versionNumber: row.version_number,
@@ -119,6 +122,7 @@ const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance
     lit: bangs >= LIT_BANGS,
     fixed: row.lit === 1,
     bangs,
+    bangNames,
     // 解決を外した（6版の「直す!」を外した）気づきには、解決の版と人を付けない
     solvedVersion: row.lit === 1 ? row.solved_version : null,
     solvedBy: row.lit === 1 ? row.solved_by : null,
@@ -326,11 +330,10 @@ function readAnchor(text: string | null): Part | null | undefined {
 }
 
 /**
- * 答えを置く（決まり「答え」）。POST /api/places/:placeId/notices/:number/answers
- * 本文は JSON（{ lines, word, versionNumber }）。線か一言のどちらかがあれば置ける。X-Name は、置く人の名前（encodeURIComponent した物）。
- * 線は、その気づきが出ている、いちばん新しい版に描いた物として置く（線の割合は、その版の上の物）。
- * versionNumber は、描いた版（無くてもよい）。送られた時に、それがもう、いちばん新しい版でない時は、409 と stale_version。
- * 番号は、その気づきで置いた順に 1 から。答えを足した後の気づきが返る。
+ * 返信を置く（決まり「返信」）。POST /api/places/:placeId/notices/:number/answers
+ * 本文は JSON（{ word }）。返信は一言だけで、空の時は置かれない。X-Name は、置く人の名前（encodeURIComponent した物）。
+ * 解決した気づきには、置けない（409 と solved。決まり「解決した気づきを見る」）。
+ * 番号は、その気づきで置いた順に 1 から。返信を足した後の気づきが返る。
  */
 export async function placeAnswer(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
   const createdBy = readHeader(request, 'X-Name')
@@ -351,46 +354,26 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   }
   const checked = checkAnswer(value)
   if (!checked.ok) return refuse(400, checked.error)
-  const { versionNumber } = value as { versionNumber?: unknown }
-  if (versionNumber !== undefined && !(Number.isInteger(versionNumber) && (versionNumber as number) > 0)) return refuse(400, 'bad_answer')
 
   const now = new Date().toISOString()
-  // その気づきが出ている、いちばん新しい版（付いてきた版があれば、その中のいちばん新しい版。無ければ、置いた版）
-  const newest = `COALESCE((SELECT MAX(version_number) FROM notice_versions WHERE place_id = ? AND notice_number = ?), notices.version_number)`
-  const found = await env.DB.prepare(`SELECT ${newest} AS version_number FROM notices WHERE place_id = ? AND number = ?`)
-    .bind(placeId, noticeNumber, placeId, noticeNumber)
-    .first<{ version_number: number }>()
+  const found = await env.DB.prepare('SELECT number FROM notices WHERE place_id = ? AND number = ?').bind(placeId, noticeNumber).first()
   if (!found) return refuse(404, 'not_found')
-  const drawnOn = (versionNumber as number | undefined) ?? found.version_number
-  if (drawnOn !== found.version_number) return refuse(409, 'stale_version')
 
   // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）。
-  // 描いた版が、書く時にもまだ、その気づきが出ている、いちばん新しい版かも、同じ文で確かめる
+  // 解決していないかも、同じ文で確かめる。版の番号は、その気づきが出ている、いちばん新しい版
   const row = await env.DB.prepare(
     `INSERT INTO answers (place_id, notice_number, number, version_number, lines, word, created_at, created_by)
      SELECT place_id, number,
        (SELECT COALESCE(MAX(number), 0) + 1 FROM answers WHERE place_id = ? AND notice_number = ?),
-       ?, ?, ?, ?, ?
-     FROM notices WHERE place_id = ? AND number = ? AND ${newest} = ?
+       COALESCE((SELECT MAX(version_number) FROM notice_versions WHERE place_id = ? AND notice_number = ?), notices.version_number),
+       '[]', ?, ?, ?
+     FROM notices WHERE place_id = ? AND number = ? AND lit = 0
      RETURNING number`,
   )
-    .bind(
-      placeId,
-      noticeNumber,
-      drawnOn,
-      JSON.stringify(checked.answer.lines),
-      checked.answer.word,
-      now,
-      createdBy,
-      placeId,
-      noticeNumber,
-      placeId,
-      noticeNumber,
-      drawnOn,
-    )
+    .bind(placeId, noticeNumber, placeId, noticeNumber, checked.answer.word, now, createdBy, placeId, noticeNumber)
     .first<{ number: number }>()
-  if (!row) return refuse(409, 'stale_version')
-  // 変更の履歴に「答えを置いた」を残す（決まり「変更の履歴」）
+  if (!row) return refuse(409, 'solved')
+  // 変更の履歴に「返信を置いた」を残す（決まり「変更の履歴」）
   await recordHistory(env, placeId, { kind: 'answer_placed', notice: noticeNumber, at: now, by: createdBy })
   await notifyDiscord(env, request, placeId, { kind: 'answer_placed', by: createdBy, notice: noticeNumber })
   const notice = await readNotice(placeId, noticeNumber, env)
@@ -399,10 +382,10 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
 }
 
 /**
- * 「!」を足す（決まり「「!」を足す」）。POST /api/places/:placeId/notices/:number/bangs
+ * 「たしかに」を足す（決まり「「たしかに」」）。POST /api/places/:placeId/notices/:number/bangs
  * X-Name は、足す人の名前（encodeURIComponent した物）。本文は要らない。
- * 同じ名前の人が、1つの気づきに足せるのは、1つ（2回目は、数を変えずに、今の気づきを返す）。
- * 気づきを置いた人も、その気づきに、1つ足せる。足した後の気づきが返る。
+ * 同じ名前の人が、1つの気づきに足せるのは、1回（2回目は、数を変えずに、今の気づきを again: true と返す）。
+ * 気づきを置いた人も、その気づきに、1回足せる。解決した気づきには、足せない（409 と solved）。足した後の気づきが返る。
  */
 export async function addBang(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
   const name = readHeader(request, 'X-Name')
@@ -411,14 +394,19 @@ export async function addBang(placeId: string, noticeNumber: number, request: Re
 
   const exists = await readNotice(placeId, noticeNumber, env)
   if (!exists) return refuse(404, 'not_found')
-  // 同じ名前の2回目は、表の決まり（PRIMARY KEY）で、入らない（入らなかった時は、行が返らない）
+  // 同じ名前の2回目は、表の決まり（PRIMARY KEY）で、入らない（入らなかった時は、行が返らない）。解決していないかも、同じ文で確かめる
   const now = new Date().toISOString()
-  const added = await env.DB.prepare('INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at) VALUES (?, ?, ?, ?) RETURNING name')
-    .bind(placeId, noticeNumber, name, now)
+  const added = await env.DB.prepare(
+    `INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at)
+     SELECT place_id, number, ?, ? FROM notices WHERE place_id = ? AND number = ? AND lit = 0
+     RETURNING name`,
+  )
+    .bind(name, now, placeId, noticeNumber)
     .first<{ name: string }>()
-  // 変更の履歴に「「!」を足した」を残す（足せた時だけ。決まり「変更の履歴」）
+  // 変更の履歴に「「たしかに」を足した」を残す（足せた時だけ。決まり「変更の履歴」）。Discord には知らせない
   if (added) await recordHistory(env, placeId, { kind: 'bang_added', notice: noticeNumber, at: now, by: name })
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
-  return Response.json(notice)
+  if (!added && notice.fixed) return refuse(409, 'solved')
+  return Response.json({ ...notice, again: !added })
 }

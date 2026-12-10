@@ -23,8 +23,8 @@ const MAX_LINE_WIDTH = 50
 /** 置く気づき。置く前の線の全部と、一言と、ミニスペースの絵（決まり「ミニスペース」。点は、ミニスペースの左上からの割合。無い時は []） */
 export type NoticeInput = { lines: Line[]; word: string; sketch: Line[] }
 
-/** 置く答え（決まり「答え」）。描いた線の全部と、一言。どちらか片方は、無くてもよい */
-export type AnswerInput = { lines: Line[]; word: string }
+/** 置く返信（決まり「返信」）。一言だけ（絵は付けられない） */
+export type AnswerInput = { word: string }
 
 /**
  * 置く気づきを確かめる。通る時は、余分な物を除いた形を返す。
@@ -44,18 +44,17 @@ export function checkNotice(value: unknown): { ok: true; notice: NoticeInput } |
 }
 
 /**
- * 置く答えを確かめる（決まり「答え」）。通る時は、余分な物を除いた形を返す。
- * 線か一言のどちらかがあれば通る。断る時の語: bad_answer（形が違う）、empty_answer（線も一言も無い）、word_too_long（一言が長すぎる）
+ * 置く返信を確かめる（決まり「返信」）。通る時は、余分な物を除いた形を返す。
+ * 断る時の語: bad_answer（形が違う。線を付けた物も）、empty_answer（一言が空）、word_too_long（一言が長すぎる）
  */
 export function checkAnswer(value: unknown): { ok: true; answer: AnswerInput } | { ok: false; error: string } {
   if (typeof value !== 'object' || value === null) return { ok: false, error: 'bad_answer' }
   const { lines = [], word = '' } = value as { lines?: unknown; word?: unknown }
-  const checked = checkLines(lines)
-  if (!checked || typeof word !== 'string') return { ok: false, error: 'bad_answer' }
+  if (!Array.isArray(lines) || lines.length > 0 || typeof word !== 'string') return { ok: false, error: 'bad_answer' }
   const trimmed = word.trim()
-  if (checked.length === 0 && trimmed === '') return { ok: false, error: 'empty_answer' }
+  if (trimmed === '') return { ok: false, error: 'empty_answer' }
   if (!wordFits(trimmed)) return { ok: false, error: 'word_too_long' }
-  return { ok: true, answer: { lines: checked, word: trimmed } }
+  return { ok: true, answer: { word: trimmed } }
 }
 
 /** 一言が、長さの上限に収まるか。文字の数は、見た目の1文字に近い数え方（絵文字を2と数えない）。一言の欄で入れられる一言は、必ず通る */

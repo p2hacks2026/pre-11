@@ -340,9 +340,13 @@
   overflow-wrap: anywhere;
 }
 
-/* カードのボタンが並ぶ所（主の色）。ほかのボタンは、後の Issue が、左から足す */
+/* カードのボタンが並ぶ所（主の色）。左から順に並べ、入りきらない時は折り返す */
 .cardTools {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  padding-left: 8px;
   min-height: 12px;
   border-radius: 0 0 4px 4px;
   background: var(--main);
