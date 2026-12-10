@@ -208,7 +208,7 @@ describe('仮の答えの、ほかの分かれ道', () => {
   it('部品が無い所（背景だけ）に描いた気づきは、割合が同じ所に出る', () => {
     const lines = lineAt(pct(300, 700), pct(340, 720))
     expect(anchorPart(layout, lines)).toBeNull()
-    expect(followNotice(html(layout), html({ ...layout, height: 1200, parts: [] }), { lines, lit: false })).toEqual({ followed: true, move: stay })
+    expect(followNotice(html(layout), html({ ...layout, height: 1200, parts: [] }), { lines, lit: false })).toEqual({ followed: true, move: stay, anchor: null })
   })
 
   it('部品の地図が無い版（測れなかった版、測る前に作った版）との間は、割合が同じ所に出る', () => {
@@ -224,6 +224,36 @@ describe('仮の答えの、ほかの分かれ道', () => {
   it('真ん中が部品の外の時は、四角と重なる部品のうち、真ん中にいちばん近い物', () => {
     // 「説明」の下の方から、さらに下へ引いた線。四角の真ん中は「説明」の外だが、重なるのは「説明」だけ
     expect(anchorPart(layout, lineAt(pct(150, 450), pct(150, 560)))).toBe(layout.parts[2])
+  })
+
+  // 点検の指摘で足した決め（このファイルの頭）: 付いてきた気づきは、付いてきた先の部品に結び付いたまま
+  it('付いてきた気づきは、次の版でも、付いてきた先の部品に結び付いたまま（線の下に増えた小さい部品に替わらない）', () => {
+    const button = { tag: 'button', text: '申し込む', x: 100, y: 100, w: 120, h: 40 }
+    const v1: Layout = { width: 375, height: 800, parts: [button] }
+    // 版2: ボタンが 200px 下へ動き、ボタンの上に、小さい印（span）が増えた
+    const v2: Layout = { width: 375, height: 800, parts: [{ ...button, y: 300 }, { tag: 'span', text: '新', x: 150, y: 310, w: 20, h: 20 }] }
+    // 版3: 小さい印だけが消えた
+    const v3: Layout = { width: 375, height: 800, parts: [{ ...button, y: 300 }] }
+    const lines = lineAt(pct(95, 95), pct(225, 145))
+    const first = followNotice(html(v1), html(v2), { lines, lit: false })
+    expect(first).toMatchObject({ followed: true, anchor: v2.parts[0] })
+    if (!first.followed) return
+    const onV2 = moveLines(lines, first.move)
+    // 線から決め直すと、小さい印に結び付く（だから、決め直さない）
+    expect(anchorPart(v2, onV2)).toBe(v2.parts[1])
+    const second = followNotice(html(v2), html(v3), { lines: onV2, lit: false, anchor: first.anchor })
+    expect(second).toEqual({ followed: true, move: stay, anchor: v3.parts[0] })
+  })
+
+  it('背景だけに描いた気づきは、付いてきた先で部品と重なっても、背景だけのまま', () => {
+    const lines = lineAt(pct(300, 700), pct(340, 720))
+    const covered: Layout = { ...layout, parts: [...layout.parts, { tag: 'p', text: '足した文', x: 280, y: 680, w: 90, h: 60 }] }
+    expect(followNotice(html(covered), html(layout), { lines, lit: false, anchor: null })).toEqual({ followed: true, move: stay, anchor: null })
+  })
+
+  it('点がとても多い線でも、囲む四角を決められる', () => {
+    const points: Point[] = Array.from({ length: 300_000 }, (_, index) => pct(110 + (index % 20), 110 + (index % 10)))
+    expect(anchorPart(layout, [{ color: '#e53935', width: 2, points }])).toBe(layout.parts[1])
   })
 
   it('動かす形は、つなげても、逆にしても、合う', () => {

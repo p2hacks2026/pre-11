@@ -1,5 +1,6 @@
 import { HTML_TYPE, type HtmlWidth, fileTypeOf } from '../../shared/files.ts'
 import type { Move } from '../../shared/follow.ts'
+import { MAX_LAYOUT_BYTES } from '../../shared/layout.ts'
 import type { AnswerInput, Line, NoticeInput } from '../../shared/notices.ts'
 import { measureHtml } from './measure-html.ts'
 
@@ -83,13 +84,14 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<s
 
 /**
  * 送る本文。HTML の時は、端末の中で部品の地図を測り、本文の頭に付ける（決まり「気づきが付いてくる」）。
- * 地図の長さは X-Layout-Length で知らせる。測れなかった時は、ファイルだけを送る
+ * 地図の長さは X-Layout-Length で知らせる。測れなかった時と、地図が上限より大きい時は、ファイルだけを送る（地図の無い版になる）
  */
 async function uploadBody(file: File, name: string, htmlWidth: HtmlWidth): Promise<{ headers: Record<string, string>; body: Blob }> {
   const headers = uploadHeaders(file, name, htmlWidth)
   const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
+  if (head.byteLength > MAX_LAYOUT_BYTES) return { headers, body: file }
   return { headers: { ...headers, 'X-Layout-Length': String(head.byteLength) }, body: new Blob([head, file]) }
 }
 

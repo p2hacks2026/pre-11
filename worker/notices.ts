@@ -1,4 +1,5 @@
 import { type Move, type VersionShape, composeMoves, followNotice, moveLines, stay } from '../shared/follow.ts'
+import { type Part, checkLayout } from '../shared/layout.ts'
 import { type Line, MAX_NOTICE_BYTES, checkAnswer, checkNotice } from '../shared/notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
@@ -193,6 +194,12 @@ export async function listNotices(placeId: string, env: Env): Promise<NoticeData
 }
 
 /**
+ * 場の気づきの今の様子（数・番号・明かり）を1つの文字にする式。版を足す時に、付いてくる気づきを決めてから表に入れるまでに、
+ * ほかの人が気づきを置いたり、明かりを変えたりしていないかを確かめるために使う（変わっていたら、決め直す）
+ */
+export const NOTICE_STATE_SQL = `SELECT COUNT(*) || ':' || COALESCE(group_concat(number || '=' || lit), '') FROM (SELECT number, lit FROM notices WHERE place_id = ? ORDER BY number)`
+
+/**
  * 新しい版ができた時に、付いてくる気づきを、表に入れる文（決まり「気づきが付いてくる」）。
  * prev は、それまでのいちばん新しい版、next は新しい版。prev に出ている気づきの1つずつで、shared/follow.ts の followNotice を使う。
  * 付いてきた気づきの、新しい版の上での動かし方は、「置いた版 → prev」と「prev → next」をつなげた物
@@ -203,26 +210,26 @@ export async function followStatements(
   prev: VersionShape & { number: number },
   next: VersionShape & { number: number },
 ): Promise<D1PreparedStatement[]> {
-  // prev に出ている気づき。置いた版が prev の物と、prev に付いてきていた物
+  // prev に出ている気づき。置いた版が prev の物と、prev に付いてきていた物（prev の上で結び付いた部品も読む）
   const rows = await env.DB.prepare(
-    `SELECT number, lines, lit, 1.0 AS sx, 1.0 AS sy, 0.0 AS tx, 0.0 AS ty FROM notices WHERE place_id = ? AND version_number = ?
+    `SELECT number, lines, lit, 1.0 AS sx, 1.0 AS sy, 0.0 AS tx, 0.0 AS ty, NULL AS anchor FROM notices WHERE place_id = ? AND version_number = ?
      UNION ALL
-     SELECT n.number, n.lines, n.lit, v.sx, v.sy, v.tx, v.ty FROM notice_versions v
+     SELECT n.number, n.lines, n.lit, v.sx, v.sy, v.tx, v.ty, v.anchor FROM notice_versions v
        JOIN notices n ON n.place_id = v.place_id AND n.number = v.notice_number
        WHERE v.place_id = ? AND v.version_number = ?
      ORDER BY number`,
   )
     .bind(placeId, prev.number, placeId, prev.number)
-    .all<{ number: number; lines: string; lit: number; sx: number; sy: number; tx: number; ty: number }>()
+    .all<{ number: number; lines: string; lit: number; sx: number; sy: number; tx: number; ty: number; anchor: string | null }>()
   const statements: D1PreparedStatement[] = []
   for (const row of rows.results) {
     const onPrev: Move = { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty }
     const lines = moveLines(JSON.parse(row.lines) as Line[], onPrev)
-    const result = followNotice(prev, next, { lines, lit: row.lit === 1 })
+    const result = followNotice(prev, next, { lines, lit: row.lit === 1, anchor: readAnchor(row.anchor) })
     if (!result.followed) continue
     const move = composeMoves(onPrev, result.move)
     statements.push(
-      env.DB.prepare('INSERT INTO notice_versions (place_id, notice_number, version_number, sx, sy, tx, ty) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(
+      env.DB.prepare('INSERT INTO notice_versions (place_id, notice_number, version_number, sx, sy, tx, ty, anchor) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(
         placeId,
         row.number,
         next.number,
@@ -230,10 +237,23 @@ export async function followStatements(
         move.sy,
         move.tx,
         move.ty,
+        result.anchor === undefined ? null : JSON.stringify(result.anchor),
       ),
     )
   }
   return statements
+}
+
+/** 表に入れた、結び付いた部品を読む。'null' は背景だけ（null）。無い時と、読めない時は、分からない（undefined） */
+function readAnchor(text: string | null): Part | null | undefined {
+  if (text === null) return undefined
+  try {
+    const value: unknown = JSON.parse(text)
+    if (value === null) return null
+    return checkLayout({ width: 1, height: 1, parts: [value] })?.parts[0]
+  } catch {
+    return undefined
+  }
 }
 
 /**

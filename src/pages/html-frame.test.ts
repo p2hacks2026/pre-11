@@ -18,9 +18,16 @@ describe('HTML に、やり取りのスクリプトを足す', () => {
   })
 
   it('足すスクリプトは英数字と記号だけ（Shift_JIS などの HTML に足しても崩れない）。var を使わない', () => {
-    const script = String(htmlParts(bytes('a'))[1])
-    expect([...script].every((char) => char.charCodeAt(0) < 0x80)).toBe(true)
-    expect(script).not.toMatch(/\bvar\b/)
+    for (const withSurvey of [false, true]) {
+      const script = String(htmlParts(bytes('a'), withSurvey)[1])
+      expect([...script].every((char) => char.charCodeAt(0) < 0x80)).toBe(true)
+      expect(script).not.toMatch(/\bvar\b/)
+    }
+  })
+
+  it('部品の地図を測るのは、測る枠（withSurvey）だけ。版を出す枠では測らない', () => {
+    expect(String(htmlParts(bytes('a'))[1])).not.toContain('survey')
+    expect(String(htmlParts(bytes('a'), true)[1])).toContain('survey()')
   })
 
   it('UTF-16 の HTML には、足さない', () => {
@@ -77,9 +84,10 @@ describe('部品の測量（足したスクリプトを、まねの文書の上�
     value?: string
     getAttribute: (name: string) => string | null
     getBoundingClientRect: () => { left: number; top: number; width: number; height: number }
+    checkVisibility?: () => boolean
   }
   /** まねの要素。own は、直に持つ文字。inner は、子の要素の文字（textContent にだけ入る） */
-  function element(tag: string, rect: [number, number, number, number], options: { own?: string; inner?: string; attrs?: Record<string, string>; value?: string; inSvg?: boolean } = {}): FakeElement {
+  function element(tag: string, rect: [number, number, number, number], options: { own?: string; inner?: string; attrs?: Record<string, string>; value?: string; inSvg?: boolean; hidden?: boolean } = {}): FakeElement {
     const nodes: FakeNode[] = []
     if (options.own !== undefined) nodes.push({ nodeType: 3, nodeValue: options.own })
     if (options.inner !== undefined) nodes.push({ nodeType: 1 })
@@ -94,11 +102,12 @@ describe('部品の測量（足したスクリプトを、まねの文書の上�
       value: options.value,
       getAttribute: (name) => options.attrs?.[name] ?? null,
       getBoundingClientRect: () => ({ left, top, width, height }),
+      ...(options.hidden ? { checkVisibility: () => false } : {}),
     }
   }
 
-  function run(elements: FakeElement[], scroll: [number, number] = [0, 0], width = 375): unknown {
-    const script = String(htmlParts(new TextEncoder().encode('a'))[1])
+  function run(elements: FakeElement[], scroll: [number, number] = [0, 0], width = 375, withSurvey = true): unknown {
+    const script = String(htmlParts(new TextEncoder().encode('a'), withSurvey)[1])
     const code = /<script>([\s\S]*)<\/script>/.exec(script)?.[1] ?? ''
     const sent: unknown[] = []
     const document = { readyState: 'complete', documentElement: { scrollHeight: 1500, getBoundingClientRect: () => ({ width }) }, body: { scrollHeight: 1200, getElementsByTagName: () => elements } }
@@ -128,6 +137,8 @@ describe('部品の測量（足したスクリプトを、まねの文書の上�
       element('script', [0, 0, 10, 10], { own: 'let a = 1' }),
       element('path', [0, 0, 10, 10], { own: 'x', inSvg: true }),
       element('p', [0, 0, 100, 20], { own: '   ' }),
+      // 見えない要素（visibility: hidden）は、四角があっても、部品にしない
+      element('span', [10, 10, 30, 20], { own: '隠した印', hidden: true }),
     ]) as { parts: unknown[] }
     expect(report.parts).toEqual([])
   })
@@ -151,6 +162,10 @@ describe('部品の測量（足したスクリプトを、まねの文書の上�
     const report = run([element('button', [10, 20, 80, 30], { own: '送る' })], [0, 0], 0) as Record<string, unknown>
     expect(report.height).toBe(1500)
     expect('parts' in report).toBe(false)
+  })
+
+  it('版を出す枠のスクリプトは、高さと送った位置だけを知らせる', () => {
+    expect(run([element('button', [10, 20, 80, 30], { own: '送る' })], [0, 0], 375, false)).toEqual({ kind: FRAME_MESSAGE, height: 1500, scroll: 0 })
   })
 
   it('部品の数と、中の文字の長さは、上限で切る', () => {

@@ -12,6 +12,8 @@ CREATE TABLE notice_versions (
   sy REAL NOT NULL,
   tx REAL NOT NULL,
   ty REAL NOT NULL,
+  -- この版の上で結び付いた部品（JSON。shared/layout.ts の Part）。'null' は「背景だけ」。NULL は分からない（割合が同じ所に出した時）
+  anchor TEXT,
   PRIMARY KEY (place_id, notice_number, version_number),
   FOREIGN KEY (place_id, notice_number) REFERENCES notices (place_id, number),
   FOREIGN KEY (place_id, version_number) REFERENCES versions (place_id, number)

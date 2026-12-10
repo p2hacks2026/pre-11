@@ -172,3 +172,49 @@ describe('部品の地図の受け取り（本文の頭、X-Layout-Length）', (
     expect(DB.rows('SELECT COUNT(*) AS count FROM versions')).toEqual([{ count: 1 }])
   })
 })
+
+describe('版を足している間に、ほかの人が気づきを変えた時（点検の指摘で足した）', () => {
+  it('決めた後、表に入れる前に、ほかの人が気づきを置いても、その気づきも付いてくる（決め直す）', async () => {
+    const { env, placeId } = await htmlPlace(layoutWith(button(100)))
+    await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
+    const batch = env.DB.batch.bind(env.DB)
+    let first = true
+    env.DB.batch = (async (statements: D1PreparedStatement[]) => {
+      if (first) {
+        first = false
+        // 付いてくる気づきを決めた後、表に入れる前に、もう1つ気づきが置かれる
+        expect((await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100), versionNumber: 1 }), env)).status).toBe(201)
+      }
+      return batch(statements)
+    }) as typeof env.DB.batch
+    expect((await addHtml(env, placeId, layoutWith(button(400)))).status).toBe(201)
+    const list = await notices(env, placeId)
+    expect(list.map((notice) => notice.appearances.map((one) => one.versionNumber))).toEqual([
+      [1, 2],
+      [1, 2],
+    ])
+  })
+
+  it('決めた後に、ほかの人が明かりを点けた時は、付いてこない（決め直す）', async () => {
+    const { env, placeId } = await htmlPlace(layoutWith(button(100)))
+    await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
+    const batch = env.DB.batch.bind(env.DB)
+    let first = true
+    env.DB.batch = (async (statements: D1PreparedStatement[]) => {
+      if (first) {
+        first = false
+        await handle(json(`/api/places/${placeId}/notices/1/light`, { lit: true }, 'PUT'), env)
+      }
+      return batch(statements)
+    }) as typeof env.DB.batch
+    expect((await addHtml(env, placeId, layoutWith(button(400)))).status).toBe(201)
+    expect((await notices(env, placeId))[0].appearances.map((one) => one.versionNumber)).toEqual([1])
+  })
+
+  it('付いてきた先の部品は、次の版でも、そのまま結び付く（表に持つ）', async () => {
+    const { env, DB, placeId } = await htmlPlace(layoutWith(button(100)))
+    await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
+    await addHtml(env, placeId, layoutWith(button(400)))
+    expect(DB.rows('SELECT anchor FROM notice_versions')).toEqual([{ anchor: JSON.stringify(button(400)) }])
+  })
+})

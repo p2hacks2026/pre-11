@@ -30,11 +30,16 @@ import type { Line, Point } from './notices.ts'
 //     同じ距離の時は、地図の中で先の物
 //   - 「動いた先」は、部品の真ん中が動いた分（px）だけ、線の全部を、形を変えずに動かした所
 //   - 前の版か新しい版の、部品の地図が無い時（測れなかった版と、測る前に作った版）は、部品が分からないので、割合が同じ所に出す
+//   - 付いてきた気づきは、次の版でも、付いてきた先の部品（または「背景だけ」）に結び付いたまま。線から部品を決め直さない
+//     （点検の指摘で足した決め。決め直すと、付いてきた先で線の下に別の小さい部品が増えた時に、結び付く部品が替わるため）。
+//     結び付いた部品が分からない時（割合が同じ所に出した後）だけ、その版の上の線から決める
 //
 // 入力と出力:
-//   followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; lit: boolean }): FollowResult
+//   followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; lit: boolean; anchor?: Part | null }): FollowResult
 //     prev は、それまでのいちばん新しい版。next は、新しい版。notice.lines は、prev の上での線（割合）
-//     付いてくる時は { followed: true, move }。move は、prev の上の割合 → next の上の割合 に直す形
+//     notice.anchor は、prev の上で結び付いている部品（null は「背景だけ」。無い時は、線から決める）
+//     付いてくる時は { followed: true, move, anchor }。move は、prev の上の割合 → next の上の割合 に直す形。
+//       anchor は、next の上で結び付いた部品（null は「背景だけ」。部品が分からない時は無い）
 //     付いてこない時は { followed: false }
 
 /** 線を動かす形。割合（%）の点 (x, y) を、(x × sx + tx, y × sy + ty) へ動かす */
@@ -46,8 +51,8 @@ export const stay: Move = { sx: 1, sy: 1, tx: 0, ty: 0 }
 /** 版の形。kind は 'image' か 'html'。layout は、HTML の版の部品の地図（無い時は null） */
 export type VersionShape = { kind: string; layout: Layout | null }
 
-/** 付いてくるか。付いてくる時は、線を動かす形 */
-export type FollowResult = { followed: true; move: Move } | { followed: false }
+/** 付いてくるか。付いてくる時は、線を動かす形と、新しい版の上で結び付いた部品（null は背景だけ、無い時は分からない） */
+export type FollowResult = { followed: true; move: Move; anchor?: Part | null } | { followed: false }
 
 export function movePoint([x, y]: Point, move: Move): Point {
   return [x * move.sx + move.tx, y * move.sy + move.ty]
@@ -72,11 +77,18 @@ type Box = { left: number; top: number; right: number; bottom: number }
 
 /** 線の全部の点を囲む、いちばん小さい四角（地図の px） */
 function boxOf(lines: Line[], layout: Layout): Box | null {
-  const points = lines.flatMap((line) => line.points)
-  if (points.length === 0) return null
-  const xs = points.map(([x]) => (x * layout.width) / 100)
-  const ys = points.map(([, y]) => (y * layout.height) / 100)
-  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+  // 点がとても多い線でも動くように、Math.min(...) に全部を渡さず、1つずつ見る
+  let box: Box | null = null
+  for (const line of lines) {
+    for (const [x, y] of line.points) {
+      const px = (x * layout.width) / 100
+      const py = (y * layout.height) / 100
+      box = box
+        ? { left: Math.min(box.left, px), top: Math.min(box.top, py), right: Math.max(box.right, px), bottom: Math.max(box.bottom, py) }
+        : { left: px, top: py, right: px, bottom: py }
+    }
+  }
+  return box
 }
 
 const centerOf = (part: Part): Point => [part.x + part.w / 2, part.y + part.h / 2]
@@ -127,16 +139,17 @@ export function samePart(part: Part, next: Layout): Part | null {
 const sameRatio = (): FollowResult => ({ followed: true, move: stay })
 
 /** 気づきが、新しい版に付いてくるか（入力と出力は、このファイルの頭のとおり） */
-export function followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; lit: boolean }): FollowResult {
+export function followNotice(prev: VersionShape, next: VersionShape, notice: { lines: Line[]; lit: boolean; anchor?: Part | null }): FollowResult {
   // 明かりが点いた気づきは、付いてこず、前の版に残る
   if (notice.lit) return { followed: false }
   // 画像の版と、種類が違う時は、割合が同じ所
   if (prev.kind !== 'html' || next.kind !== 'html') return sameRatio()
   // 部品の地図が無い時は、部品が分からないので、割合が同じ所
   if (!prev.layout || !next.layout) return sameRatio()
-  const part = anchorPart(prev.layout, notice.lines)
-  // 部品が無い所（背景だけ）に描いた気づきは、割合が同じ所
-  if (!part) return sameRatio()
+  // 結び付いた部品が分かっている時は、それを使う。分からない時は、線から決める
+  const part = notice.anchor !== undefined ? notice.anchor : anchorPart(prev.layout, notice.lines)
+  // 部品が無い所（背景だけ）に描いた気づきは、割合が同じ所。次の版でも、背景だけのまま
+  if (!part) return { followed: true, move: stay, anchor: null }
   const moved = samePart(part, next.layout)
   // 結び付いた部品が、新しい版に無い時は、付いてこない
   if (!moved) return { followed: false }
@@ -145,5 +158,5 @@ export function followNotice(prev: VersionShape, next: VersionShape, notice: { l
   const [nx, ny] = centerOf(moved)
   const { width: w1, height: h1 } = prev.layout
   const { width: w2, height: h2 } = next.layout
-  return { followed: true, move: { sx: w1 / w2, sy: h1 / h2, tx: ((nx - ox) / w2) * 100, ty: ((ny - oy) / h2) * 100 } }
+  return { followed: true, move: { sx: w1 / w2, sy: h1 / h2, tx: ((nx - ox) / w2) * 100, ty: ((ny - oy) / h2) * 100 }, anchor: moved }
 }

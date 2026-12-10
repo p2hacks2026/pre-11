@@ -227,9 +227,10 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
       setShown(drawing.current)
       setAnswerWord((now) => wordAfterPlaced(now, step.answer.word))
       if (drawing.current.lines.length === 0) setDrawingAnswer(false)
-    } catch {
-      // 置けなかった時は、線と一言を残して、もう一度押せるようにする
-      setAnswerMessage(answerMessages.failed)
+    } catch (error) {
+      // 置けなかった時は、線と一言を残して、もう一度押せるようにする。
+      // 描いている間に新しい版ができていた時は、押し直しても置けないので、開き直すように言う
+      setAnswerMessage(error instanceof Error && error.message === 'stale_version' ? answerMessages.stale : answerMessages.failed)
     } finally {
       placing.current = false
     }

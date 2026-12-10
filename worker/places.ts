@@ -1,6 +1,6 @@
 import { HTML_HEAD_BYTES, HTML_SIZES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, htmlContentType, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
 import { type Layout, MAX_LAYOUT_BYTES, checkLayout } from '../shared/layout.ts'
-import { followStatements, listNotices } from './notices.ts'
+import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
@@ -206,7 +206,8 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
  * 直した画面を、新しい版として足す。POST /api/places/:placeId/versions（送り方は readUpload）（決まり「直した画面」）。
  * 版の番号は、足した順に、1 から。ファイルの置き場所は、版の番号ではなく、毎回ちがう名前にする（同時に足された時のため）。
  * 版を足す時に、それまでのいちばん新しい版に出ていた気づきが、新しい版に付いてくるかを決めて、表に入れる（決まり「気づきが付いてくる」）。
- * 版と、付いてきた気づきは、1つのまとまり（batch）で入れる。ほかの人と同時に足して、番号がぶつかった時は、決め直す
+ * 版と、付いてきた気づきは、1つのまとまり（batch）で入れる。ほかの人と同時に足して番号がぶつかった時と、
+ * 決めている間に、ほかの人が気づきを置いたり明かりを変えたりした時は、版を入れずに、決め直す
  */
 export async function addVersion(placeId: string, request: Request, env: Env): Promise<Response> {
   const place = await env.DB.prepare('SELECT id FROM places WHERE id = ?').bind(placeId).first()
@@ -227,6 +228,8 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
         .first<{ number: number; kind: string; layout: string | null }>()
       if (!prev) throw new Error('版が無い場')
       const number = prev.number + 1
+      // 決める前の、気づきの様子。表に入れる時に、これと同じかを、版を入れる文の中で確かめる
+      const state = await env.DB.prepare(`SELECT (${NOTICE_STATE_SQL}) AS state`).bind(placeId).first<{ state: string }>()
       const follows = await followStatements(
         env,
         placeId,
@@ -234,17 +237,21 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
         { number, kind: upload.isHtml ? 'html' : 'image', layout },
       )
       try {
-        await env.DB.batch([
+        // 気づきの様子が変わっていた時は、版を入れない（付いてきた気づきの文は、版が無いので、外のキーで失敗し、まとまりごと戻る）
+        const [inserted] = await env.DB.batch([
           env.DB.prepare(
-            'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          ).bind(placeId, number, ...versionValues(upload, key, now, layout)),
+            `INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout)
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
+          ).bind(placeId, number, ...versionValues(upload, key, now, layout), placeId, state?.state ?? ''),
           ...follows,
         ])
-        return Response.json({ number }, { status: 201 })
+        if (inserted.meta.changes === 1) return Response.json({ number }, { status: 201 })
+        if (attempt >= 5) throw new Error('気づきの様子が変わり続け、版を足せなかった')
       } catch (error) {
-        // ほかの人が、同じ番号の版を先に足していた時は、その版を、それまでのいちばん新しい版として、決め直す
+        // ほかの人が、同じ番号の版を先に足していた時と、気づきの様子が変わった時は、決め直す
         const taken = await env.DB.prepare('SELECT 1 AS taken FROM versions WHERE place_id = ? AND number = ?').bind(placeId, number).first()
-        if (!taken || attempt >= 5) throw error
+        const after = await env.DB.prepare(`SELECT (${NOTICE_STATE_SQL}) AS state`).bind(placeId).first<{ state: string }>()
+        if ((!taken && after?.state === state?.state) || attempt >= 5) throw error
       }
     }
   } catch (error) {

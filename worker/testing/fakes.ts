@@ -8,8 +8,8 @@ type Statement = {
   bind: (...values: SQLInputValue[]) => Statement
   first: () => Promise<unknown>
   all: () => Promise<{ results: unknown[]; success: true }>
-  run: () => Promise<{ success: true }>
-  runNow: () => void
+  run: () => Promise<{ success: true; meta: { changes: number } }>
+  runNow: () => number
 }
 
 export function fakeD1() {
@@ -22,27 +22,24 @@ export function fakeD1() {
     bind: (...values) => statement(sql, values),
     first: async () => db.prepare(sql).get(...params) ?? null,
     all: async () => ({ results: db.prepare(sql).all(...params), success: true }),
-    run: async () => {
-      db.prepare(sql).run(...params)
-      return { success: true }
-    },
-    runNow: () => {
-      db.prepare(sql).run(...params)
-    },
+    run: async () => ({ success: true, meta: { changes: Number(db.prepare(sql).run(...params).changes) } }),
+    // 変えた行の数（D1 と同じに、返事の meta.changes で返す）
+    runNow: () => Number(db.prepare(sql).run(...params).changes),
   })
   return {
     prepare: (sql: string) => statement(sql),
     // D1 の batch は、全部が入るか、全部が入らないか
     batch: async (statements: Statement[]) => {
       db.exec('BEGIN')
+      const changes: number[] = []
       try {
-        for (const one of statements) one.runNow()
+        for (const one of statements) changes.push(one.runNow())
         db.exec('COMMIT')
       } catch (error) {
         db.exec('ROLLBACK')
         throw error
       }
-      return statements.map(() => ({ success: true }))
+      return changes.map((count) => ({ success: true, meta: { changes: count } }))
     },
     /** テストから、表の中身を見る */
     rows: (sql: string) => db.prepare(sql).all(),

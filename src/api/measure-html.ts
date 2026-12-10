@@ -13,7 +13,7 @@ const WAIT_MS = 5000
 export async function measureHtml(file: Blob, width: HtmlWidth): Promise<Layout | null> {
   if (typeof document === 'undefined') return null
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const url = URL.createObjectURL(new Blob(htmlParts(bytes), { type: htmlContentType(bytes) }))
+  const url = URL.createObjectURL(new Blob(htmlParts(bytes, true), { type: htmlContentType(bytes) }))
   const size = HTML_SIZES[width]
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-scripts')
