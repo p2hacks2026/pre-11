@@ -87,6 +87,7 @@
 |---|---|---|
 | 場を作る | `POST /api/places`（本文は、画面のファイルそのもの。作る人の名前は `X-Name`、ファイルの名前は `X-File-Name`。どちらも `encodeURIComponent` した物。HTML の時は、本文の頭に部品の地図（JSON）を付けてよい。その時は、地図の長さ（バイト）を `X-Layout-Length` に入れる。地図が決めた形でない時は、400 と `bad_layout`。Discord の知らせ先は `X-Discord-Webhook`（無くてもよい。Discord の Webhook の URL の形でない時は、400 と `bad_discord`。知らせ先は、場を読む受け口では返さない）） | `worker/places.ts` |
 | 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` と、場の合言葉 `password`（英数字8文字。場を作った時に決まる。合言葉を足す前に作った場は `null`）が返る。気づきの `appearances` は、その気づきが出ている版と、その版の上での線の動かし方。GitHub から取り込んだ版だけに、出どころ `github`（`{ repo, branch, path }`。取り込んだ時刻は、版の `createdAt`）が付く） | `worker/places.ts` |
+| 合言葉で場を開く | `POST /api/places/open`（本文は JSON の `{ password }`。前後の空白と英字の大文字は気にしない。その合言葉の場の番号 `{ placeId }` が返る。その合言葉の場が無い時と、合言葉の形でない時は、どちらも 404 と `not_found`。本文の形が違う時は、400 と `bad_password`） | `worker/places.ts` |
 | 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word, versionNumber }`。`versionNumber` は描いた版で、無くてもよい。いちばん新しい版でない時は、409 と `stale_version`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
 | 明かりを点ける・消す | `PUT /api/places/:placeId/notices/:number/light`（本文は JSON の `{ lit }`。`true` で点け、`false` で消す。名前は `X-Name`（`encodeURIComponent` した物）。誰でも変えられる。変えた後の気づきが返る） | `worker/notices.ts` |
 | 「!」を足す | `POST /api/places/:placeId/notices/:number/bangs`（本文は要らない。足す人の名前は `X-Name`（`encodeURIComponent` した物）。同じ名前の2回目は、数を変えない。足した後の気づき（`bangs` は「!」の数）が返る） | `worker/notices.ts` |

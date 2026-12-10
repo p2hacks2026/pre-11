@@ -3,6 +3,7 @@ import { type Layout, MAX_LAYOUT_BYTES, checkLayout } from '../shared/layout.ts'
 import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
 import { historyStatement, recordHistory } from './history.ts'
 import { isDiscordWebhook } from '../shared/discord.ts'
+import { normalizePassword } from '../shared/password.ts'
 import { notifyDiscord } from './discord.ts'
 import { type CheckedSource, checkSource, matchSource } from './github-files.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
@@ -360,6 +361,34 @@ type VersionRow = {
 }
 
 /** 場を読む。GET /api/places/:placeId */
+// 合言葉の受け口に送る本文の上限（`{ "password": "…" }` だけなので、小さくてよい）
+const MAX_OPEN_BYTES = 1024
+
+/**
+ * 合言葉で場を開く（決まり「途中の場を開く」）。本文は JSON の `{ password }`。その合言葉の場の番号 `{ placeId }` を返す。
+ * その合言葉の場が無い時と、合言葉の形でない時は、どちらも 404 と not_found（違いを返さない）
+ */
+export async function openPlace(request: Request, env: Env): Promise<Response> {
+  const size = Number(request.headers.get('Content-Length') ?? '')
+  if (!Number.isInteger(size) || size <= 0) return refuse(400, 'bad_password')
+  if (size > MAX_OPEN_BYTES) return refuse(413, 'too_large')
+  const body = await request.arrayBuffer()
+  if (body.byteLength > MAX_OPEN_BYTES) return refuse(413, 'too_large')
+  let value: unknown
+  try {
+    value = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    return refuse(400, 'bad_password')
+  }
+  const sent = (value as { password?: unknown } | null)?.password
+  if (typeof sent !== 'string') return refuse(400, 'bad_password')
+  const password = normalizePassword(sent)
+  if (!password) return refuse(404, 'not_found')
+  const place = await env.DB.prepare('SELECT id FROM places WHERE password = ?').bind(password).first<{ id: string }>()
+  if (!place) return refuse(404, 'not_found')
+  return Response.json({ placeId: place.id })
+}
+
 export async function getPlace(placeId: string, env: Env): Promise<Response> {
   const place = await env.DB.prepare('SELECT id, created_at, created_by, password FROM places WHERE id = ?')
     .bind(placeId)

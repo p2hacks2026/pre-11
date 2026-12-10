@@ -1,9 +1,41 @@
-import { Link } from 'react-router'
+import { type FormEvent, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { openPlace } from '../api/places.ts'
+import { afterFind, beforeOpen, openMessages } from './home-open.ts'
 import styles from './home-page.module.css'
 
 // 画面「はじめ」。仕様書の表の「見える物」を、仮の並びで置く。
-// 合言葉で場を開く動き（「途中の場を開く」を押した後）は、決まり「途中の場を開く」の Issue で付ける。
+// 合言葉を入れて「途中の場を開く」を押すと、その合言葉の場のレビューの場へ（決まり「途中の場を開く」）。判断は home-open.ts にある。
 export default function HomePage() {
+  const navigate = useNavigate()
+  const [passphrase, setPassphrase] = useState('')
+  const [message, setMessage] = useState('')
+  const [opening, setOpening] = useState(false)
+
+  // 欄で Enter を押した時も、ボタンを押した時と同じ
+  async function open(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (opening) return
+    const step = beforeOpen(passphrase)
+    if (step.do === 'show') {
+      setMessage(step.message)
+      return
+    }
+    setOpening(true)
+    setMessage('')
+    try {
+      const next = afterFind(await openPlace(step.password))
+      if (next.do === 'go') {
+        navigate(next.to)
+        return
+      }
+      setMessage(next.message)
+    } catch {
+      setMessage(openMessages.failed)
+    }
+    setOpening(false)
+  }
+
   return (
     <main data-screen="home" className={styles.page}>
       <title>はじめ</title>
@@ -12,15 +44,27 @@ export default function HomePage() {
         新しく始める
       </Link>
 
-      <section className={styles.open} aria-label="途中の場を開く">
+      <form className={styles.open} aria-label="途中の場を開く" onSubmit={open}>
         <label className={styles.field}>
           合言葉
-          <input type="text" name="passphrase" data-part="passphrase" />
+          <input
+            type="text"
+            name="passphrase"
+            data-part="passphrase"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={passphrase}
+            onChange={(event) => setPassphrase(event.target.value)}
+          />
         </label>
-        <button type="button" data-part="open-place">
+        <button type="submit" data-part="open-place" disabled={opening}>
           途中の場を開く
         </button>
-      </section>
+        <p className={styles.message} role="alert" data-part="message">
+          {message}
+        </p>
+      </form>
 
       <Link to="/help" className={styles.linkButton} data-part="help">
         使い方

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CreatePlaceError, addBang, createPlace, fetchHistory, fetchPlace, placeNotice, setLight } from './places.ts'
+import { CreatePlaceError, addBang, createPlace, fetchHistory, fetchPlace, openPlace, placeNotice, setLight } from './places.ts'
 
 // 通信（fetch）を、まねに差し替えて、何を送るか・返事をどう読むかを確かめる。
 
@@ -172,5 +172,22 @@ describe('変更の履歴を読む（fetchHistory）', () => {
     await expect(fetchHistory('abc')).rejects.toThrow('変更の履歴を読めませんでした')
     fakeFetch(Response.json({}))
     await expect(fetchHistory('abc')).rejects.toThrow('変更の履歴を読めませんでした')
+  })
+})
+
+describe('合言葉で場を開く（openPlace、決まり「途中の場を開く」）', () => {
+  it('合言葉を JSON で POST /api/places/open に送り、場の番号を返す。無い時は null', async () => {
+    const calls = fakeFetch(Response.json({ placeId: 'abc123' }))
+    expect(await openPlace('ab12cd34')).toBe('abc123')
+    expect(calls[0].url).toBe('/api/places/open')
+    expect(calls[0].init?.method).toBe('POST')
+    expect(calls[0].init?.body).toBe(JSON.stringify({ password: 'ab12cd34' }))
+    fakeFetch(Response.json({ error: 'not_found' }, { status: 404 }))
+    expect(await openPlace('zzzzzzzz')).toBeNull()
+  })
+
+  it('思っていない失敗の時は、エラーを投げる', async () => {
+    fakeFetch(Response.json({ error: 'failed' }, { status: 500 }))
+    await expect(openPlace('ab12cd34')).rejects.toThrow()
   })
 })

@@ -306,3 +306,44 @@ describe('場の URL と合言葉（決まり「場の URL と合言葉」）', 
     for (const password of passwords) expect(password).toMatch(/^[a-z0-9]{8}$/)
   })
 })
+
+describe('合言葉で場を開く（POST /api/places/open、決まり「途中の場を開く」）', () => {
+  const open = (body: string) =>
+    new Request('https://example.test/api/places/open', {
+      method: 'POST',
+      body,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': String(new TextEncoder().encode(body).byteLength) },
+    })
+
+  it('その合言葉の場の番号が返る。前後の空白と、英字の大文字は、気にしない', async () => {
+    const { env } = fakeEnv()
+    const { placeId } = (await (await handle(createRequest(), env)).json()) as { placeId: string }
+    await handle(createRequest(), env)
+    const { password } = (await (await handle(get(`/api/places/${placeId}`), env)).json()) as { password: string }
+    for (const sent of [password, ` ${password.toUpperCase()} `]) {
+      const response = await handle(open(JSON.stringify({ password: sent })), env)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ placeId })
+    }
+  })
+
+  it('どの場の物でもない合言葉と、合言葉の形でない物は、404 と not_found（場の番号は返らない）', async () => {
+    const { env } = fakeEnv()
+    await handle(createRequest(), env)
+    for (const sent of ['zzzzzzzz', '', 'abc', 'あいうえおかきく', "' OR 1=1"]) {
+      const response = await handle(open(JSON.stringify({ password: sent })), env)
+      expect(response.status, sent).toBe(404)
+      expect(await response.json()).toEqual({ error: 'not_found' })
+    }
+  })
+
+  it('本文が JSON の { password } でない時は、400 と bad_password。GET では開かない', async () => {
+    const { env } = fakeEnv()
+    for (const body of ['not json', '{}', '{"password":1}', 'null']) {
+      const response = await handle(open(body), env)
+      expect(response.status, body).toBe(400)
+      expect(await response.json()).toEqual({ error: 'bad_password' })
+    }
+    expect((await handle(get('/api/places/open'), env)).status).toBe(404)
+  })
+})
