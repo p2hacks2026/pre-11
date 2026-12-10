@@ -208,3 +208,19 @@
   outline: 3px solid #1e88e5;
   outline-offset: 2px;
 }
+
+/* 明かりが点いた時の案内役（決まり「案内役」）。画面の右下の端に出る */
+.guide {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 10;
+  margin: 0;
+  pointer-events: none;
+}
+
+.guide img {
+  display: block;
+  width: 96px;
+  height: 96px;
+}

@@ -1,4 +1,5 @@
 import { routeGithub } from './github.ts'
+import { getHistory } from './history.ts'
 import { addBang, placeAnswer, placeNotice, setLight } from './notices.ts'
 import { addVersion, createPlace, getPlace, getVersionFile } from './places.ts'
 
@@ -64,6 +65,9 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   // /api/places/:placeId
   if (sub === undefined) return getPlace(placeId, env)
+
+  // /api/places/:placeId/history（決まり「変更の履歴」）
+  if (sub === 'history' && number === undefined) return getHistory(placeId, env)
 
   // /api/places/:placeId/versions/:number/file
   if (sub === 'versions' && leaf === 'file' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {

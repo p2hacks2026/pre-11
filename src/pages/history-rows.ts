@@ -1,0 +1,36 @@
+// 画面「変更の履歴」の、1行の出し方（決まり「変更の履歴」）。計算だけなので、テストで確かめられる。
+
+import type { HistoryKind, HistoryRow } from '../../shared/history.ts'
+
+const whatOf: Record<HistoryKind, string> = {
+  place_created: '場を作った',
+  notice_placed: '気づきを置いた',
+  answer_placed: '答えを置いた',
+  bang_added: '「!」を足した',
+  light_on: '明かりを点けた',
+  light_off: '明かりを消した',
+  version_added: '直した画面を足した',
+}
+
+/** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 明かりを点けた（気づき 2）） */
+export function historyWhat(row: Pick<HistoryRow, 'kind' | 'noticeNumber' | 'versionNumber'>): string {
+  const about = [row.noticeNumber !== null ? `気づき ${row.noticeNumber}` : '', row.versionNumber !== null ? `版 ${row.versionNumber}` : '']
+    .filter(Boolean)
+    .join('、')
+  return about ? `${whatOf[row.kind]}（${about}）` : whatOf[row.kind]
+}
+
+const japanTime = new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** いつ。日本の時刻で出す（2026-12-09T06:20:00.000Z → 12月9日 15:20） */
+export function historyWhen(at: string): string {
+  const parts = Object.fromEntries(japanTime.formatToParts(new Date(at)).map((part) => [part.type, part.value]))
+  return `${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}`
+}

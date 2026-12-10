@@ -1,28 +1,57 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import type { HistoryRow } from '../../shared/history.ts'
+import { fetchHistory } from '../api/places.ts'
 import styles from './history-page.module.css'
+import { historyWhat, historyWhen } from './history-rows.ts'
 
-// 画面「変更の履歴」。仕様書の表の「見える物」（いつ、誰が、何をしたかの一覧（新しい順）、「閉じる」ボタン）を、仮の並びで置く。
-// 行を残す動きは、決まり「変更の履歴」の Issue で付ける。
-// 下の行は、一覧の置き場所が見えるようにするための見本。本物は、決まり「変更の履歴」の Issue で出す。
+// 画面「変更の履歴」。場でやった事が、いつ、誰がやったかと一緒に、新しい順に1行ずつ出る（決まり「変更の履歴」）。
+// 場が無い時と、読めなかった時は、一覧の置き場所が見えるように、見本の行を出す。
 
-// 見本の行（新しい順）。at は、いつ（日本の時刻）
-const sampleRows = [
-  { rowId: 3, at: '2026-12-09T15:20', who: '（名前）', what: '明かりを点けた（気づき 1）' },
-  { rowId: 2, at: '2026-12-09T15:10', who: '（名前）', what: '気づきを置いた（気づき 1）' },
-  { rowId: 1, at: '2026-12-09T15:00', who: '（名前）', what: '場を作った（版 1）' },
+// 見本の行（新しい順）
+const sampleRows: HistoryRow[] = [
+  { id: 3, kind: 'light_on', noticeNumber: 1, versionNumber: null, createdAt: '2026-12-09T06:20:00.000Z', createdBy: '（名前）' },
+  { id: 2, kind: 'notice_placed', noticeNumber: 1, versionNumber: null, createdAt: '2026-12-09T06:10:00.000Z', createdBy: '（名前）' },
+  { id: 1, kind: 'place_created', noticeNumber: null, versionNumber: 1, createdAt: '2026-12-09T06:00:00.000Z', createdBy: '（名前）' },
 ]
 
-// 2026-12-09T15:20 → 12月9日 15:20
-const toLabel = (at: string) => {
-  const [date, time] = at.split('T')
-  const [, month, day] = date.split('-')
-  return `${Number(month)}月${Number(day)}日 ${time}`
-}
-
+// 変更の履歴を読む所（HistoryPage）と、読んだ結果を描く所（HistoryView）を分ける（ReviewPage と同じ形）
 export default function HistoryPage() {
   const { placeId } = useParams()
+  const [loaded, setLoaded] = useState<{ placeId: string; rows: HistoryRow[] | null } | null>(null)
+  useEffect(() => {
+    let current = true
+    if (placeId) {
+      fetchHistory(placeId)
+        .then((rows) => {
+          if (current) setLoaded({ placeId, rows })
+        })
+        .catch(() => {
+          // 読めなかった時は、場が無い時と同じ出し方
+          if (current) setLoaded({ placeId, rows: null })
+        })
+    }
+    return () => {
+      current = false
+    }
+  }, [placeId])
+  const rows = loaded && loaded.placeId === placeId ? loaded.rows : null
+  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
+  return <HistoryView placeId={placeId ?? ''} rows={rows} loading={loading} />
+}
+
+type HistoryViewProps = {
+  placeId: string
+  /** 新しい順の行。場が無い時と、読めなかった時は null */
+  rows: HistoryRow[] | null
+  loading: boolean
+}
+
+export function HistoryView({ placeId, rows, loading }: HistoryViewProps) {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
-  const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
+  const placePath = `/review/${encodeURIComponent(placeId)}`
+  // 読んでいる間は、何も出さない（見本が一瞬だけ見えるのを避ける）
+  const shown = loading ? [] : (rows ?? sampleRows)
 
   return (
     <main data-screen="history" className={styles.page}>
@@ -37,16 +66,16 @@ export default function HistoryPage() {
 
       {/* いつ、誰が、何をしたかの一覧。新しい行が上 */}
       <ol className={styles.rows} data-part="rows" aria-label="いつ、誰が、何をしたかの一覧（新しい順）">
-        {sampleRows.map((row) => (
-          <li key={row.rowId} className={styles.row} data-part="row">
-            <time className={styles.when} dateTime={row.at} data-part="row-when">
-              {toLabel(row.at)}
+        {shown.map((row) => (
+          <li key={row.id} className={styles.row} data-part="row">
+            <time className={styles.when} dateTime={row.createdAt} data-part="row-when">
+              {historyWhen(row.createdAt)}
             </time>
             <span className={styles.who} data-part="row-who">
-              {row.who}
+              {row.createdBy}
             </span>
             <span className={styles.what} data-part="row-what">
-              {row.what}
+              {historyWhat(row)}
             </span>
           </li>
         ))}

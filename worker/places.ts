@@ -1,22 +1,34 @@
-import { HTML_HEAD_BYTES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, htmlContentType, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
+import { HTML_HEAD_BYTES, HTML_SIZES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, htmlContentType, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
+import { type Layout, MAX_LAYOUT_BYTES, checkLayout } from '../shared/layout.ts'
+import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
+import { historyStatement, recordHistory } from './history.ts'
 import { isDiscordWebhook } from '../shared/discord.ts'
 import { notifyDiscord } from './discord.ts'
-import { listNotices } from './notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
 
-/** 場の番号。推測しにくい、英数字16文字 */
-export function newPlaceId(): string {
+/** 英小文字と数字を、length 文字。推測しにくい */
+function randomLetters(length: number): string {
   const letters = 'abcdefghijklmnopqrstuvwxyz0123456789'
   // 36 で割り切れる 252 より小さい値だけを使う（文字の出やすさを、そろえるため）
   const out: string[] = []
-  while (out.length < 16) {
+  while (out.length < length) {
     for (const byte of crypto.getRandomValues(new Uint8Array(32))) {
-      if (byte < 252 && out.length < 16) out.push(letters[byte % 36])
+      if (byte < 252 && out.length < length) out.push(letters[byte % 36])
     }
   }
   return out.join('')
+}
+
+/** 場の番号。推測しにくい、英数字16文字 */
+export function newPlaceId(): string {
+  return randomLetters(16)
+}
+
+/** 場の合言葉。道具が決める、英数字8文字（決まり「場の URL と合言葉」） */
+export function newPassword(): string {
+  return randomLetters(8)
 }
 
 function fileKey(placeId: string, versionNumber: number): string {
@@ -33,6 +45,8 @@ type Upload = {
   /** HTML の出る幅。画像の時は null */
   htmlWidth: string | null
   fileName: string
+  /** 本文の頭にある、部品の地図の長さ（バイト）。無い時は null（決まり「気づきが付いてくる」） */
+  layoutLength: number | null
 }
 
 /**
@@ -40,6 +54,8 @@ type Upload = {
  * 本文は、ファイルそのもの。Content-Type は、ファイルの種類。
  * X-File-Name は、選んだ物の名前。X-Name は、送る人の名前（どちらも encodeURIComponent した物）。
  * HTML の時は、X-Html-Width に、出る幅（phone か pc）を入れる（決まり「HTML の置き方」）。
+ * HTML の時は、本文の頭に、部品の地図（JSON）を付けてよい（決まり「気づきが付いてくる」）。その時は、X-Layout-Length に、地図の長さ（バイト）を入れる。
+ * 本文は「地図、続けてファイル」になり、Content-Length は、その合計。
  */
 function readUpload(request: Request): Upload | Response {
   const createdBy = readHeader(request, 'X-Name')
@@ -47,8 +63,14 @@ function readUpload(request: Request): Upload | Response {
   // 文字の数は、見た目の1文字に近い数え方（絵文字を2と数えない）。名前を入れる画面で入れられる名前は、必ず通る
   if ([...createdBy].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
 
-  const size = Number(request.headers.get('Content-Length') ?? '')
-  if (!request.body || !Number.isInteger(size) || size <= 0) return refuse(400, 'no_file')
+  const total = Number(request.headers.get('Content-Length') ?? '')
+  if (!request.body || !Number.isInteger(total) || total <= 0) return refuse(400, 'no_file')
+  const layoutHeader = request.headers.get('X-Layout-Length')
+  const layoutLength = layoutHeader === null ? null : Number(layoutHeader)
+  if (layoutLength !== null && !(/^[1-9][0-9]{0,8}$/.test(layoutHeader ?? '') && layoutLength <= MAX_LAYOUT_BYTES && layoutLength < total)) {
+    return refuse(400, 'bad_layout')
+  }
+  const size = total - (layoutLength ?? 0)
   if (size > MAX_FILE_BYTES) return refuse(413, 'too_large')
 
   const contentType = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
@@ -56,10 +78,84 @@ function readUpload(request: Request): Upload | Response {
   if (!isHtml && !IMAGE_TYPES.includes(contentType)) return refuse(415, 'unsupported_type')
   const htmlWidth = (request.headers.get('X-Html-Width') ?? '').trim()
   if (isHtml && !isHtmlWidth(htmlWidth)) return refuse(400, 'no_html_width')
+  // 部品の地図は、HTML の版だけ
+  if (layoutLength !== null && !isHtml) return refuse(400, 'bad_layout')
 
   const fileName = readHeader(request, 'X-File-Name').slice(0, 255)
   if (!fileName) return refuse(400, 'no_file')
-  return { body: request.body, createdBy, size, contentType, isHtml, htmlWidth: isHtml ? htmlWidth : null, fileName }
+  return { body: request.body, createdBy, size, contentType, isHtml, htmlWidth: isHtml ? htmlWidth : null, fileName, layoutLength }
+}
+
+/**
+ * 本文の頭から、部品の地図を読む。残り（ファイル）は、upload.body に入れ直す。
+ * 地図が無い時は null。地図が決めた形でない時は、断る返事（Response）を返す。
+ * 地図は、送る人の端末で測った物なので、形・数・大きさと、幅が HTML の出る幅と同じかを確かめる
+ */
+async function takeLayout(upload: Upload): Promise<Layout | null | Response> {
+  if (upload.layoutLength === null) return null
+  const split = await splitHead(upload.body, upload.layoutLength)
+  if (!split) return refuse(400, 'bad_layout')
+  let value: unknown
+  try {
+    value = JSON.parse(new TextDecoder().decode(split.head))
+  } catch {
+    return refuse(400, 'bad_layout')
+  }
+  const layout = checkLayout(value)
+  const width = upload.htmlWidth && isHtmlWidth(upload.htmlWidth) ? HTML_SIZES[upload.htmlWidth].width : null
+  if (!layout || layout.width !== width) return refuse(400, 'bad_layout')
+  upload.body = withLength(split.rest, upload.size)
+  return layout
+}
+
+/** 流れの頭から length バイトを読み、残りを、別の流れにする。length に足りない時は null */
+async function splitHead(body: ReadableStream<Uint8Array>, length: number): Promise<{ head: Uint8Array; rest: ReadableStream<Uint8Array> } | null> {
+  const reader = body.getReader()
+  const head = new Uint8Array(length)
+  let filled = 0
+  let leftover: Uint8Array | null = null
+  while (filled < length) {
+    const { done, value } = await reader.read()
+    if (done) return null
+    const take = Math.min(length - filled, value.byteLength)
+    head.set(value.subarray(0, take), filled)
+    filled += take
+    if (take < value.byteLength) leftover = value.subarray(take)
+  }
+  const rest = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (leftover) controller.enqueue(leftover)
+    },
+    async pull(controller) {
+      const { done, value } = await reader.read()
+      if (done) controller.close()
+      else controller.enqueue(value)
+    },
+    cancel(reason) {
+      return reader.cancel(reason)
+    },
+  })
+  return { head, rest }
+}
+
+/** 長さが決まった流れにする（R2 は、長さが分からない流れを置けないため）。テスト（Node）には FixedLengthStream が無いので、そのまま */
+function withLength(stream: ReadableStream<Uint8Array>, length: number): ReadableStream {
+  const Fixed = (globalThis as { FixedLengthStream?: typeof FixedLengthStream }).FixedLengthStream
+  if (!Fixed) return stream
+  const fixed = new Fixed(length)
+  // 足りない・多すぎる時は、R2 に置く所で失敗する
+  stream.pipeTo(fixed.writable).catch(() => {})
+  return fixed.readable
+}
+
+/** 表に入れた部品の地図を読む。無い時と、読めない時は null */
+export function parseLayout(text: string | null): Layout | null {
+  if (!text) return null
+  try {
+    return checkLayout(JSON.parse(text))
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -86,8 +182,8 @@ async function putUpload(env: Env, key: string, upload: Upload): Promise<Respons
 }
 
 /** 版の表に入れる値（場の番号と版の番号の後ろ） */
-function versionValues(upload: Upload, key: string, now: string) {
-  return [upload.isHtml ? 'html' : 'image', upload.contentType, key, upload.fileName, upload.size, now, upload.createdBy, upload.htmlWidth] as const
+function versionValues(upload: Upload, key: string, now: string, layout: Layout | null) {
+  return [upload.isHtml ? 'html' : 'image', upload.contentType, key, upload.fileName, upload.size, now, upload.createdBy, upload.htmlWidth, layout ? JSON.stringify(layout) : null] as const
 }
 
 /** 場を作る。POST /api/places（送り方は readUpload） */
@@ -98,6 +194,9 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   const discord = readHeader(request, 'X-Discord-Webhook')
   if (discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
 
+  const layout = await takeLayout(upload)
+  if (layout instanceof Response) return layout
+
   const placeId = newPlaceId()
   const key = fileKey(placeId, 1)
   const now = new Date().toISOString()
@@ -106,10 +205,13 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   if (refused) return refused
   try {
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO places (id, created_at, created_by, discord_webhook) VALUES (?, ?, ?, ?)').bind(placeId, now, upload.createdBy, discord || null),
+      // 合言葉は、場を作った時に決まる（決まり「場の URL と合言葉」）
+      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password, discord_webhook) VALUES (?, ?, ?, ?, ?)').bind(placeId, now, upload.createdBy, newPassword(), discord || null),
       env.DB.prepare(
-        'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(placeId, ...versionValues(upload, key, now)),
+        'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(placeId, ...versionValues(upload, key, now, layout)),
+      // 変更の履歴に「場を作った」を残す（決まり「変更の履歴」）
+      historyStatement(env, placeId, { kind: 'place_created', version: 1, at: now, by: upload.createdBy }),
     ])
   } catch (error) {
     // 途中で失敗した時は、置いたファイルを片付ける（場も版も、できていない形に戻す）
@@ -122,14 +224,18 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 
 /**
  * 直した画面を、新しい版として足す。POST /api/places/:placeId/versions（送り方は readUpload）（決まり「直した画面」）。
- * 版の番号は、足した順に、1 から。番号は表に入れる時に決めるので、ほかの人と同時に足しても、ぶつからない。
- * そのため、ファイルの置き場所は、版の番号ではなく、毎回ちがう名前にする
+ * 版の番号は、足した順に、1 から。ファイルの置き場所は、版の番号ではなく、毎回ちがう名前にする（同時に足された時のため）。
+ * 版を足す時に、それまでのいちばん新しい版に出ていた気づきが、新しい版に付いてくるかを決めて、表に入れる（決まり「気づきが付いてくる」）。
+ * 版と、付いてきた気づきは、1つのまとまり（batch）で入れる。ほかの人と同時に足して番号がぶつかった時と、
+ * 決めている間に、ほかの人が気づきを置いたり明かりを変えたりした時は、版を入れずに、決め直す
  */
 export async function addVersion(placeId: string, request: Request, env: Env): Promise<Response> {
   const place = await env.DB.prepare('SELECT id FROM places WHERE id = ?').bind(placeId).first()
   if (!place) return refuse(404, 'not_found')
   const upload = readUpload(request)
   if (upload instanceof Response) return upload
+  const layout = await takeLayout(upload)
+  if (layout instanceof Response) return layout
 
   const key = `places/${placeId}/files/${newPlaceId()}`
   const now = new Date().toISOString()
@@ -137,20 +243,48 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
   if (refused) return refused
   let number: number
   try {
-    const added = await env.DB.prepare(
-      `INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width)
-       VALUES (?, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE place_id = ?), ?, ?, ?, ?, ?, ?, ?, ?)
-       RETURNING number`,
-    )
-      .bind(placeId, placeId, ...versionValues(upload, key, now))
-      .first<{ number: number }>()
-    if (!added) throw new Error('版を足せなかった')
-    number = added.number
+    for (let attempt = 1; ; attempt++) {
+      const prev = await env.DB.prepare('SELECT number, kind, layout FROM versions WHERE place_id = ? ORDER BY number DESC LIMIT 1')
+        .bind(placeId)
+        .first<{ number: number; kind: string; layout: string | null }>()
+      if (!prev) throw new Error('版が無い場')
+      const next = prev.number + 1
+      // 決める前の、気づきの様子。表に入れる時に、これと同じかを、版を入れる文の中で確かめる
+      const state = await env.DB.prepare(`SELECT (${NOTICE_STATE_SQL}) AS state`).bind(placeId).first<{ state: string }>()
+      const follows = await followStatements(
+        env,
+        placeId,
+        { number: prev.number, kind: prev.kind, layout: parseLayout(prev.layout) },
+        { number: next, kind: upload.isHtml ? 'html' : 'image', layout },
+      )
+      try {
+        // 気づきの様子が変わっていた時は、版を入れない（付いてきた気づきの文は、版が無いので、外のキーで失敗し、まとまりごと戻る）
+        const [inserted] = await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout)
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
+          ).bind(placeId, next, ...versionValues(upload, key, now, layout), placeId, state?.state ?? ''),
+          ...follows,
+        ])
+        if (inserted.meta.changes === 1) {
+          number = next
+          break
+        }
+        if (attempt >= 5) throw new Error('気づきの様子が変わり続け、版を足せなかった')
+      } catch (error) {
+        // ほかの人が、同じ番号の版を先に足していた時と、気づきの様子が変わった時は、決め直す
+        const taken = await env.DB.prepare('SELECT 1 AS taken FROM versions WHERE place_id = ? AND number = ?').bind(placeId, next).first()
+        const after = await env.DB.prepare(`SELECT (${NOTICE_STATE_SQL}) AS state`).bind(placeId).first<{ state: string }>()
+        if ((!taken && after?.state === state?.state) || attempt >= 5) throw error
+      }
+    }
   } catch (error) {
     // 途中で失敗した時は、置いたファイルを片付ける（版ができていない形に戻す）
     await env.FILES.delete(key)
     throw error
   }
+  // 変更の履歴に「直した画面を足した」を残す（決まり「変更の履歴」。版ができた後なので、ファイルは片付けない）
+  await recordHistory(env, placeId, { kind: 'version_added', version: number, at: now, by: upload.createdBy })
   await notifyDiscord(env, request, placeId, { kind: 'version_added', by: upload.createdBy, version: number })
   return Response.json({ number }, { status: 201 })
 }
@@ -166,9 +300,9 @@ type VersionRow = {
 
 /** 場を読む。GET /api/places/:placeId */
 export async function getPlace(placeId: string, env: Env): Promise<Response> {
-  const place = await env.DB.prepare('SELECT id, created_at, created_by FROM places WHERE id = ?')
+  const place = await env.DB.prepare('SELECT id, created_at, created_by, password FROM places WHERE id = ?')
     .bind(placeId)
-    .first<{ id: string; created_at: string; created_by: string }>()
+    .first<{ id: string; created_at: string; created_by: string; password: string | null }>()
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
@@ -182,6 +316,8 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
     id: place.id,
     createdAt: place.created_at,
     createdBy: place.created_by,
+    // 合言葉（決まり「場の URL と合言葉」）。合言葉を足す前に作った場は null
+    password: place.password,
     versions: versions.results.map((version) => ({
       number: version.number,
       kind: version.kind,

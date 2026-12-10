@@ -1,0 +1,46 @@
+import type { HistoryKind, HistoryRow } from '../shared/history.ts'
+import { refuse } from './requests.ts'
+
+// 変更の履歴を、D1（表）に残す・読む（決まり「変更の履歴」）。
+
+/** 残す1行。気づきに関わる時は notice、版に関わる時は version を入れる */
+type Entry = { kind: HistoryKind; notice?: number; version?: number; at: string; by: string }
+
+/** 1行を残す文（D1 の batch にも入れられるように、文のまま返す） */
+export function historyStatement(env: Env, placeId: string, entry: Entry): D1PreparedStatement {
+  return env.DB.prepare('INSERT INTO history (place_id, kind, notice_number, version_number, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)').bind(
+    placeId,
+    entry.kind,
+    entry.notice ?? null,
+    entry.version ?? null,
+    entry.at,
+    entry.by,
+  )
+}
+
+/** 1行を残す */
+export async function recordHistory(env: Env, placeId: string, entry: Entry): Promise<void> {
+  await historyStatement(env, placeId, entry).run()
+}
+
+type Row = { id: number; kind: HistoryKind; notice_number: number | null; version_number: number | null; created_at: string; created_by: string }
+
+/** 変更の履歴を読む。GET /api/places/:placeId/history。新しい順の行（{ rows }）が返る */
+export async function getHistory(placeId: string, env: Env): Promise<Response> {
+  const place = await env.DB.prepare('SELECT id FROM places WHERE id = ?').bind(placeId).first()
+  if (!place) return refuse(404, 'not_found')
+  const rows = await env.DB.prepare(
+    'SELECT id, kind, notice_number, version_number, created_at, created_by FROM history WHERE place_id = ? ORDER BY id DESC',
+  )
+    .bind(placeId)
+    .all<Row>()
+  const data: HistoryRow[] = rows.results.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    noticeNumber: row.notice_number,
+    versionNumber: row.version_number,
+    createdAt: row.created_at,
+    createdBy: row.created_by,
+  }))
+  return Response.json({ rows: data })
+}
