@@ -395,3 +395,68 @@
     padding: 8px;
   }
 }
+
+/* HTML の版（決まり「HTML の置き方」）。HTML は、選んだ幅の大きさのまま描き、置き場所の幅に収まるように縮める */
+.htmlBox {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #fff;
+}
+
+.html {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  /* 「描く」の時は、枠は指やマウスを受け取らない（なぞると線が出る）。「触る」の時は、下の .touchable で受け取る */
+  pointer-events: none;
+}
+
+/* スマホの幅の HTML の版は、カードもその幅にする */
+.version.phoneVersion {
+  width: min(100%, 391px);
+}
+
+/* 「触る」の時（決まり「描くと触る」）。なぞると、面が送られる。HTML の中のボタンやリンクを押せる */
+.screen.touching {
+  cursor: auto;
+  touch-action: auto;
+}
+
+.html.touchable {
+  pointer-events: auto;
+}
+
+/* HTML の版の、中身の高さいっぱいの層。線と印を置き、中身を送った分だけ一緒に動かす。枠の外は見せない */
+.htmlLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.htmlLayer > a {
+  pointer-events: auto;
+}
+
+/* 前の版の画面（決まり「直した画面」）。線は描けない */
+.screen.past {
+  cursor: auto;
+}
+
+/* 「直した画面を足す」で出す文 */
+.addMessage {
+  flex-basis: 100%;
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--light);
+  font-size: 0.9rem;
+}
+
+.addMessage:empty {
+  display: none;
+}

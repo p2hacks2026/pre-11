@@ -1,6 +1,6 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { IMAGE_TYPES } from '../../shared/files.ts'
+import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, isHtmlWidth } from '../../shared/files.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
@@ -9,11 +9,14 @@ import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
-// 選んだ HTML を出す動き、知らせを出す動きは、それぞれの決まりの Issue で付ける。
+// HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせを出す動きは、決まり「Discord への知らせ」の Issue で付ける。
 
 export default function NewPage() {
   const navigate = useNavigate()
   const imageInput = useRef<HTMLInputElement>(null)
+  const htmlInput = useRef<HTMLInputElement>(null)
+  // HTML の出る幅（決まり「HTML の置き方」）。最初は、スマホの幅
+  const [htmlWidth, setHtmlWidth] = useState<HtmlWidth>('phone')
   const [file, setFile] = useState<File | null>(null)
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
@@ -22,7 +25,8 @@ export default function NewPage() {
   const sending = useRef<AbortController | null>(null)
   useEffect(() => () => sending.current?.abort(), [])
 
-  function chooseImage(event: ChangeEvent<HTMLInputElement>) {
+  // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す
+  function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0] ?? null
     // 同じファイルを、もう一度選べるように、空に戻す
     event.target.value = ''
@@ -30,6 +34,10 @@ export default function NewPage() {
     const next = afterChoose(chosen)
     setFile(next.file)
     setMessage(next.message)
+  }
+
+  function chooseWidth(event: ChangeEvent<HTMLInputElement>) {
+    if (isHtmlWidth(event.target.value)) setHtmlWidth(event.target.value)
   }
 
   async function create() {
@@ -49,7 +57,7 @@ export default function NewPage() {
     setCreating(true)
     setMessage('')
     try {
-      const placeId = await createPlace(step.file, step.name, controller.signal)
+      const placeId = await createPlace(step.file, step.name, controller.signal, htmlWidth)
       if (controller.signal.aborted) return
       navigate(reviewPath(placeId))
     } catch (error) {
@@ -75,11 +83,12 @@ export default function NewPage() {
             accept={IMAGE_TYPES.join(',')}
             hidden
             data-part="image-file"
-            onChange={chooseImage}
+            onChange={chooseFile}
           />
-          <button type="button" data-part="choose-html">
+          <button type="button" data-part="choose-html" onClick={() => htmlInput.current?.click()} disabled={creating}>
             HTML を選ぶ
           </button>
+          <input ref={htmlInput} type="file" accept={`${HTML_TYPE},.html,.htm`} hidden data-part="html-file" onChange={chooseFile} />
           <Link to="/github" className={styles.linkButton} data-part="choose-github">
             GitHub から取り込む
           </Link>
@@ -97,11 +106,11 @@ export default function NewPage() {
         <fieldset className={styles.group} data-part="html-width">
           <legend>HTML の幅</legend>
           <label>
-            <input type="radio" name="html-width" value="phone" defaultChecked />
+            <input type="radio" name="html-width" value="phone" checked={htmlWidth === 'phone'} onChange={chooseWidth} />
             スマホの幅
           </label>
           <label>
-            <input type="radio" name="html-width" value="pc" />
+            <input type="radio" name="html-width" value="pc" checked={htmlWidth === 'pc'} onChange={chooseWidth} />
             PC の幅
           </label>
         </fieldset>
