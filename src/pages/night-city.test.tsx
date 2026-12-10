@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Notice } from '../api/places.ts'
-import { cityBuildings } from './night-city.ts'
+import { addCarried, cityBuildings } from './night-city.ts'
 import NightCity from './NightCity.tsx'
 
 // 決まり「夜の街」
@@ -42,6 +42,12 @@ describe('夜の街の窓', () => {
     const grown = cityBuildings(solvedNotices(25))
     expect(grown).toHaveLength(4)
     expect(lit([grown[3]])).toEqual([25])
+  })
+
+  it('運んでいる途中に、次の解決をしても、前の分は運ぶ物に残る', () => {
+    expect(addCarried(null, [])).toBeNull()
+    expect(addCarried([{ number: 1 }], [{ number: 2 }])).toEqual([{ number: 1 }, { number: 2 }])
+    expect(addCarried([{ number: 1 }], [])).toEqual([{ number: 1 }])
   })
 
   const render = (notices: Notice[], waiting?: number[]) =>

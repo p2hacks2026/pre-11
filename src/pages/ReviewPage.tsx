@@ -10,6 +10,7 @@ import BulbLinks from './BulbLinks.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
+import { addCarried } from './night-city.ts'
 import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
@@ -299,7 +300,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       const box = work.current?.querySelector(`[data-part="bulb"][data-notice="${notice.number}"]`)?.getBoundingClientRect()
       return box ? [{ number: notice.number, x: box.left + box.width / 2, y: box.top + box.height / 2 }] : []
     })
-    setDelivery(carried.length > 0 ? carried : null)
+    setDelivery((now) => addCarried(now, carried))
     setDone(null)
     reload()
   }

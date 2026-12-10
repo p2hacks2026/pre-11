@@ -23,3 +23,9 @@ export function cityBuildings(notices: Notice[]): (number | null)[][] {
     Array.from({ length: WINDOWS_PER_BUILDING }, (_, index) => solved[building * WINDOWS_PER_BUILDING + index] ?? null),
   )
 }
+
+/** 運んでいる途中に、次の解決をした時: 前の分も残して、一緒に運ぶ（前の窓が、運ばれないまま灯らないように） */
+export function addCarried<T extends { number: number }>(now: T[] | null, more: T[]): T[] | null {
+  const all = [...(now ?? []).filter((one) => !more.some((added) => added.number === one.number)), ...more]
+  return all.length > 0 ? all : null
+}
