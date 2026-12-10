@@ -162,7 +162,8 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     } catch (error) {
       const reason = error instanceof CreatePlaceError ? error.reason : 'failed'
       const failed = afterSolveFailed(reason, after.github !== null)
-      stale.current = reason === 'stale_version'
+      // 一度でも古いと分かったら、後で別の理由で失敗しても、閉じた時に読み直す
+      stale.current ||= reason === 'stale_version'
       setMessage(failed.message)
       setLogin(failed.login)
     } finally {
