@@ -11,7 +11,9 @@ const wordInput = (path: string) => {
       <App />
     </StaticRouter>,
   )
-  const inputs = (html.match(/<input\b[^>]*>/g) ?? []).filter((tag) => tag.includes('name="word"'))
+  // 気づきの詳細は、レビューの場の上に重ねて出るので、重ねた物の中だけを見る
+  const shown = path.includes('/detail/') ? html.slice(html.indexOf('data-part="detail-backdrop"')) : html
+  const inputs = (shown.match(/<input\b[^>]*>/g) ?? []).filter((tag) => tag.includes('name="word"'))
   expect(inputs, path).toHaveLength(1)
   return inputs[0]
 }

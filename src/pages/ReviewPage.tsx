@@ -1,9 +1,10 @@
 import { type ChangeEvent, type PointerEvent, memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import { CreatePlaceError, type Notice, type Place, type Version, addVersion, placeNotice } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
 import { readName } from '../name.ts'
+import type { DetailContext } from './detail-context.ts'
 import { wordMaxLength } from '../word.ts'
 import { type DrawEvent, type Drawing, type Line, type Pen, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
 import { addNotice, afterPlaced, beforePlace, messages } from './review-notices.ts'
@@ -105,10 +106,15 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   // 置いた気づき（決まり「気づきの置き方」）。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
+  // 上に重ねた気づきの詳細で変えた気づき（明かり、「!」、答え）。後ろの場は読み直さないので、返ってきた気づきで、この画面も変える。
+  // 変えた時の場（base）と組で持ち、場を読み直したら（1分ごとの更新や、版を足した後）、読み直した物を使う
+  const [changed, setChanged] = useState<{ base: Place | null; notices: Notice[] }>({ base: null, notices: [] })
   // 線をなぞるたびに描き直すので、置いた気づきが変わった時だけ、作り直す。気づきと印は、出ている版ごとに分ける。
   // 付いてきた気づきは、付いてきた版にも出る（決まり「気づきが付いてくる」。線と印は、その版の上の所に動かした物）
   const { allNotices, byVersion } = useMemo(() => {
-    const notices = place ? added.reduce(addNotice, place.notices) : []
+    const placed = place ? added.reduce(addNotice, place.notices) : []
+    const overrides = changed.base === place ? changed.notices : []
+    const notices = placed.map((notice) => overrides.find((one) => one.number === notice.number) ?? notice)
     const grouped = new Map<number, { notices: NoticeOnVersion[]; marks: Mark[] }>()
     for (const [versionNumber, list] of noticesByVersion(notices)) {
       grouped.set(versionNumber, {
@@ -119,7 +125,22 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       })
     }
     return { allNotices: notices, byVersion: grouped }
-  }, [place, added])
+  }, [place, added, changed])
+  // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）。見た目と送った位置は、そのまま
+  const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
+  // 上に重ねた気づきの詳細へ渡す物（detail-context.ts）。この画面で置いた気づきと、詳細で変えた気づきも入れる
+  const detailContext = useMemo<DetailContext>(
+    () => ({
+      place: place ? { ...place, notices: allNotices } : null,
+      loading,
+      onChanged: (notice) =>
+        setChanged((now) => {
+          const kept = now.base === place ? now.notices.filter((one) => one.number !== notice.number) : []
+          return { base: place, notices: [...kept, notice] }
+        }),
+    }),
+    [place, allNotices, loading],
+  )
   // 付いてこなかった気づきの数（決まり「気づきが付いてくる」）
   const leftBehind = place ? leftBehindCount(allNotices, latest?.number) : 0
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
@@ -443,130 +464,134 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }
 
   return (
-    <main data-screen="review" className={styles.page}>
-      <title>レビューの場</title>
+    <>
+      <main data-screen="review" className={styles.page} inert={detailOpen}>
+        <title>レビューの場</title>
 
-      {/* 場の情報と、数と、場の上のボタン。PC とスマホは上の帯、タブレットは左の細い欄（レイアウトの絵の並び） */}
-      <section className={styles.summary} aria-label="この場について">
-        <dl className={styles.place}>
-          <div>
-            <dt>場の URL</dt>
-            <dd data-part="place-url">{`${origin}${placePath}`}</dd>
-          </div>
-          <div>
-            <dt>場の合言葉</dt>
-            <dd data-part="place-password">{place?.password ?? '--------'}</dd>
-          </div>
-        </dl>
-        <dl className={styles.counts}>
-          <div>
-            <dt>気づきの数</dt>
-            <dd data-part="notice-count">{noticeCount}</dd>
-          </div>
-          <div>
-            <dt>明かりが点いた数</dt>
-            <dd data-part="lit-count">{litCount}</dd>
-          </div>
-          <div>
-            <dt>付いてこなかった気づきの数</dt>
-            <dd data-part="left-behind-count">{leftBehind}</dd>
-          </div>
-        </dl>
-        <div className={styles.placeActions}>
-          {/* ほかの人が版を足した時だけ出る（決まり「更新」）。見本の時は、置き場所が見えるように出す */}
-          {(newVersion || (!loading && !place)) && (
-            <button type="button" className={styles.newVersion} data-part="new-version-notice" onClick={onShowNewVersion}>
-              新しい版があります
+        {/* 場の情報と、数と、場の上のボタン。PC とスマホは上の帯、タブレットは左の細い欄（レイアウトの絵の並び） */}
+        <section className={styles.summary} aria-label="この場について">
+          <dl className={styles.place}>
+            <div>
+              <dt>場の URL</dt>
+              <dd data-part="place-url">{`${origin}${placePath}`}</dd>
+            </div>
+            <div>
+              <dt>場の合言葉</dt>
+              <dd data-part="place-password">{place?.password ?? '--------'}</dd>
+            </div>
+          </dl>
+          <dl className={styles.counts}>
+            <div>
+              <dt>気づきの数</dt>
+              <dd data-part="notice-count">{noticeCount}</dd>
+            </div>
+            <div>
+              <dt>明かりが点いた数</dt>
+              <dd data-part="lit-count">{litCount}</dd>
+            </div>
+            <div>
+              <dt>付いてこなかった気づきの数</dt>
+              <dd data-part="left-behind-count">{leftBehind}</dd>
+            </div>
+          </dl>
+          <div className={styles.placeActions}>
+            {/* ほかの人が版を足した時だけ出る（決まり「更新」）。見本の時は、置き場所が見えるように出す */}
+            {(newVersion || (!loading && !place)) && (
+              <button type="button" className={styles.newVersion} data-part="new-version-notice" onClick={onShowNewVersion}>
+                新しい版があります
+              </button>
+            )}
+            <Link to={`${placePath}/history`} className={styles.linkButton} data-part="history">
+              変更の履歴
+            </Link>
+            <button type="button" data-part="add-version" onClick={() => versionInput.current?.click()} disabled={!place || adding}>
+              直した画面を足す
             </button>
-          )}
-          <Link to={`${placePath}/history`} className={styles.linkButton} data-part="history">
-            変更の履歴
-          </Link>
-          <button type="button" data-part="add-version" onClick={() => versionInput.current?.click()} disabled={!place || adding}>
-            直した画面を足す
-          </button>
-          <input ref={versionInput} type="file" accept={`${IMAGE_TYPES.join(',')},${HTML_TYPE},.html,.htm`} hidden data-part="version-file" onChange={chooseVersion} />
-          {githubSource && (
-            <button type="button" data-part="import-latest" onClick={importLatest} disabled={!place || adding}>
-              最新を取り込む
+            <input ref={versionInput} type="file" accept={`${IMAGE_TYPES.join(',')},${HTML_TYPE},.html,.htm`} hidden data-part="version-file" onChange={chooseVersion} />
+            {githubSource && (
+              <button type="button" data-part="import-latest" onClick={importLatest} disabled={!place || adding}>
+                最新を取り込む
+              </button>
+            )}
+            {/* GitHub でログインしていない人が「最新を取り込む」を押した時だけ出る。押すと、GitHub の許可の画面へ移る */}
+            {githubSource && needLogin && (
+              <a href={GITHUB_LOGIN_URL} className={styles.linkButton} data-part="import-login">
+                GitHub でログイン
+              </a>
+            )}
+          </div>
+          {/* 新しい版を足した時に、付いてこなかった気づきがあれば、その数を出す */}
+          <p className={styles.addMessage} role="status" data-part="left-behind-message">
+            {justAdded !== null && justAdded === latest?.number ? leftBehindMessage(leftBehind) : ''}
+          </p>
+          <p className={styles.addMessage} role="status" data-part="add-version-message">
+            {addMessage}
+          </p>
+        </section>
+
+        {/* 版が、古い順に、左から横に並ぶ面（決まり「直した画面」）。新しい版は、いちばん右 */}
+        <section ref={board} className={styles.board} aria-label="版が並ぶ面" data-part="board">
+          {place ? versions.map((version, index) => versionCard(version, index === versions.length - 1)) : versionCard(undefined, true)}
+        </section>
+
+        {/* 道具の帯。絵のとおり、下の中央に置き、面を送っても見える */}
+        <section className={styles.toolbar} aria-label="描く道具と、気づきを置く">
+          <div className={styles.tools}>
+            <fieldset className={styles.group} data-part="mode">
+              <legend>描くと触る</legend>
+              <label>
+                <input type="radio" name="mode" value="draw" checked={mode === 'draw'} onChange={chooseMode} />
+                描く
+              </label>
+              <label>
+                <input type="radio" name="mode" value="touch" checked={mode === 'touch'} onChange={chooseMode} />
+                触る
+              </label>
+            </fieldset>
+            <fieldset className={styles.group} data-part="pen-color">
+              <legend>ペンの色</legend>
+              {penColors.map(({ name, color }) => (
+                <label key={color} className={styles.swatch} style={{ backgroundColor: color }}>
+                  <input
+                    type="radio"
+                    name="pen-color"
+                    value={color}
+                    checked={pen.color === color}
+                    onChange={() => setPen((now) => withColor(now, color))}
+                    aria-label={name}
+                  />
+                </label>
+              ))}
+            </fieldset>
+            <fieldset className={styles.group} data-part="pen-width">
+              <legend>ペンの太さ</legend>
+              {penWidths.map(({ name, width }) => (
+                <label key={width}>
+                  <input type="radio" name="pen-width" value={width} checked={pen.width === width} onChange={() => setPen((now) => withWidth(now, width))} />
+                  {name}
+                </label>
+              ))}
+            </fieldset>
+            <button type="button" data-part="undo" onClick={undo}>
+              1つ戻す
             </button>
-          )}
-          {/* GitHub でログインしていない人が「最新を取り込む」を押した時だけ出る。押すと、GitHub の許可の画面へ移る */}
-          {githubSource && needLogin && (
-            <a href={GITHUB_LOGIN_URL} className={styles.linkButton} data-part="import-login">
-              GitHub でログイン
-            </a>
-          )}
-        </div>
-        {/* 新しい版を足した時に、付いてこなかった気づきがあれば、その数を出す */}
-        <p className={styles.addMessage} role="status" data-part="left-behind-message">
-          {justAdded !== null && justAdded === latest?.number ? leftBehindMessage(leftBehind) : ''}
-        </p>
-        <p className={styles.addMessage} role="status" data-part="add-version-message">
-          {addMessage}
-        </p>
-      </section>
-
-      {/* 版が、古い順に、左から横に並ぶ面（決まり「直した画面」）。新しい版は、いちばん右 */}
-      <section ref={board} className={styles.board} aria-label="版が並ぶ面" data-part="board">
-        {place ? versions.map((version, index) => versionCard(version, index === versions.length - 1)) : versionCard(undefined, true)}
-      </section>
-
-      {/* 道具の帯。絵のとおり、下の中央に置き、面を送っても見える */}
-      <section className={styles.toolbar} aria-label="描く道具と、気づきを置く">
-        <div className={styles.tools}>
-          <fieldset className={styles.group} data-part="mode">
-            <legend>描くと触る</legend>
-            <label>
-              <input type="radio" name="mode" value="draw" checked={mode === 'draw'} onChange={chooseMode} />
-              描く
+          </div>
+          <div className={styles.actions}>
+            <label className={styles.word}>
+              一言
+              <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={word} onChange={(event) => setWord(event.target.value)} />
             </label>
-            <label>
-              <input type="radio" name="mode" value="touch" checked={mode === 'touch'} onChange={chooseMode} />
-              触る
-            </label>
-          </fieldset>
-          <fieldset className={styles.group} data-part="pen-color">
-            <legend>ペンの色</legend>
-            {penColors.map(({ name, color }) => (
-              <label key={color} className={styles.swatch} style={{ backgroundColor: color }}>
-                <input
-                  type="radio"
-                  name="pen-color"
-                  value={color}
-                  checked={pen.color === color}
-                  onChange={() => setPen((now) => withColor(now, color))}
-                  aria-label={name}
-                />
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className={styles.group} data-part="pen-width">
-            <legend>ペンの太さ</legend>
-            {penWidths.map(({ name, width }) => (
-              <label key={width}>
-                <input type="radio" name="pen-width" value={width} checked={pen.width === width} onChange={() => setPen((now) => withWidth(now, width))} />
-                {name}
-              </label>
-            ))}
-          </fieldset>
-          <button type="button" data-part="undo" onClick={undo}>
-            1つ戻す
-          </button>
-        </div>
-        <div className={styles.actions}>
-          <label className={styles.word}>
-            一言
-            <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={word} onChange={(event) => setWord(event.target.value)} />
-          </label>
-          <button type="button" className={styles.placeNotice} data-part="place-notice" onClick={putNotice}>
-            気づきとして置く
-          </button>
-        </div>
-        <p className={styles.message} role="alert" data-part="notice-message">
-          {message}
-        </p>
-      </section>
-    </main>
+            <button type="button" className={styles.placeNotice} data-part="place-notice" onClick={putNotice}>
+              気づきとして置く
+            </button>
+          </div>
+          <p className={styles.message} role="alert" data-part="notice-message">
+            {message}
+          </p>
+        </section>
+      </main>
+      {/* 気づきの詳細（行き先が detail/:noticeId の時だけ）。場の上に重ねて出る */}
+      <Outlet context={detailContext} />
+    </>
   )
 }

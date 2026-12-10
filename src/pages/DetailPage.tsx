@@ -1,6 +1,6 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import guide from '../../design/guide.png'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { HTML_SIZES, type HtmlWidth } from '../../shared/files.ts'
 import { composeMoves, invertMove, moveLines } from '../../shared/follow.ts'
 import { type Answer, type Appearance, type Notice, type Place, addBang, appearancesOf, placeAnswer, setLight } from '../api/places.ts'
@@ -8,16 +8,17 @@ import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { answerMessages, answerPen, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
 import { beforeBang, bangMessages } from './detail-bang.ts'
+import type { DetailContext } from './detail-context.ts'
 import { guideShowMs, showsGuide } from './detail-guide.ts'
 import { beforeLight, lightMessages } from './detail-light.ts'
 import styles from './detail-page.module.css'
 import { DrawnLine } from './ReviewPage.tsx'
 import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, toPoint } from './review-lines.ts'
 import { afterPlaced } from './review-notices.ts'
-import { usePlace } from './use-place.ts'
 import VersionHtml from './VersionHtml.tsx'
 
-// 画面「気づきの詳細」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
+// 画面「気づきの詳細」。レビューの場の上に重ねて出す（行き先は、今までどおり /review/:placeId/detail/:noticeId）。
+// 並びは、レビューの場（#58 で絵に合わせた物）と揃える。「閉じる」、重ねた物の外を押す、Esc で、重ねた物が消え、レビューの場が送った位置のまま出る。
 // 置いた気づきの、版の画面と線、番号、一言は、決まり「気づきの置き方」で出す。
 // 明かりを点ける・消すは、決まり「明かり」、「!」を足すは、決まり「「!」を足す」、答えを描いて置くは、決まり「答え」で動く。
 // 気づきが出ている、いちばん古い版と、いちばん新しい版の画面を並べ、どちらにも線を出すのは、決まり「気づきが付いてくる」。
@@ -67,11 +68,12 @@ function shownVersions(notice: Notice, place: Place | null): ShownVersion[] {
   })
 }
 
-// 場を読む所（DetailPage）と、読んだ結果を描く所（DetailView）を分ける（ReviewPage と同じ形）
+// 場は、後ろのレビューの場が読んだ物を使う（DetailContext）。読んだ結果を描く所（DetailView）は分ける（ReviewPage と同じ形）
 export default function DetailPage() {
   const { placeId, noticeId } = useParams()
-  const { place, loading } = usePlace(placeId)
-  return <DetailView placeId={placeId} noticeId={noticeId} place={place} loading={loading} />
+  const { place, loading, onChanged } = useOutletContext<DetailContext>()
+  // 別の気づきを開いたら、描きかけの答えなどは持ち越さない
+  return <DetailView key={noticeId} placeId={placeId} noticeId={noticeId} place={place} loading={loading} onChanged={onChanged} />
 }
 
 type DetailViewProps = {
@@ -83,12 +85,30 @@ type DetailViewProps = {
   place: Place | null
   /** 場を読んでいる間は true */
   loading: boolean
+  /** 明かり・「!」・答えで気づきが変わった時。後ろのレビューの場にも伝える */
+  onChanged?: (notice: Notice) => void
 }
 
 /** 場を読んだ結果を受け取って、気づきの詳細を描く */
-export function DetailView({ placeId, noticeId, place, loading }: DetailViewProps) {
+export function DetailView({ placeId, noticeId, place, loading, onChanged }: DetailViewProps) {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
+
+  // 閉じる（レビューの場へ）。後ろの場は、そのまま出る
+  const navigate = useNavigate()
+  const close = () => navigate(placePath)
+  const pressedOutside = useRef(false)
+  // 開いた時に、重ねた物へ目印（フォーカス）を移す。Esc で閉じる
+  const dialog = useRef<HTMLElement>(null)
+  useEffect(() => {
+    dialog.current?.focus({ preventScroll: true })
+    const onKey = (event: KeyboardEvent) => {
+      // 日本語の変換中の Esc（変換の取り消し）と、ほかの所が受け取った Esc では、閉じない
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) navigate(placePath)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [navigate, placePath])
 
   // 置いた気づき。その気づきが出ている、いちばん古い版（置いた版）と、いちばん新しい版の画面が、並んで出る。
   // 1つの版にしか出ていない時は、1つ。どちらの画面にも、その版の上の所に、気づきの線が出る（決まり「気づきが付いてくる」）
@@ -103,8 +123,12 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
   const author = notice ? notice.createdBy : loading || place ? '' : sampleNotice.author
 
   // 明かり（決まり「明かり」）と「!」（決まり「「!」を足す」）。送れたら、返ってきた気づきで、この画面も変える
-  const navigate = useNavigate()
-  const [changed, setChanged] = useState<Notice | null>(null)
+  const [changed, setChangedHere] = useState<Notice | null>(null)
+  // 変わった気づきは、この画面と、後ろのレビューの場の両方に出す
+  function setChanged(notice: Notice) {
+    setChangedHere(notice)
+    onChanged?.(notice)
+  }
   const [lightMessage, setLightMessage] = useState('')
   const [bangMessage, setBangMessage] = useState('')
   const sending = useRef(false)
@@ -254,195 +278,208 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
   }
 
   return (
-    <main data-screen="detail" className={styles.page}>
-      <title>気づきの詳細</title>
+    // 重ねた物の外（暗くした所）を押すと閉じる。中で押し始めて外で離した時（線を描いている時など）は、閉じない
+    <div
+      className={styles.backdrop}
+      data-part="detail-backdrop"
+      onPointerDown={(event) => {
+        pressedOutside.current = event.target === event.currentTarget
+      }}
+      onClick={(event) => {
+        if (pressedOutside.current && event.target === event.currentTarget) close()
+        pressedOutside.current = false
+      }}
+    >
+      <section ref={dialog} data-screen="detail" className={styles.page} role="dialog" aria-modal="true" aria-labelledby="detail-heading" tabIndex={-1}>
+        <title>気づきの詳細</title>
 
-      <header className={styles.header}>
-        <h1 className={styles.noticeNumber} data-part="notice-number">
-          {`気づき ${notice ? notice.number : (noticeId ?? '')}`}
-        </h1>
-        <Link to={placePath} className={styles.linkButton} data-part="close">
-          閉じる
-        </Link>
-      </header>
+        <header className={styles.header}>
+          <h1 id="detail-heading" className={styles.noticeNumber} data-part="notice-number">
+            {`気づき ${notice ? notice.number : (noticeId ?? '')}`}
+          </h1>
+          <Link to={placePath} className={styles.linkButton} data-part="close">
+            閉じる
+          </Link>
+        </header>
 
-      {/* いちばん古い版と、いちばん新しい版の画面が、並んで出る。1つの版にしか出ていない時は、1つ */}
-      <section className={styles.versions} aria-label="この気づきが出ている版" data-part="versions">
-        {versions.map((version) => {
-          // 答えを描くのは、その気づきが出ている、いちばん新しい版の画面だけ
-          const answerHere = version === answerVersion
-          const classes = [styles.screen, version.fileUrl ? styles.hasImage : '', answerHere && drawingAnswer ? styles.drawing : ''].filter(Boolean).join(' ')
-          // 画面の上の線。気づきの線（その版の上の所）。いちばん新しい版には、置いた答えの線と、置く前の答えの線も
-          const overlay = (
-            <>
-              <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="気づきの線">
-                {version.lines ? (
-                  version.lines.map((line, index) => <DrawnLine key={index} line={line} />)
-                ) : (
-                  <ellipse cx="40" cy="35" rx="14" ry="10" fill="none" stroke="#e53935" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                )}
-              </svg>
-              {answerHere && answerLinesOnNewest.length > 0 && (
-                <svg className={styles.lines} data-part="placed-answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="答えの線">
-                  {answerLinesOnNewest.map((line, index) => (
-                    <DrawnLine key={index} line={line} />
-                  ))}
+        {/* いちばん古い版と、いちばん新しい版の画面が、並んで出る。1つの版にしか出ていない時は、1つ */}
+        <section className={styles.versions} aria-label="この気づきが出ている版" data-part="versions">
+          {versions.map((version) => {
+            // 答えを描くのは、その気づきが出ている、いちばん新しい版の画面だけ
+            const answerHere = version === answerVersion
+            const classes = [styles.screen, version.fileUrl ? styles.hasImage : '', answerHere && drawingAnswer ? styles.drawing : ''].filter(Boolean).join(' ')
+            // 画面の上の線。気づきの線（その版の上の所）。いちばん新しい版には、置いた答えの線と、置く前の答えの線も
+            const overlay = (
+              <>
+                <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="気づきの線">
+                  {version.lines ? (
+                    version.lines.map((line, index) => <DrawnLine key={index} line={line} />)
+                  ) : (
+                    <ellipse cx="40" cy="35" rx="14" ry="10" fill="none" stroke="#e53935" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                  )}
                 </svg>
-              )}
-              {answerHere && answerLines.length > 0 && (
-                <svg className={styles.lines} data-part="answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="置く前の答えの線">
-                  {answerLines.map((line, index) => (
-                    <DrawnLine key={index} line={line} />
-                  ))}
-                </svg>
-              )}
-            </>
-          )
-          return (
-            <figure key={version.number} className={styles.version} data-part="version">
-              <figcaption>{`版 ${version.number}`}</figcaption>
-              <div
-                className={classes}
-                data-part="version-screen"
-                data-answer-screen={answerHere || undefined}
-                role="group"
-                aria-label={`版 ${version.number} の画面`}
-                // HTML は、選んだ幅より大きくはしない（レビューの場と同じ）
-                style={version.htmlWidth ? { maxWidth: HTML_SIZES[version.htmlWidth].width } : undefined}
-                {...(answerHere && drawingAnswer ? drawHandlers : {})}
-              >
-                {/* HTML の版は、HTML のまま出す（決まり「HTML の置き方」）。線は、中身と一緒に動く層に置く */}
-                {version.fileUrl && version.htmlWidth && (
-                  <VersionHtml
-                    src={version.fileUrl}
-                    width={version.htmlWidth}
-                    title={`版 ${version.number} の画面（${version.fileName}）`}
-                    touchable={!(answerHere && drawingAnswer)}
-                    resetKey={answerHere ? resetKey : 0}
-                    onLoad={() => {
-                      if (answerHere) setShownImage(version.fileUrl)
-                    }}
-                    layerRef={answerHere ? layer : undefined}
-                  >
-                    {overlay}
-                  </VersionHtml>
+                {answerHere && answerLinesOnNewest.length > 0 && (
+                  <svg className={styles.lines} data-part="placed-answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="答えの線">
+                    {answerLinesOnNewest.map((line, index) => (
+                      <DrawnLine key={index} line={line} />
+                    ))}
+                  </svg>
                 )}
-                {version.fileUrl && !version.htmlWidth && (
-                  <img
-                    className={styles.image}
-                    src={version.fileUrl}
-                    alt={`版 ${version.number} の画面（${version.fileName}）`}
-                    data-part="version-image"
-                    draggable={false}
-                    onLoad={answerHere ? () => setShownImage(version.fileUrl) : undefined}
-                  />
+                {answerHere && answerLines.length > 0 && (
+                  <svg className={styles.lines} data-part="answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="置く前の答えの線">
+                    {answerLines.map((line, index) => (
+                      <DrawnLine key={index} line={line} />
+                    ))}
+                  </svg>
                 )}
-                {!version.htmlWidth && overlay}
-              </div>
-            </figure>
-          )
-        })}
-      </section>
-
-      <section className={styles.notice} aria-label="この気づき">
-        <p className={styles.word} data-part="notice-word">
-          {word}
-        </p>
-        <dl className={styles.facts}>
-          <div>
-            <dt>置いた人</dt>
-            <dd data-part="notice-author">{author}</dd>
-          </div>
-          <div>
-            <dt>「!」の数</dt>
-            <dd data-part="bang-count">{bangs}</dd>
-          </div>
-        </dl>
-        <div className={styles.buttons}>
-          <button type="button" data-part="add-bang" onClick={pressBang}>
-            「!」を足す
-          </button>
-          {/* 点ける・消すは、明かりの今の見た目で、どちらか1つだけ出す。確かめの問いは出さない */}
-          {lit ? (
-            <button type="button" data-part="light-off" onClick={toggleLight}>
-              明かりを消す
-            </button>
-          ) : (
-            <button type="button" data-part="light-on" onClick={toggleLight}>
-              明かりを点ける
-            </button>
-          )}
-        </div>
-        <p className={styles.message} role="alert" data-part="light-message">
-          {lightMessage}
-        </p>
-        <p className={styles.message} role="alert" data-part="bang-message">
-          {bangMessage}
-        </p>
-      </section>
-
-      <section className={styles.answers} aria-label="この気づきに付いた答え">
-        <h2>答え</h2>
-        <ol className={styles.answerList} data-part="answers">
-          {answers.map((answer) => {
-            // 線がある答えは、線を描いた版の画面を小さく出し、その上に線を出す
-            const found = answer.lines.length > 0 ? place?.versions.find((one) => one.number === answer.versionNumber) : undefined
-            // HTML の版は、小さな画面には出さない（線だけを出す）
-            const version = found?.kind === 'html' ? undefined : found
+              </>
+            )
             return (
-              <li key={answer.number} data-part="answer">
-                {answer.lines.length > 0 && (
-                  <div
-                    className={version?.fileUrl ? `${styles.screen} ${styles.hasImage} ${styles.answerScreen}` : `${styles.screen} ${styles.answerScreen}`}
-                    data-part="answer-screen"
-                    role="img"
-                    aria-label={`答え ${answer.number} の線`}
-                  >
-                    {version?.fileUrl && <img className={styles.image} src={version.fileUrl} alt="" draggable={false} />}
-                    <svg className={styles.lines} data-part="answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
-                      {answer.lines.map((line, index) => (
-                        <DrawnLine key={index} line={line} />
-                      ))}
-                    </svg>
-                  </div>
-                )}
-                {answer.word && (
-                  <p className={styles.word} data-part="answer-word">
-                    {answer.word}
-                  </p>
-                )}
-                <span className={styles.author} data-part="answer-author">
-                  {answer.createdBy}
-                </span>
-              </li>
+              <figure key={version.number} className={styles.version} data-part="version">
+                <figcaption>{`版 ${version.number}`}</figcaption>
+                <div
+                  className={classes}
+                  data-part="version-screen"
+                  data-answer-screen={answerHere || undefined}
+                  role="group"
+                  aria-label={`版 ${version.number} の画面`}
+                  // HTML は、選んだ幅より大きくはしない（レビューの場と同じ）
+                  style={version.htmlWidth ? { maxWidth: HTML_SIZES[version.htmlWidth].width } : undefined}
+                  {...(answerHere && drawingAnswer ? drawHandlers : {})}
+                >
+                  {/* HTML の版は、HTML のまま出す（決まり「HTML の置き方」）。線は、中身と一緒に動く層に置く */}
+                  {version.fileUrl && version.htmlWidth && (
+                    <VersionHtml
+                      src={version.fileUrl}
+                      width={version.htmlWidth}
+                      title={`版 ${version.number} の画面（${version.fileName}）`}
+                      touchable={!(answerHere && drawingAnswer)}
+                      resetKey={answerHere ? resetKey : 0}
+                      onLoad={() => {
+                        if (answerHere) setShownImage(version.fileUrl)
+                      }}
+                      layerRef={answerHere ? layer : undefined}
+                    >
+                      {overlay}
+                    </VersionHtml>
+                  )}
+                  {version.fileUrl && !version.htmlWidth && (
+                    <img
+                      className={styles.image}
+                      src={version.fileUrl}
+                      alt={`版 ${version.number} の画面（${version.fileName}）`}
+                      data-part="version-image"
+                      draggable={false}
+                      onLoad={answerHere ? () => setShownImage(version.fileUrl) : undefined}
+                    />
+                  )}
+                  {!version.htmlWidth && overlay}
+                </div>
+              </figure>
             )
           })}
-        </ol>
-      </section>
+        </section>
 
-      <section className={styles.actions} aria-label="答えを置く">
-        {/* 押すと、画面の上に線を描ける。もう一度押すと、描くのをやめる（描いた線は残る） */}
-        <button type="button" data-part="draw-answer" aria-pressed={drawingAnswer} onClick={toggleDrawing}>
-          答えを描く
-        </button>
-        <label className={styles.field}>
-          一言
-          <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={answerWord} onChange={(event) => setAnswerWord(event.target.value)} />
-        </label>
-        <button type="button" data-part="place-answer" onClick={putAnswer}>
-          答えとして置く
-        </button>
-        <p className={styles.message} role="alert" data-part="answer-message">
-          {answerMessage}
-        </p>
-      </section>
+        <section className={styles.notice} aria-label="この気づき">
+          <p className={styles.word} data-part="notice-word">
+            {word}
+          </p>
+          <dl className={styles.facts}>
+            <div>
+              <dt>置いた人</dt>
+              <dd data-part="notice-author">{author}</dd>
+            </div>
+            <div>
+              <dt>「!」の数</dt>
+              <dd data-part="bang-count">{bangs}</dd>
+            </div>
+          </dl>
+          <div className={styles.buttons}>
+            <button type="button" data-part="add-bang" onClick={pressBang}>
+              「!」を足す
+            </button>
+            {/* 点ける・消すは、明かりの今の見た目で、どちらか1つだけ出す。確かめの問いは出さない */}
+            {lit ? (
+              <button type="button" data-part="light-off" onClick={toggleLight}>
+                明かりを消す
+              </button>
+            ) : (
+              <button type="button" data-part="light-on" onClick={toggleLight}>
+                明かりを点ける
+              </button>
+            )}
+          </div>
+          <p className={styles.message} role="alert" data-part="light-message">
+            {lightMessage}
+          </p>
+          <p className={styles.message} role="alert" data-part="bang-message">
+            {bangMessage}
+          </p>
+        </section>
 
-      {/* 明かりが点いた時の案内役。画面の右下の端に出て、3秒で消える */}
-      {guideShown && (
-        <figure className={styles.guide} data-part="light-guide" role="status" aria-label="明かりが点きました">
-          <img src={guide} alt="案内役のキャラクター" width={96} height={96} />
-        </figure>
-      )}
-    </main>
+        <section className={styles.answers} aria-label="この気づきに付いた答え">
+          <h2>答え</h2>
+          <ol className={styles.answerList} data-part="answers">
+            {answers.map((answer) => {
+              // 線がある答えは、線を描いた版の画面を小さく出し、その上に線を出す
+              const found = answer.lines.length > 0 ? place?.versions.find((one) => one.number === answer.versionNumber) : undefined
+              // HTML の版は、小さな画面には出さない（線だけを出す）
+              const version = found?.kind === 'html' ? undefined : found
+              return (
+                <li key={answer.number} data-part="answer">
+                  {answer.lines.length > 0 && (
+                    <div
+                      className={version?.fileUrl ? `${styles.screen} ${styles.hasImage} ${styles.answerScreen}` : `${styles.screen} ${styles.answerScreen}`}
+                      data-part="answer-screen"
+                      role="img"
+                      aria-label={`答え ${answer.number} の線`}
+                    >
+                      {version?.fileUrl && <img className={styles.image} src={version.fileUrl} alt="" draggable={false} />}
+                      <svg className={styles.lines} data-part="answer-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
+                        {answer.lines.map((line, index) => (
+                          <DrawnLine key={index} line={line} />
+                        ))}
+                      </svg>
+                    </div>
+                  )}
+                  {answer.word && (
+                    <p className={styles.word} data-part="answer-word">
+                      {answer.word}
+                    </p>
+                  )}
+                  <span className={styles.author} data-part="answer-author">
+                    {answer.createdBy}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+
+        <section className={styles.actions} aria-label="答えを置く">
+          {/* 押すと、画面の上に線を描ける。もう一度押すと、描くのをやめる（描いた線は残る） */}
+          <button type="button" data-part="draw-answer" aria-pressed={drawingAnswer} onClick={toggleDrawing}>
+            答えを描く
+          </button>
+          <label className={styles.field}>
+            一言
+            <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={answerWord} onChange={(event) => setAnswerWord(event.target.value)} />
+          </label>
+          <button type="button" data-part="place-answer" onClick={putAnswer}>
+            答えとして置く
+          </button>
+          <p className={styles.message} role="alert" data-part="answer-message">
+            {answerMessage}
+          </p>
+        </section>
+
+        {/* 明かりが点いた時の案内役。画面の右下の端に出て、3秒で消える */}
+        {guideShown && (
+          <figure className={styles.guide} data-part="light-guide" role="status" aria-label="明かりが点きました">
+            <img src={guide} alt="案内役のキャラクター" width={96} height={96} />
+          </figure>
+        )}
+      </section>
+    </div>
   )
 }

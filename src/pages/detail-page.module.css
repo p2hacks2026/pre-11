@@ -1,16 +1,59 @@
-/* 画面「気づきの詳細」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+/* 画面「気づきの詳細」の見た目。レビューの場の上に重ねて出す（ポップアップ）。
+   詳細の絵が無いので、色と形は、レビューの場（#58 で絵に合わせた物）に揃える（#343857・#EFE9DC・#6268CE）。
+   並び: 上に番号と「閉じる」（送っても見える）、版の画面、気づきの一言と数とボタン、答え、答えを置く所。 */
+
+/* 後ろのレビューの場を暗くする所。重ねた物は、この中で縦に送る */
+.backdrop {
+  --night: #343857;
+  --paper: #efe9dc;
+  --blue: #6268ce;
+
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 24px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgb(20 22 40 / 60%);
+}
 
 .page {
   display: flex;
   flex-direction: column;
   gap: 16px;
   box-sizing: border-box;
-  max-width: 1200px;
-  min-height: 100dvh;
+  width: 100%;
+  max-width: 1000px;
+  min-width: 0;
   margin: 0 auto;
-  padding: 12px;
+  padding: 0 16px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 45%);
   font-family: system-ui, sans-serif;
-  color: #222;
+  color: var(--night);
+}
+
+.page:focus {
+  outline: none;
+}
+
+/* スマホの幅では、画面いっぱいに出す */
+@media (max-width: 600px) {
+  .backdrop {
+    padding: 0;
+  }
+
+  .page {
+    min-height: 100%;
+    padding: 0 12px 12px;
+    border-radius: 0;
+  }
 }
 
 .page *,
@@ -26,20 +69,38 @@
   justify-content: center;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid #888;
+  border: 0;
   border-radius: 8px;
-  background: #fff;
-  color: inherit;
+  background: var(--blue);
+  color: #fff;
   font: inherit;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
+/* 番号と「閉じる」。重ねた物を送っても、上に残る */
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
+  margin: 0 -16px;
+  padding: 12px 16px;
+  border-radius: 12px 12px 0 0;
+  background: var(--night);
+  color: var(--paper);
+}
+
+@media (max-width: 600px) {
+  .header {
+    margin: 0 -12px;
+    padding: 10px 12px;
+    border-radius: 0;
+  }
 }
 
 .noticeNumber {
@@ -56,6 +117,7 @@
 
 .version {
   flex: 1 1 280px;
+  min-width: 0;
   margin: 0;
 }
 
@@ -97,8 +159,8 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .answers h2 {
