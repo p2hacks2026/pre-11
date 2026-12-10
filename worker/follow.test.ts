@@ -151,17 +151,13 @@ describe('版を足した時に、気づきが付いてくる', () => {
     expect((await notices(env, placeId))[0].appearances[1]).toEqual({ versionNumber: 2, move: { sx: 1, sy: 1, tx: 0, ty: 0 } })
   })
 
-  it('答えは、その気づきが出ている、いちばん新しい版に描いた物として置く。古い版を描いた版として送ると、断る', async () => {
+  it('返信は、その気づきが出ている、いちばん新しい版の番号で残る', async () => {
     const { env, placeId } = await htmlPlace(layoutWith(button(100)))
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
     await addHtml(env, placeId, layoutWith(button(400)))
-    const answer = { lines: circleAt(400), word: '' }
-    const stale = await handle(json(`/api/places/${placeId}/notices/1/answers`, { ...answer, versionNumber: 1 }), env)
-    expect(stale.status).toBe(409)
-    expect(await stale.json()).toEqual({ error: 'stale_version' })
-    const placed = await handle(json(`/api/places/${placeId}/notices/1/answers`, { ...answer, versionNumber: 2 }), env)
+    const placed = await handle(json(`/api/places/${placeId}/notices/1/answers`, { word: '直します' }), env)
     expect(placed.status).toBe(201)
-    expect(((await placed.json()) as NoticeData).answers).toMatchObject([{ versionNumber: 2 }])
+    expect(((await placed.json()) as NoticeData).answers).toMatchObject([{ versionNumber: 2, lines: [] }])
   })
 })
 

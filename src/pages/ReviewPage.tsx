@@ -7,6 +7,8 @@ import { type Notice, type Place, type Version, placeNotice } from '../api/place
 import { readName } from '../name.ts'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
+import { mergeTalk } from './card-talk.ts'
+import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
@@ -22,6 +24,7 @@ import styles from './review-page.module.css'
 import { solveMessages } from './review-solve.ts'
 import SolveFlow, { type Solved } from './SolveFlow.tsx'
 import SolveShow from './SolveShow.tsx'
+import { useCardTalk } from './use-card-talk.ts'
 import { usePlace } from './use-place.ts'
 import { useRefresh } from './use-refresh.ts'
 import { versionSource } from './version-source.ts'
@@ -29,7 +32,8 @@ import VersionHtml from './VersionHtml.tsx'
 
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
-// 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所（card-tools）と、札の置き場所（card-tags）は、後の Issue が中身を足す。
+// 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所は card-tools、札の置き場所は card-tags。
+// カードの「たしかに」「へんしん」「ひろげる」は CardTalk.tsx。
 // カードの「解決」を押すと、SolveFlow.tsx が上に重ねて出る。解決にできたら、SolveShow.tsx の演出が出る。
 // 下には夜の街（NightCity.tsx）。演出の後、案内役が解決した電球を運んで（CityCarry.tsx）、窓が灯る。
 // 計算（電球の所、カードの順、数、置く時の判断）は、review-bulbs.ts にある。
@@ -109,7 +113,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   // 置いた気づき。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
-  const notices = useMemo(() => (place ? added.reduce(addNotice, place.notices) : []), [place, added])
+  // カードの「たしかに」「へんしん」「ひろげる」（決まり「気づきのカード」）。この画面で足した分は、読んだ気づきに重ねる
+  const talk = useCardTalk(place?.id, placePath)
+  const notices = useMemo(() => (place ? mergeTalk(added.reduce(addNotice, place.notices), talk.updates) : []), [place, added, talk.updates])
   // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）
   const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
   const detailContext = useMemo<DetailContext>(() => ({ place: place ? { ...place, notices } : null, loading }), [place, notices, loading])
@@ -319,7 +325,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     rows.splice(at === -1 ? rows.length : at, 0, { kind: 'draft', draft })
   }
 
-  /** カード1枚（決まり「気づきのカード」）。ほかのボタンは、後の Issue が card-tools の「解決」の前に足す */
+  /** カード1枚（決まり「気づきのカード」）。ボタンは card-tools に、札は card-tags に、1行ずつ足す */
   function card({ notice }: BulbOnScreen) {
     const isHot = hot === notice.number
     return (
@@ -339,12 +345,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             {notice.word}
           </span>
         </button>
-        {/* カードのボタンが並ぶ所（主の色）。「たしかに」「へんしん」「かく」「ひろげる」「取り組む」は、後の Issue が足す。「解決」は右の端 */}
+        <CardTalkBody notice={notice} talk={talk} />
+        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「へんしん」「かく」「ひろげる」「取り組む」「解決」。「解決」は右の端 */}
         <div className={styles.cardTools} data-part="card-tools">
+          <BangButton notice={notice} talk={talk} disabled={!place || putting} />
+          <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
+          <OpenButton notice={notice} talk={talk} disabled={!place || putting} />
           <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
             解決
           </button>
         </div>
+        <CardReplyForm notice={notice} talk={talk} />
       </li>
     )
   }
