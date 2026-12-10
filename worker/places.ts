@@ -326,6 +326,9 @@ type VersionRow = {
   created_at: string
   created_by: string
   html_width: string | null
+  github_repo: string | null
+  github_branch: string | null
+  github_path: string | null
 }
 
 /** 場を読む。GET /api/places/:placeId */
@@ -336,7 +339,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
-    'SELECT number, kind, file_name, created_at, created_by, html_width FROM versions WHERE place_id = ? ORDER BY number',
+    'SELECT number, kind, file_name, created_at, created_by, html_width, github_repo, github_branch, github_path FROM versions WHERE place_id = ? ORDER BY number',
   )
     .bind(placeId)
     .all<VersionRow>()
@@ -357,6 +360,10 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
       createdBy: version.created_by,
       // HTML の版だけに付く
       ...(version.html_width ? { htmlWidth: version.html_width } : {}),
+      // GitHub から取り込んだ版だけに付く（決まり「版の出どころ」）。取り込んだ時刻は createdAt
+      ...(version.github_repo && version.github_branch && version.github_path
+        ? { github: { repo: version.github_repo, branch: version.github_branch, path: version.github_path } }
+        : {}),
     })),
     notices,
   })

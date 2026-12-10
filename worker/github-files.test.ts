@@ -313,5 +313,44 @@ describe('GitHub から取り込んだファイルで、場を作る（POST /api
     expect(plain.status).toBe(201)
     expect(DB.rows('SELECT github_repo, github_sha FROM versions')).toEqual([{ github_repo: null, github_sha: null }])
     expect(calls).toHaveLength(0)
+    // 場を読んでも、端末のファイルの版に、出どころは付かない（決まり「版の出どころ」AT-2）
+    const { placeId } = (await plain.json()) as { placeId: string }
+    const place = (await (await handle(new Request(`https://example.test/api/places/${placeId}`), env)).json()) as { versions: Record<string, unknown>[] }
+    expect(place.versions[0]).not.toHaveProperty('github')
+  })
+})
+
+describe('版の出どころ（GET /api/places/:placeId）', () => {
+  it('GitHub から取り込んだ版には、リポジトリの名前、ブランチ、ファイルの場所が付き、取り込んだ時刻は createdAt（AT-1）。中身の印は返さない', async () => {
+    const { env } = await loggedIn()
+    const sha = await blobShaOfStream(new Response(html).body as ReadableStream<Uint8Array>, html.byteLength, 40)
+    fakeGithub({ '/repos/me/app/contents/pages/index.html?ref=feature%2Ftop': { json: { type: 'file', size: html.byteLength, sha } } })
+    const created = await handle(
+      new Request('https://example.test/api/places', {
+        method: 'POST',
+        body: html,
+        headers: {
+          'Content-Type': 'text/html',
+          'Content-Length': String(html.byteLength),
+          'X-File-Name': 'index.html',
+          'X-Name': 'a',
+          'X-Html-Width': 'pc',
+          'X-Github-Repo': encodeURIComponent('me/app'),
+          'X-Github-Branch': encodeURIComponent('feature/top'),
+          'X-Github-Path': encodeURIComponent('pages/index.html'),
+          Cookie: 'github_login=login',
+        },
+      }),
+      env,
+    )
+    expect(created.status).toBe(201)
+    const { placeId } = (await created.json()) as { placeId: string }
+    vi.unstubAllGlobals()
+    const place = (await (await handle(new Request(`https://example.test/api/places/${placeId}`), env)).json()) as {
+      versions: { github?: unknown; createdAt: string }[]
+    }
+    expect(place.versions[0].github).toEqual({ repo: 'me/app', branch: 'feature/top', path: 'pages/index.html' })
+    expect(new Date(place.versions[0].createdAt).toISOString()).toBe(place.versions[0].createdAt)
+    expect(JSON.stringify(place)).not.toContain(sha)
   })
 })
