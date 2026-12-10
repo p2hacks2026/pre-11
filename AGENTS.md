@@ -102,3 +102,4 @@
 | リポジトリのブランチ | `GET /api/github/branches?repo=持ち主/名前`（`{ defaultBranch, branches }`） | `worker/github-files.ts` |
 | ブランチの中の、取り込めるファイル | `GET /api/github/files?repo=&branch=`（`{ files, truncated }`。PNG、JPEG、HTML の場所） | `worker/github-files.ts` |
 | GitHub のファイルの中身 | `GET /api/github/file?repo=&branch=&path=`（中身そのもの。端末が地図を測ってから、場を作る道で送る。GitHub から取り込む時は、場を作る時に `X-Github-Repo`・`X-Github-Branch`・`X-Github-Path`（`encodeURIComponent` した物）を添える） | `worker/github-files.ts` |
+| HTML のスクリプトが移った先 | `GET /api/frame-move/…`（決まり「リンクで移る」。枠の中の HTML に足した `<base>` で、相対の行き先がここになる。どの場所でも同じ小さなページを返し、移った先の URL を、枠の外へ `{ moved }` で知らせる。`/` で始まる行き先は画面の `index.html` が開くので、その中の短いスクリプトが同じ知らせを送る） | `worker/frame-move.ts` |
