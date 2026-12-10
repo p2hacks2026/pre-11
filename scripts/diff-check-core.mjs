@@ -13,6 +13,8 @@
 //   4. 差を、大津の方法で2つに分ける（しきい値に下限を付ける）
 //   5. 近い画素をまとめて、かたまりに番号を付け、小さすぎる物を捨てる
 //   6. 判定できなかった画素（見ていない所）も、かたまりにして四角で返す（#103）
+//   7. 頼んだ所（前の絵の上の四角）があれば、後の絵の画素ごとに、その画素で採ったずれ（3・3b で差を決めたずれ）の分だけ
+//      戻した先が四角に入るかで、中か外かを決める。頼んだ所が後の絵で動いた先の四角も返す（#124）
 //
 // ずれの向き: 後の絵の (x, y) が、前の絵の (x - dx, y - dy) と同じ。右へ動いたら dx > 0、下へ動いたら dy > 0。
 
@@ -595,10 +597,37 @@ export function measureChanges(before, after, width, height, options = {}) {
 
   // 3. 画素ごとに、点検を通った窓のずれで差を取り、いちばん小さい差を残す
   const minDiff = new Float32Array(width * height).fill(Infinity);
+  // 画素ごとに採ったずれ（差を決めたずれ。shiftList の番号。-1 は無し）。頼んだ所の中か外かを決めるのに使う（#124）。
+  // 場所を渡さない時は、持たない（大きな絵で、使わない配列を作らないため）
+  const shiftList = [];
+  const shiftIds = new Map();
+  const shiftOf = regionPx ? new Int32Array(width * height).fill(-1) : null;
+  const shiftId = (dx, dy) => {
+    const key = `${dx},${dy}`;
+    if (!shiftIds.has(key)) {
+      shiftIds.set(key, shiftList.length);
+      shiftList.push({ dx, dy });
+    }
+    return shiftIds.get(key);
+  };
+  // 差がいちばん小さいずれを残す。差が同じ時は、(0,0) に近いずれ → dy の小さい方 → dx の小さい方（処理の順番に頼らない）
+  // 差は、minDiff と同じ精度（Float32）に丸めてから比べる（丸めの違いで、同じ差が同じと見えなくならないよう）
+  const take = (i, d, id) => {
+    const f = Math.fround(d);
+    if (!shiftOf) {
+      if (f < minDiff[i]) minDiff[i] = f;
+      return;
+    }
+    if (f < minDiff[i] || (f === minDiff[i] && preferShift(shiftList[id], shiftList[shiftOf[i]]))) {
+      minDiff[i] = f;
+      shiftOf[i] = id;
+    }
+  };
   for (const win of windows) {
     if (win.status === 'unsure') continue;
     const dx = win.dx ?? 0;
     const dy = win.dy ?? 0;
+    const id = shiftId(dx, dy);
     for (let y = win.y; y < win.y + n; y++) {
       const sy = y - dy;
       if (sy < 0 || sy >= height) continue;
@@ -606,8 +635,7 @@ export function measureChanges(before, after, width, height, options = {}) {
         const sx = x - dx;
         if (sx < 0 || sx >= width) continue;
         const i = y * width + x;
-        const d = pixelDiff(i, sy * width + sx);
-        if (d < minDiff[i]) minDiff[i] = d;
+        take(i, pixelDiff(i, sy * width + sx), id);
       }
     }
   }
@@ -626,7 +654,13 @@ export function measureChanges(before, after, width, height, options = {}) {
   const threshold = Math.max(otsu, settings.minOtsuThreshold);
 
   // 3b. 試し直し（しきい値を決めた後に。埋めるのは、まだ判定できていない画素だけ）
-  const retry = retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry: judgedBeforeRetry / (width * height) });
+  const retry = retryUnsure({
+    windows, minDiff, pixelDiff, width, height, n, settings,
+    judgedBeforeRetry: judgedBeforeRetry / (width * height),
+    take,
+    // 場所を渡さない時は、ずれの番号を作らない
+    shiftId: (dx, dy) => (shiftOf ? shiftId(dx, dy) : -1),
+  });
   let judged = 0;
   for (let i = 0; i < width * height; i++) if (minDiff[i] !== Infinity) judged++;
 
@@ -649,15 +683,36 @@ export function measureChanges(before, after, width, height, options = {}) {
 
   let region = null;
   if (regionPx) {
+    // 頼んだ所は、前の絵の上の四角（#124）。後の絵の画素は、その画素で採ったずれの分だけ戻した先
+    // （前の絵の (x − dx, y − dy)）が四角に入れば「中」。ずれの無い画素（見ていない所）は、中にも外にも数えない
+    const inRegion = (x, y) => x >= regionPx.x && x < regionPx.x + regionPx.width && y >= regionPx.y && y < regionPx.y + regionPx.height;
     const insideIds = new Set();
     const outsideIds = new Set();
+    // 四角の画素（前の絵）のうち、中と決めた後の画素が1つ以上戻ってきた物（比べられた画素）
+    const seen = new Uint8Array(regionPx.width * regionPx.height);
     let judgedInside = 0;
+    const moved = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const movedCounts = new Map();
     for (let y = 0; y < height; y++) {
-      const rowIn = y >= regionPx.y && y < regionPx.y + regionPx.height;
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
-        const isIn = rowIn && x >= regionPx.x && x < regionPx.x + regionPx.width;
-        if (isIn && minDiff[i] !== Infinity) judgedInside++;
+        const id = shiftOf[i];
+        if (id < 0) continue;
+        const sx = x - shiftList[id].dx;
+        const sy = y - shiftList[id].dy;
+        const isIn = inRegion(sx, sy);
+        if (isIn) {
+          const k = (sy - regionPx.y) * regionPx.width + (sx - regionPx.x);
+          if (!seen[k]) {
+            seen[k] = 1;
+            judgedInside++;
+          }
+          if (x < moved.x0) moved.x0 = x;
+          if (y < moved.y0) moved.y0 = y;
+          if (x > moved.x1) moved.x1 = x;
+          if (y > moved.y1) moved.y1 = y;
+          movedCounts.set(id, (movedCounts.get(id) ?? 0) + 1);
+        }
         if (!mask[i]) continue;
         (isIn ? insideIds : outsideIds).add(labels[i]);
       }
@@ -665,10 +720,19 @@ export function measureChanges(before, after, width, height, options = {}) {
     const inside = kept.filter((b) => insideIds.has(b.id));
     const outside = kept.filter((b) => outsideIds.has(b.id));
     const judgedFraction = judgedInside / (regionPx.width * regionPx.height);
+    const changedInside = inside.length > 0 ? true : judgedFraction >= settings.minRegionJudged ? false : null;
     region = {
+      // 頼んだ所（前の絵の上の四角）
       box: regionPx,
+      // 頼んだ所が、後の絵で動いた先（中と決めた画素を囲む四角）。判定できない時は null（当てずっぽうで動かさない）
+      movedBox: changedInside === null || moved.x1 < 0 ? null
+        : { x: moved.x0, y: moved.y0, width: moved.x1 - moved.x0 + 1, height: moved.y1 - moved.y0 + 1 },
+      // 中と決めた画素の、採ったずれごとの画素の数（多い順）。判定できない時は空
+      movedShifts: changedInside === null ? [] : [...movedCounts.entries()]
+        .map(([id, pixels]) => ({ dx: shiftList[id].dx, dy: shiftList[id].dy, pixels }))
+        .sort((a, b) => b.pixels - a.pixels),
       // true: 変わった。false: 変わっていない。null: 比べられた所が少なく、判定できない
-      changedInside: inside.length > 0 ? true : judgedFraction >= settings.minRegionJudged ? false : null,
+      changedInside,
       judgedFraction: round(judgedFraction),
       insideCount: inside.length,
       // 画素が1つでも場所の外にあるかたまりの数（場所をまたぐ物も数える）
@@ -678,15 +742,27 @@ export function measureChanges(before, after, width, height, options = {}) {
       b.inside = insideIds.has(b.id);
       b.outside = outsideIds.has(b.id);
     }
-    // 場所の外にある、見ていない所（画素が1つでも外にある物）
+    // 場所の外にある、見ていない所（画素が1つでも外にある物）。見ていない画素には、採ったずれが無い。
+    // そこで、中と決めた画素のずれで、頼んだ所の四角を後の絵へ動かし、どの動かし方でも四角に入る画素だけを「中」、
+    // ほかを「外」と数える。中か外か決めきれない画素は、外に倒し、注意を多めに出す（ずれの違う所にまたがる場所で、注意が消えないように）。
+    // 中と決めた画素が無い時（場所が絵の外へ出た時など）は、絵の中で採った全部のずれを使う。全部が同じずれなら、そのずれで動かす。
+    // 採ったずれが1つも無い時だけ、(0,0) で当てる。ずれが (0,0) の絵では、#103 と同じ数え方
+    const unseenShifts = movedCounts.size > 0 ? [...movedCounts.keys()].map((id) => shiftList[id])
+      : shiftList.length > 0 ? shiftList : [{ dx: 0, dy: 0 }];
+    // どの動かし方でも入る所 = 動かした四角の重なり（空なら、全部が外）
+    const common = {
+      x0: Math.max(...unseenShifts.map((t) => regionPx.x + t.dx)),
+      y0: Math.max(...unseenShifts.map((t) => regionPx.y + t.dy)),
+      x1: Math.min(...unseenShifts.map((t) => regionPx.x + regionPx.width + t.dx)),
+      y1: Math.min(...unseenShifts.map((t) => regionPx.y + regionPx.height + t.dy)),
+    };
     const unseenOutside = new Set();
     let unseenOutsidePixels = 0;
     for (let y = 0; unjudgedMask && y < height; y++) {
-      const rowIn = y >= regionPx.y && y < regionPx.y + regionPx.height;
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         if (!unjudgedMask[i]) continue;
-        if (rowIn && x >= regionPx.x && x < regionPx.x + regionPx.width) continue;
+        if (x >= common.x0 && x < common.x1 && y >= common.y0 && y < common.y1) continue;
         unseenOutside.add(unseen.labels[i]);
         unseenOutsidePixels++;
       }
@@ -729,7 +805,7 @@ export function measureChanges(before, after, width, height, options = {}) {
  * 採った区画の、まだ判定できていない画素に、その区画のずれでの差を入れる（minDiff を書き換える）。
  * 窓には retry（区画ごとの結果）を付ける。返す物は、試し直しのまとめ。
  */
-function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry }) {
+function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry, take, shiftId }) {
   // 試すずれ: (0,0) と、点検を通った窓のずれ。windows はそのずれを測れた窓の数、blocksAdopted は試し直しで採った区画の数
   const byKey = new Map([['0,0', { dx: 0, dy: 0, windows: 0, blocksAdopted: 0 }]]);
   for (const w of windows) {
@@ -831,6 +907,7 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
   // 採った区画のずれで、判定できていなかった画素の差を入れる。区画が重なる所（端に揃えた窓の区画など）では、
   // 窓の重なりと同じく、差のいちばん小さい物を使う（先に試した区画が勝つ、という順番の影響を無くす）
   for (const block of adoptedBlocks) {
+    const id = shiftId(block.dx, block.dy);
     for (let y = block.y; y < block.y + block.height; y++) {
       const sy = y - block.dy;
       if (sy < 0 || sy >= height) continue;
@@ -839,14 +916,23 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
         if (sx < 0 || sx >= width) continue;
         const i = y * width + x;
         if (!wasUnjudged[i]) continue;
-        const d = pixelDiff(i, sy * width + sx);
-        if (d < minDiff[i]) minDiff[i] = d;
+        take(i, pixelDiff(i, sy * width + sx), id);
       }
     }
   }
   // 試し直しを実際にしたのは、区画を1つでも試した時（判定できない窓が無ければ、しない）
   summary.performed = summary.blocksTried > 0;
   return summary;
+}
+
+/** 差が同じ時に、ずれ a を b より先に採るか。(0,0) に近い（|dx|+|dy| の小さい）方 → dy の小さい方 → dx の小さい方 */
+function preferShift(a, b) {
+  if (!b) return true;
+  const da = Math.abs(a.dx) + Math.abs(a.dy);
+  const db = Math.abs(b.dx) + Math.abs(b.dy);
+  if (da !== db) return da < db;
+  if (a.dy !== b.dy) return a.dy < b.dy;
+  return a.dx < b.dx;
 }
 
 /** 点検を通った窓のずれを、多い順に数える */

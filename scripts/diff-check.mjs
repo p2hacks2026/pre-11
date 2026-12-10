@@ -6,6 +6,7 @@
 //
 //   --region  頼んだ所を、絵の左上からの割合（0〜1）で渡す。例: --region 0.1,0.2,0.3,0.05
 //             「その中が変わったか」と「その外で変わった所の数」を分けて出す。
+//             場所は、直す前の絵の上で渡す。後の絵では、画素ごとに測ったずれの分だけ動かして見る（動いた先の四角も出す）。
 //   --window  窓の一辺（2 の累乗、32 以上。既定 128）。窓を動かす幅は、その半分。測れるずれは ±(窓の半分 − 1) まで。
 //             画面の倍率 2 で撮った絵（CSS の 40 画素が 80 画素になる）で、大きく動いた時は 256 にする。
 //   --no-retry 「判定できない」窓の試し直しをしない（#101 と同じ動き。試し直しの前と後を比べる時に使う）
@@ -120,6 +121,14 @@ export function summaryLines(result) {
     const r = result.region;
     const state = r.changedInside === true ? '変わった' : r.changedInside === false ? '変わっていない' : '判定できない';
     lines.push(`場所の中: ${state}（比べられた所 ${(r.judgedFraction * 100).toFixed(1)}%）　場所の外で変わった所: ${r.outsideCount} 個`);
+    if (r.movedBox) {
+      const m = r.movedBox;
+      const shifts = r.movedShifts.slice(0, 3).map((t) => `(${t.dx},${t.dy})`).join('、');
+      const more = r.movedShifts.length > 3 ? ` ほか ${r.movedShifts.length - 3} 個` : '';
+      lines.push(`場所の動いた先（後の絵）: x=${m.x} y=${m.y} 幅=${m.width} 高さ=${m.height}（ずれ ${shifts}${more}）`);
+    } else {
+      lines.push('場所の動いた先（後の絵）: 判定できないので、出さない');
+    }
     if (r.unseenOutsideCount > 0) {
       lines.push(`注意: 場所の外に、見ていない所が ${r.unseenOutsideCount} 個（合計 ${r.unseenOutsidePixels} 画素）ある。そこで変わった物は、上の数に入っていない`);
     }
