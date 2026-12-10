@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Layout } from '../shared/layout.ts'
 import { blobShaOfStream } from './github-files.ts'
 import { handle } from './index.ts'
-import { fakeEnv } from './testing/fakes.ts'
+import { fakeEnv, solving } from './testing/fakes.ts'
 
 // 決まり「最新を取り込む」の、Worker の側。GitHub と Discord とのやり取りは、fetch のまね。
 // 最新を取り込む時は、「直した画面を足す」と同じ受け口（POST /api/places/:placeId/versions）に、出どころを添えて送る。
@@ -111,7 +111,7 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     const { env, DB } = await loggedIn()
     const placeId = await githubPlace(env)
     const discord = fakeOutside({ size: after.byteLength, sha: afterSha })
-    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300)), env)
+    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { headers: solving(env, placeId) }), env)
     expect(response.status).toBe(201)
     expect(await response.json()).toEqual({ number: 2 })
     expect(DB.rows('SELECT number, github_repo, github_branch, github_path, github_sha FROM versions ORDER BY number')).toEqual([
@@ -121,7 +121,10 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     expect(DB.rows("SELECT kind, version_number, created_by FROM history WHERE kind = 'latest_imported'")).toEqual([
       { kind: 'latest_imported', version_number: 2, created_by: '直す人' },
     ])
-    expect(discord).toEqual([`直す人 さんが、最新を取り込みました（版 2）\nhttps://example.test/review/${placeId}`])
+    expect(discord).toEqual([
+      `直す人 さんが、最新を取り込みました（版 2）\nhttps://example.test/review/${placeId}`,
+      `直す人 さんが、気づき 2 を解決しました\nhttps://example.test/review/${placeId}`,
+    ])
 
     vi.unstubAllGlobals()
     const place = (await (await handle(new Request(`https://example.test/api/places/${placeId}`), env)).json()) as {
@@ -129,7 +132,7 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
       notices: { appearances: { versionNumber: number }[] }[]
     }
     expect(place.versions.map((version) => version.github)).toEqual([source, source])
-    // 明かりが消えている気づきは、動いた部品について、新しい版にも出る
+    // 解決していない気づきは、動いた部品について、新しい版にも出る
     expect(place.notices[0].appearances.map((appearance) => appearance.versionNumber)).toEqual([1, 2])
   })
 
@@ -138,7 +141,7 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     const placeId = await githubPlace(env)
     const stored = FILES.files.size
     const discord = fakeOutside({ size: before.byteLength, sha: beforeSha })
-    const response = await handle(upload(`/api/places/${placeId}/versions`, before, layoutWith(100)), env)
+    const response = await handle(upload(`/api/places/${placeId}/versions`, before, layoutWith(100), { headers: solving(env, placeId) }), env)
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'unchanged' })
     expect(DB.rows('SELECT number FROM versions')).toEqual([{ number: 1 }])
@@ -151,7 +154,7 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     const { env, DB } = await loggedIn()
     const placeId = await githubPlace(env)
     fakeOutside({ size: after.byteLength, sha: afterSha })
-    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { cookie: '' }), env)
+    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { cookie: '', headers: solving(env, placeId) }), env)
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({ error: 'not_logged_in' })
     expect(DB.rows('SELECT number FROM versions')).toEqual([{ number: 1 }])
@@ -161,7 +164,7 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     const { env, DB } = await loggedIn()
     const placeId = await githubPlace(env)
     fakeOutside(null)
-    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300)), env)
+    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { headers: solving(env, placeId) }), env)
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({ error: 'not_found' })
     expect(DB.rows('SELECT number FROM versions')).toEqual([{ number: 1 }])
@@ -177,7 +180,7 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     ]
     for (const github of other) {
       vi.stubGlobal('fetch', async () => Response.json({ type: 'file', size: after.byteLength, sha: afterSha }))
-      const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { github }), env)
+      const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { github, headers: solving(env, placeId) }), env)
       expect(response.status, JSON.stringify(github)).toBe(400)
       expect(await response.json()).toEqual({ error: 'bad_source' })
     }
@@ -189,7 +192,7 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     const created = await handle(upload('/api/places', before, layoutWith(100), { github: null }), env)
     const { placeId } = (await created.json()) as { placeId: string }
     fakeOutside({ size: after.byteLength, sha: afterSha })
-    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300)), env)
+    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { headers: solving(env, placeId) }), env)
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ error: 'bad_source' })
     expect(DB.rows('SELECT number FROM versions')).toEqual([{ number: 1 }])
@@ -202,18 +205,18 @@ describe('最新を取り込む（POST /api/places/:placeId/versions に出ど�
     // GitHub の側は after。送ったのは、同じ大きさの別の中身
     fakeOutside({ size: after.byteLength, sha: afterSha })
     const fake = new Uint8Array(after.byteLength).fill(97)
-    const response = await handle(upload(`/api/places/${placeId}/versions`, fake, layoutWith(300)), env)
+    const response = await handle(upload(`/api/places/${placeId}/versions`, fake, layoutWith(300), { headers: solving(env, placeId) }), env)
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'github_changed' })
     expect(DB.rows('SELECT number FROM versions')).toEqual([{ number: 1 }])
     expect(FILES.files.size).toBe(stored)
   })
 
-  it('出どころを添えない「直した画面を足す」は、今までどおり。出どころは残らず、履歴は「直した画面を足した」', async () => {
+  it('出どころを添えない「ファイルから選ぶ」は、出どころは残らず、履歴は「直した画面を足した」', async () => {
     const { env, DB } = await loggedIn()
     const placeId = await githubPlace(env)
     fakeOutside(null)
-    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { github: null }), env)
+    const response = await handle(upload(`/api/places/${placeId}/versions`, after, layoutWith(300), { github: null, headers: solving(env, placeId) }), env)
     expect(response.status).toBe(201)
     expect(DB.rows('SELECT number, github_repo FROM versions ORDER BY number')).toEqual([
       { number: 1, github_repo: 'me/secret-app' },

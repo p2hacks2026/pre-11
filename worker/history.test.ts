@@ -91,14 +91,18 @@ describe('変更の履歴（GET /api/places/:placeId/history）', () => {
     expect(await history(env, placeId)).toHaveLength(1)
   })
 
-  it('答えを置いた、「!」を足した、直した画面を足した、も残る', async () => {
+  it('返信を置いた、「たしかに」を足した、直した画面を足した、解決した、も残る', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
     await handle(json(`/${placeId}/notices/1/answers`, 'POST', { lines: [], word: '直しました' }, '作る人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
-    await handle(upload(`/${placeId}/versions`, '作る人'), env)
-    expect(kinds(await history(env, placeId)).slice(0, 3)).toEqual([
+    const adding = upload(`/${placeId}/versions`, '作る人')
+    adding.headers.set('X-Solve', '1')
+    adding.headers.set('X-Base-Version', '1')
+    expect((await handle(adding, env)).status).toBe(201)
+    expect(kinds(await history(env, placeId)).slice(0, 4)).toEqual([
+      ['solved', 1, null, '作る人'],
       ['version_added', null, 2, '作る人'],
       ['bang_added', 1, null, '別の人'],
       ['answer_placed', 1, null, '作る人'],

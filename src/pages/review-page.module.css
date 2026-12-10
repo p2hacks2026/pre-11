@@ -316,13 +316,30 @@
   overflow-wrap: anywhere;
 }
 
-/* カードのボタンが並ぶ所（主の色）。中のボタンは、後の Issue が足す */
+/* カードのボタンが並ぶ所（主の色）。ほかのボタンは、後の Issue が、左から足す */
 .cardTools {
   display: flex;
   min-height: 12px;
   border-radius: 0 0 4px 4px;
   background: var(--main);
   color: #fff;
+}
+
+/* 「解決」は、右の端 */
+.solveButton {
+  margin: 6px 8px 6px auto;
+  padding: 4px 18px;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.solveButton:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* 置く途中のカード */

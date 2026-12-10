@@ -47,14 +47,14 @@ describe('取り込めなかった時', () => {
 })
 
 describe('最新を送る（addVersion に出どころを添える）', () => {
-  it('「直した画面を足す」と同じ受け口に、出どころのヘッダーを添えて送る', async () => {
+  it('「ファイルから選ぶ」と同じ受け口に、出どころのヘッダーを添えて送る', async () => {
     const calls: { url: string; init: RequestInit }[] = []
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       calls.push({ url, init })
       return Response.json({ number: 3 }, { status: 201 })
     })
     const file = new File(['png'], 'index.png', { type: 'image/png' })
-    expect(await addVersion('abc123', file, '直す人', 'phone', { repo: 'me/app', branch: 'feature/top', path: 'pages/画面.png' })).toBe(3)
+    expect(await addVersion('abc123', file, '直す人', 'phone', { numbers: [1], base: 2 }, { repo: 'me/app', branch: 'feature/top', path: 'pages/画面.png' })).toBe(3)
     expect(calls[0].url).toBe('/api/places/abc123/versions')
     const headers = new Headers(calls[0].init.headers)
     expect(headers.get('X-Github-Repo')).toBe(encodeURIComponent('me/app'))
@@ -62,13 +62,13 @@ describe('最新を送る（addVersion に出どころを添える）', () => {
     expect(headers.get('X-Github-Path')).toBe(encodeURIComponent('pages/画面.png'))
   })
 
-  it('出どころを渡さない時（直した画面を足す）は、出どころのヘッダーを付けない', async () => {
+  it('出どころを渡さない時（ファイルから選ぶ）は、出どころのヘッダーを付けない', async () => {
     const calls: RequestInit[] = []
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       calls.push(init)
       return Response.json({ number: 2 }, { status: 201 })
     })
-    await addVersion('abc123', new File(['png'], 'a.png', { type: 'image/png' }), '直す人', 'phone')
+    await addVersion('abc123', new File(['png'], 'a.png', { type: 'image/png' }), '直す人', 'phone', { numbers: [1], base: 1 })
     expect(new Headers(calls[0].headers).has('X-Github-Repo')).toBe(false)
   })
 })
