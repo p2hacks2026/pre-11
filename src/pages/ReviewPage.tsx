@@ -8,6 +8,7 @@ import { wordMaxLength } from '../word.ts'
 import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
 import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './review-notices.ts'
 import styles from './review-page.module.css'
+import { undoLast } from './review-undo.ts'
 import { usePlace } from './use-place.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
@@ -119,6 +120,13 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
     drawing.current = next
     setShown(next)
     return true
+  }
+  // 「1つ戻す」（決まり「描き直し」）。置く前の線のうち、最後に描いた1本を消す。置いた気づきの線は、消えない
+  function undo() {
+    const next = undoLast(drawing.current)
+    if (next === drawing.current) return
+    drawing.current = next
+    setShown(next)
   }
   // 「気づきとして置く」。押した時に何をするかの判断は、review-notices.ts にある
   const [word, setWord] = useState('')
@@ -300,7 +308,7 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
               </label>
             ))}
           </fieldset>
-          <button type="button" data-part="undo">
+          <button type="button" data-part="undo" onClick={undo}>
             1つ戻す
           </button>
         </div>
