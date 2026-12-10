@@ -7,6 +7,8 @@ import type { Drawing, Line, Point } from './review-lines.ts'
 
 export const messages = {
   failed: '気づきを置けませんでした',
+  // 描いた後に、ほかの人が版を足した時（仕様書に文が無いので、仮の文）
+  stale: '新しい版があります。開き直してから置いてください',
 }
 
 /** 「気づきとして置く」を押した時に、次にする事 */
