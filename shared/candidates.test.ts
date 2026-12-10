@@ -157,6 +157,55 @@ describe('画像の版（決まり「解決の候補」）', () => {
   test('画素が無い版 → 決められない', () => {
     expect(judgeCandidates(image(screen()), { kind: 'image', pixels: null }, [NOTICES[0]])).toEqual([{ number: 1, verdict: 'unsure', reason: 'no_pixels' }])
   })
+
+  test('点検の指摘 1: カードの枠だけを変えた → 枠から遠い真ん中の気づきは選ばれず、枠の近くの気づきは選ばれる', () => {
+    // かたまりを囲む四角で測ると、枠の内側が全部「中」になる。変わった画素からの距離で測る
+    const after = screen()
+    const c = card(1)
+    const data = after.data as Uint8ClampedArray
+    for (let y = c.y; y < c.y + c.h; y++) {
+      for (let x = c.x; x < c.x + c.w; x++) {
+        const edge = x < c.x + 3 || x >= c.x + c.w - 3 || y < c.y + 3 || y >= c.y + c.h - 3
+        if (edge) data.set([...INK, 255], (y * W + x) * 4)
+      }
+    }
+    // 真ん中は、上と下の枠から 45 画素（幅の20分の1は 18 画素）。枠の近くは、左の枠から 10 画素
+    const nearEdge = notice(6, [((c.x + 13) / W) * 100, ((c.y + c.h / 2) / H) * 100])
+    expect(judgeCandidates(image(screen()), image(after), [NOTICES[0], nearEdge])).toEqual([
+      { number: 1, verdict: 'unchanged', reason: 'far' },
+      { number: 6, verdict: 'changed', reason: 'near_change' },
+    ])
+  })
+
+  test('点検の指摘 2: 解像度の違う同じ絵 → 低い方に合わせて比べ、どちらの向きでも選ばれない', () => {
+    // 高い方（720×1280）を測る大きさにすると、低い方を引き伸ばすので、ぼけを「変わった」と見てしまう。
+    // 高い方には、1画素ごとの細かい模様を足し、低い方は、高い方を 2×2 の面積で平均した物にする
+    const high = enlarge(screen(), 2)
+    const r = random(99)
+    const hd = high.data as Uint8ClampedArray
+    for (let i = 0; i < high.width * high.height; i++) {
+      const d = Math.floor(r() * 120) - 60
+      for (let k = 0; k < 3; k++) hd[i * 4 + k] = hd[i * 4 + k] + d
+    }
+    const low: Pixels = { width: W, height: H, data: new Uint8ClampedArray(W * H * 4) }
+    const ld = low.data as Uint8ClampedArray
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        for (let k = 0; k < 4; k++) {
+          let sum = 0
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) sum += hd[((2 * y + dy) * high.width + 2 * x + dx) * 4 + k]
+          ld[(y * W + x) * 4 + k] = Math.round(sum / 4)
+        }
+      }
+    }
+    expect(candidateNumbers(image(high), image(low), NOTICES)).toEqual([])
+    expect(candidateNumbers(image(low), image(high), NOTICES)).toEqual([])
+  })
+
+  test('点検の指摘 3: 縦か横が 32 画素より小さい画像 → ずれを測れないので、止まらずに「決められない」', () => {
+    const tiny: Pixels = { width: 16, height: 40, data: new Uint8ClampedArray(16 * 40 * 4).fill(255) }
+    expect(judgeCandidates(image(tiny), image(tiny), [NOTICES[0]])).toEqual([{ number: 1, verdict: 'unsure', reason: 'too_small' }])
+  })
 })
 
 // ---------------------------------------------------------------- HTML の版の見本

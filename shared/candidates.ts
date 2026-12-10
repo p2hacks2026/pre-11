@@ -31,13 +31,18 @@ import type { Point } from './notices.ts'
 //     背景だけ（null）の気づきは、部品が無いので、選ばない。どちらかの版の部品の地図が無い時は、決められないので、選ばない
 //   - 画像: 直しの検算の道具（scripts/diff-check-core.mjs）で、ずれを測って重ね、残ったかたまり（changes）を「変わった所」とする。
 //     条件の値（DEFAULTS）は、そのまま使う
-//   - 画像: かたまりの画素を、その画素で採ったずれの分だけ戻して、前の画像の上に置き直し、それを囲む四角を、そのかたまりの所とする
-//     （電球は、前の画像の上にあるため。#124 と同じ戻し方）。「中か、端から幅の20分の1まで」は、電球の点から、その四角までの
-//     距離（中なら 0）が、前の画像の幅 ÷ 20 以下の時
+//   - 画像: かたまりの画素を、その画素で採ったずれの分だけ戻して、前の画像の上に置き直す（電球は、前の画像の上にあるため。
+//     #124 と同じ戻し方）。「中か、端から幅の20分の1まで」は、電球の点から、置き直した変わった画素（画素の四角）のどれかまでの
+//     距離が、画像の幅 ÷ 20 以下の時
+//     【点検の後で直した】最初は、かたまりを囲む四角までの距離にしていた。枠だけを変えたパネルの真ん中のように、
+//     変わった画素から遠い所まで選んでしまうため、画素までの距離にした
 //   - 画像: 電球の点の画素（前の画像）に、後の画像のどの画素も戻ってこない時は、「ずれを測れなかった所」として、選ばない
 //     （近くにかたまりがあっても、選ばない）
-//   - 画像: 大きい画像は、画素の数が MAX_PIXELS 以下になるまで、前と後を同じ大きさに縮めてから測る（画面が止まらないように。
-//     縮める時は、画素の面積で平均する）。透ける画素は、白の上に置いた色にする（道具の PNG の読み方と同じ）
+//   - 画像: 前と後を、同じ大きさに縮めてから測る。大きさは、画素の数が少ない方の画像を、MAX_PIXELS 以下になるまで縮めた物
+//     （画面が止まらないように。縮める時は、画素の面積で平均する）。透ける画素は、白の上に置いた色にする（道具の PNG の読み方と同じ）
+//     【点検の後で直した】最初は前の画像から大きさを決めていた。後の画像の解像度が低い時に、引き伸ばしたぼけを「変わった」と見るため、
+//     どちらも引き伸ばさない大きさにした
+//   - 画像: 測る大きさの縦か横が MIN_SIDE（道具の窓の下限）より小さい時は、ずれを測れないので、決められない（点検の後で足した）
 //   - 画像: 前と後で、縦横の比が ASPECT_TOLERANCE より違う時は、重ねられないので、決められない（選ばない）
 //
 // 入力と出力:
@@ -56,7 +61,7 @@ export type CandidateNotice = { number: number; point: Point; anchor?: Part | nu
 /**
  * 判定。changed: 変わった所にある（選ぶ）。unchanged: 変わっていない。unsure: 決められない
  * reason: gone（部品が無いか、中の文字が変わった）／resized／moved（場所だけ）／same／background／no_layout／
- *   near_change（変わった所の中か近く）／far／unseen（ずれを測れなかった所）／no_pixels／size_mismatch／kind_mismatch
+ *   near_change（変わった所の中か近く）／far／unseen（ずれを測れなかった所）／no_pixels／size_mismatch／too_small／kind_mismatch
  */
 export type CandidateJudgement = { number: number; verdict: 'changed' | 'unchanged' | 'unsure'; reason: string }
 
@@ -68,6 +73,9 @@ export const MAX_PIXELS = 500_000
 
 /** 縦横の比の違いの上限（割合）。これより違うと、重ねられない */
 export const ASPECT_TOLERANCE = 0.01
+
+/** 測る大きさの縦と横の下限（画素）。道具の窓の一辺の下限と同じ */
+export const MIN_SIDE = 32
 
 /** 電球の点から、変わった所までの距離の上限（画像の幅に対する割合） */
 export const NEAR_FRACTION = 1 / 20
@@ -182,7 +190,10 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
   if (Math.abs(aspectNext / aspectPrev - 1) > ASPECT_TOLERANCE) {
     return notices.map((n) => ({ number: n.number, verdict: 'unsure', reason: 'size_mismatch' }))
   }
-  const { width: w, height: h } = workingSize(prev.width, prev.height)
+  // 画素の数が少ない方から、測る大きさを決める（どちらも引き伸ばさない）
+  const base = next.width * next.height < prev.width * prev.height ? next : prev
+  const { width: w, height: h } = workingSize(base.width, base.height)
+  if (w < MIN_SIDE || h < MIN_SIDE) return notices.map((n) => ({ number: n.number, verdict: 'unsure', reason: 'too_small' }))
   const before = toGray(prev, w, h)
   const after = toGray(next, w, h)
   const result = measureChanges(before.luminance, after.luminance, w, h, {
@@ -194,8 +205,8 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
 
   // 前の画像の画素のうち、後の画像の、ずれを測れた画素が戻ってくる物
   const seen = new Uint8Array(w * h)
-  // かたまりごとの、前の画像の上に置き直した四角
-  const boxes = result.changes.map(() => ({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }))
+  // 残したかたまりの画素を、前の画像の上に置き直した物（前の画像の外へ出る画素は、電球から遠いので捨てる）
+  const changed = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x
@@ -204,13 +215,7 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
       const sx = x - map.shifts[id].dx
       const sy = y - map.shifts[id].dy
       if (sx >= 0 && sx < w && sy >= 0 && sy < h) seen[sy * w + sx] = 1
-      const k = map.blobOf[i]
-      if (k < 0) continue
-      const box = boxes[k]
-      if (sx < box.x0) box.x0 = sx
-      if (sy < box.y0) box.y0 = sy
-      if (sx > box.x1) box.x1 = sx
-      if (sy > box.y1) box.y1 = sy
+      if (map.blobOf[i] >= 0 && sx >= 0 && sx < w && sy >= 0 && sy < h) changed[sy * w + sx] = 1
     }
   }
 
@@ -219,15 +224,26 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
     const bx = Math.min(w - 1, Math.max(0, Math.floor((point[0] * w) / 100)))
     const by = Math.min(h - 1, Math.max(0, Math.floor((point[1] * h) / 100)))
     if (!seen[by * w + bx]) return { number, verdict: 'unsure', reason: 'unseen' }
-    // 点は画素の真ん中。四角は画素の外の辺まで
-    const cx = bx + 0.5
-    const cy = by + 0.5
-    const hit = boxes.some((b) => {
-      if (b.x1 < b.x0) return false
-      const dx = Math.max(b.x0 - cx, 0, cx - (b.x1 + 1))
-      const dy = Math.max(b.y0 - cy, 0, cy - (b.y1 + 1))
-      return Math.hypot(dx, dy) <= near
-    })
-    return hit ? { number, verdict: 'changed', reason: 'near_change' } : { number, verdict: 'unchanged', reason: 'far' }
+    // 点は画素の真ん中
+    return nearChange(changed, w, h, bx + 0.5, by + 0.5, near)
+      ? { number, verdict: 'changed', reason: 'near_change' }
+      : { number, verdict: 'unchanged', reason: 'far' }
   })
+}
+
+/** 点 (cx, cy) から距離 near までに、変わった画素（画素の四角）があるか。点の周りの四角の中だけを見る */
+function nearChange(changed: Uint8Array, w: number, h: number, cx: number, cy: number, near: number): boolean {
+  const x0 = Math.max(0, Math.floor(cx - near - 1))
+  const x1 = Math.min(w - 1, Math.ceil(cx + near))
+  const y0 = Math.max(0, Math.floor(cy - near - 1))
+  const y1 = Math.min(h - 1, Math.ceil(cy + near))
+  for (let y = y0; y <= y1; y++) {
+    const dy = Math.max(y - cy, 0, cy - (y + 1))
+    for (let x = x0; x <= x1; x++) {
+      if (!changed[y * w + x]) continue
+      const dx = Math.max(x - cx, 0, cx - (x + 1))
+      if (Math.hypot(dx, dy) <= near) return true
+    }
+  }
+  return false
 }
