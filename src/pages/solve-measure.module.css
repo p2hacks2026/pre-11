@@ -1,0 +1,122 @@
+/* 決まり「測っている所」。色は、解決の画面（solve.module.css）の --light（明かり）と --night（夜）。
+   明かりの色は、白い画面の上で見えにくいので、どれも夜の色で縁取る */
+
+.sweepArea {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sweep {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: var(--light);
+  box-shadow:
+    0 0 0 1px var(--night),
+    0 0 14px 5px var(--light);
+  animation: sweep linear both;
+}
+
+/* 線の後ろに、通った跡 */
+.sweep::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 72px;
+  background: linear-gradient(transparent, rgba(255, 233, 51, 0.5));
+}
+
+@keyframes sweep {
+  from {
+    top: 0;
+  }
+
+  to {
+    top: 100%;
+  }
+}
+
+/* 枠は、変わった所の外側に描く（中身にかぶらないように）。画面の端では、はみ出すと切れるので、内側に描く */
+.area {
+  --grow: 4px;
+
+  position: absolute;
+  top: max(0px, calc(var(--y) - var(--grow)));
+  right: max(0px, calc(var(--r) - var(--grow)));
+  bottom: max(0px, calc(var(--b) - var(--grow)));
+  left: max(0px, calc(var(--x) - var(--grow)));
+  border: 2px solid var(--light);
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px var(--night),
+    inset 0 0 0 1px var(--night);
+  animation: appear 0.35s ease-out both;
+}
+
+.area[data-noticed='true'] {
+  --grow: 7px;
+
+  border-width: 5px;
+  box-shadow:
+    0 0 0 1.5px var(--night),
+    inset 0 0 0 1.5px var(--night),
+    0 0 12px 2px var(--light);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 札は、枠の上。上の端では、画面の中に残す。横は、四角が右にあるほど、札を左へ寄せて、はみ出さないようにする */
+.label {
+  --lift: 25px;
+
+  position: absolute;
+  z-index: 1;
+  top: max(0px, calc(var(--y) - var(--lift)));
+  left: var(--x);
+  transform: translateX(calc(var(--x) * -1));
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--night);
+  color: var(--light);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.label[data-noticed='true'] {
+  --lift: 28px;
+}
+
+.note {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--night);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+
+.note p {
+  margin: 0;
+}
+
+.note:empty {
+  display: none;
+}
