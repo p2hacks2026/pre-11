@@ -1,4 +1,4 @@
-import { IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, imageTypeOf } from '../shared/files.ts'
+import { HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, imageTypeOf, isHtmlWidth } from '../shared/files.ts'
 import { listNotices } from './notices.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
@@ -25,6 +25,7 @@ function fileKey(placeId: string, versionNumber: number): string {
  * 場を作る。POST /api/places
  * 本文は、ファイルそのもの。Content-Type は、ファイルの種類。
  * X-File-Name は、選んだ物の名前。X-Name は、作る人の名前（どちらも encodeURIComponent した物）。
+ * HTML の時は、X-Html-Width に、出る幅（phone か pc）を入れる（決まり「HTML の置き方」）。
  */
 export async function createPlace(request: Request, env: Env): Promise<Response> {
   const createdBy = readHeader(request, 'X-Name')
@@ -37,7 +38,10 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   if (size > MAX_FILE_BYTES) return refuse(413, 'too_large')
 
   const contentType = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
-  if (!IMAGE_TYPES.includes(contentType)) return refuse(415, 'unsupported_type')
+  const isHtml = contentType === HTML_TYPE
+  if (!isHtml && !IMAGE_TYPES.includes(contentType)) return refuse(415, 'unsupported_type')
+  const htmlWidth = (request.headers.get('X-Html-Width') ?? '').trim()
+  if (isHtml && !isHtmlWidth(htmlWidth)) return refuse(400, 'no_html_width')
 
   const fileName = readHeader(request, 'X-File-Name').slice(0, 255)
   if (!fileName) return refuse(400, 'no_file')
@@ -49,18 +53,21 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   // ファイルは、溜めずに、そのまま R2 へ流す（大きいファイルで、Worker の記憶を使い切らないように）
   await env.FILES.put(key, request.body, { httpMetadata: { contentType } })
   try {
-    // 名乗った種類と、中身が合うかを見る（名前だけ .png にした、画像でない物を、版にしないため）
-    const head = await env.FILES.get(key, { range: { offset: 0, length: IMAGE_HEAD_BYTES } })
-    const actualType = head ? imageTypeOf(new Uint8Array(await head.arrayBuffer())) : null
-    if (actualType !== contentType) {
-      await env.FILES.delete(key)
-      return refuse(415, 'unsupported_type')
+    // 画像は、名乗った種類と、中身が合うかを見る（名前だけ .png にした、画像でない物を、版にしないため）。
+    // HTML は、ほかのファイルを読む物も、崩れていても、断らずにそのまま置く（決まり「HTML の置き方」）
+    if (!isHtml) {
+      const head = await env.FILES.get(key, { range: { offset: 0, length: IMAGE_HEAD_BYTES } })
+      const actualType = head ? imageTypeOf(new Uint8Array(await head.arrayBuffer())) : null
+      if (actualType !== contentType) {
+        await env.FILES.delete(key)
+        return refuse(415, 'unsupported_type')
+      }
     }
     await env.DB.batch([
       env.DB.prepare('INSERT INTO places (id, created_at, created_by) VALUES (?, ?, ?)').bind(placeId, now, createdBy),
       env.DB.prepare(
-        'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(placeId, 'image', contentType, key, fileName, size, now, createdBy),
+        'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(placeId, isHtml ? 'html' : 'image', contentType, key, fileName, size, now, createdBy, isHtml ? htmlWidth : null),
     ])
   } catch (error) {
     // 途中で失敗した時は、置いたファイルを片付ける（場も版も、できていない形に戻す）
@@ -76,6 +83,7 @@ type VersionRow = {
   file_name: string
   created_at: string
   created_by: string
+  html_width: string | null
 }
 
 /** 場を読む。GET /api/places/:placeId */
@@ -86,7 +94,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
-    'SELECT number, kind, file_name, created_at, created_by FROM versions WHERE place_id = ? ORDER BY number',
+    'SELECT number, kind, file_name, created_at, created_by, html_width FROM versions WHERE place_id = ? ORDER BY number',
   )
     .bind(placeId)
     .all<VersionRow>()
@@ -103,6 +111,8 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
       fileUrl: `/api/places/${encodeURIComponent(place.id)}/versions/${version.number}/file`,
       createdAt: version.created_at,
       createdBy: version.created_by,
+      // HTML の版だけに付く
+      ...(version.html_width ? { htmlWidth: version.html_width } : {}),
     })),
     notices,
   })
@@ -118,9 +128,14 @@ export async function getVersionFile(placeId: string, versionNumber: number, env
   const file = await env.FILES.get(version.file_key)
   if (!file) return refuse(404, 'not_found')
 
+  const isHtml = version.content_type === HTML_TYPE
   return new Response(file.body, {
     headers: {
-      'Content-Type': version.content_type,
+      // HTML は、文字化けしないように UTF-8 として読ませる
+      'Content-Type': isHtml ? `${HTML_TYPE}; charset=utf-8` : version.content_type,
+      // HTML は、ほかの人が作った物なので、閉じた所（このサイトとは別の、名前の無い場所）で動かす。
+      // このサイトの名前や、端末が覚えた物を、HTML の中から読めないようにする。直に開いた時も同じ
+      ...(isHtml ? { 'Content-Security-Policy': 'sandbox allow-scripts' } : {}),
       'Content-Length': String(file.size),
       // 版の中身は、後から変わらない。場の URL を知っている人の端末にだけ、覚えさせる
       'Cache-Control': 'private, max-age=31536000, immutable',

@@ -9,6 +9,8 @@ import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, po
 import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './review-notices.ts'
 import styles from './review-page.module.css'
 import { usePlace } from './use-place.ts'
+import VersionHtml from './VersionHtml.tsx'
+import { HTML_SIZES } from '../../shared/files.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
@@ -80,6 +82,8 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   const navigate = useNavigate()
   // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
   const firstVersion = place?.versions[0]
+  // HTML の版の時は、その幅（決まり「HTML の置き方」）。画像の版では undefined
+  const htmlWidth = firstVersion?.kind === 'html' ? (firstVersion.htmlWidth ?? 'phone') : undefined
 
   // 置いた気づき（決まり「気づきの置き方」）。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
@@ -216,7 +220,7 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
 
       {/* 版が、古い順に、左から横に並ぶ面。この Issue では、版1つ分の置き場所まで */}
       <section className={styles.board} aria-label="版が並ぶ面" data-part="board">
-        <article className={styles.version} data-part="version">
+        <article className={htmlWidth === 'phone' ? `${styles.version} ${styles.phoneVersion}` : styles.version} data-part="version">
           <h2 className={styles.versionHeading} data-part="version-heading">
             <span>版 1</span>
             <span>{`気づき ${marks.length}`}</span>
@@ -224,6 +228,8 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
           </h2>
           <div
             className={firstVersion ? `${styles.screen} ${styles.hasImage}` : styles.screen}
+            // HTML は、選んだ幅より大きくはしない（スマホの幅の HTML を、PC で大きく伸ばさない）
+            style={htmlWidth ? { maxWidth: HTML_SIZES[htmlWidth].width } : undefined}
             data-part="version-screen"
             role="group"
             aria-label="版 1 の画面"
@@ -233,7 +239,10 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
             onPointerCancel={(event) => send({ type: 'cancel', pointerId: event.pointerId })}
             onPointerLeave={(event) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) })}
           >
-            {firstVersion && (
+            {firstVersion && htmlWidth && (
+              <VersionHtml src={firstVersion.fileUrl} width={htmlWidth} title={`版 1 の画面（${firstVersion.fileName}）`} onLoad={() => setShownImage(firstVersion.fileUrl)} />
+            )}
+            {firstVersion && !htmlWidth && (
               <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
             )}
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">

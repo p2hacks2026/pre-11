@@ -1,4 +1,4 @@
-import { IMAGE_TYPES, MAX_FILE_BYTES } from '../../shared/files.ts'
+import { HTML_TYPE, IMAGE_TYPES, MAX_FILE_BYTES } from '../../shared/files.ts'
 
 // 画面「新しく始める」で出す文と、「選んだ時」「押した時」に何をするかの判断（決まり「場の作り方」）。
 // 判断は、画面の部品（NewPage.tsx）の外に置く。計算だけなので、テストで確かめられる。
@@ -15,7 +15,8 @@ type ChosenFile = { size: number; type: string }
 export function refuseReason(file: ChosenFile | null): string | null {
   if (!file) return messages.nothingChosen
   if (file.size > MAX_FILE_BYTES) return messages.tooLarge
-  if (!IMAGE_TYPES.includes(file.type)) return messages.nothingChosen
+  // 選べるのは、画像（PNG、JPEG）か、HTML のファイル1つ
+  if (!IMAGE_TYPES.includes(file.type) && file.type !== HTML_TYPE) return messages.nothingChosen
   return null
 }
 
