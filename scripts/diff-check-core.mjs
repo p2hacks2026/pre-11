@@ -533,6 +533,9 @@ export function measureChanges(before, after, width, height, options = {}) {
   if (color && (color.before?.length !== width * height * 3 || color.after?.length !== width * height * 3)) {
     throw new Error(`色の配列の長さが、幅×高さ×3（${width * height * 3}）と合いません`);
   }
+  if (!Number.isInteger(settings.retryBlockSize) || settings.retryBlockSize <= 0) {
+    throw new Error(`試し直しの区画の一辺は、正の整数にしてください（${settings.retryBlockSize}）`);
+  }
   const n = windowSizeFor(width, height, settings.windowSize);
   const step = Math.max(1, Math.round((settings.windowStep * n) / settings.windowSize));
   const xs = windowStarts(width, n, step);
@@ -608,22 +611,24 @@ export function measureChanges(before, after, width, height, options = {}) {
     }
   }
 
-  // 3b. 試し直し
-  let judgedBeforeRetry = 0;
-  for (let i = 0; i < width * height; i++) if (minDiff[i] !== Infinity) judgedBeforeRetry++;
-  const retry = retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry: judgedBeforeRetry / (width * height) });
-
-  // 4. 大津のしきい値（下限付き）
+  // 4. 大津のしきい値（下限付き）。試し直しの前の画素（測れた窓で比べた画素）だけで決める。
+  // 試し直しで埋めた画素を入れると、しきい値が上がり、測れた窓で見つけた変化が消える事があるため（#103 の点検の指摘）
   const hist = new Float64Array(256);
-  let judged = 0;
+  let judgedBeforeRetry = 0;
   for (let i = 0; i < width * height; i++) {
     const d = minDiff[i];
     if (d === Infinity) continue;
-    judged++;
+    judgedBeforeRetry++;
     hist[Math.min(255, Math.round(d))]++;
   }
   const otsu = otsuThreshold(hist);
   const threshold = Math.max(otsu, settings.minOtsuThreshold);
+
+  // 3b. 試し直し（しきい値を決めた後に。埋めるのは、まだ判定できていない画素だけ）
+  const retry = retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry: judgedBeforeRetry / (width * height) });
+  let judged = 0;
+  for (let i = 0; i < width * height; i++) if (minDiff[i] !== Infinity) judged++;
+
   const mask = new Uint8Array(width * height);
   for (let i = 0; i < width * height; i++) {
     if (minDiff[i] !== Infinity && Math.min(255, Math.round(minDiff[i])) > threshold) mask[i] = 1;
@@ -672,6 +677,7 @@ export function measureChanges(before, after, width, height, options = {}) {
     }
     // 場所の外にある、見ていない所（画素が1つでも外にある物）
     const unseenOutside = new Set();
+    let unseenOutsidePixels = 0;
     for (let y = 0; y < height; y++) {
       const rowIn = y >= regionPx.y && y < regionPx.y + regionPx.height;
       for (let x = 0; x < width; x++) {
@@ -679,11 +685,12 @@ export function measureChanges(before, after, width, height, options = {}) {
         if (!unjudgedMask[i]) continue;
         if (rowIn && x >= regionPx.x && x < regionPx.x + regionPx.width) continue;
         unseenOutside.add(unseen.labels[i]);
+        unseenOutsidePixels++;
       }
     }
-    const outsideUnseen = unseen.blobs.filter((b) => unseenOutside.has(b.id));
-    region.unseenOutsideCount = outsideUnseen.length;
-    region.unseenOutsidePixels = outsideUnseen.reduce((sum, b) => sum + b.pixels, 0);
+    region.unseenOutsideCount = unseenOutside.size;
+    // 場所の外にある、見ていない画素の数（場所をまたぐ物は、外の分だけ）
+    region.unseenOutsidePixels = unseenOutsidePixels;
   }
 
   return {
@@ -755,7 +762,6 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
     summary.skipped = 'low_judged';
     return summary;
   }
-  summary.performed = true;
   const size = Math.min(settings.retryBlockSize, n);
   const tol = settings.retryPixelTolerance;
   // 重なった窓が同じ区画を持つ時は、1回だけ試す（結果を使い回す）
@@ -822,6 +828,8 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
     }
     win.retry = { blocks, adopted: blocks.filter((b) => b.dx !== null).length };
   }
+  // 試し直しを実際にしたのは、区画を1つでも試した時（判定できない窓が無ければ、しない）
+  summary.performed = summary.blocksTried > 0;
   return summary;
 }
 

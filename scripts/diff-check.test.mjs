@@ -730,3 +730,36 @@ test('#103 判定できた面積が 0.5 未満の絵は、試し直さない（�
   // 同じ絵で、条件を外すと試し直す（分かれ道が、この条件で決まっている事の確かめ）
   assert.equal(measureChanges(before, after, W, H, { settings: { retryMinJudged: 0 } }).retry.performed, true);
 });
+
+test('#103 点検の指摘: 試し直しが、測れた窓で見つけた変化を消さない（しきい値は、試し直しの前の画素で決める）', () => {
+  const { before, after } = HEAD;
+  // 下がった中身の中（x=150 y=430、10×10）の赤を 25 下げる。測れた窓で見つかる、小さな変化
+  const patched = Uint8Array.from(after);
+  for (let y = 430; y < 440; y++) for (let x = 150; x < 160; x++) patched[(y * 390 + x) * 3] -= 25;
+  const patch = { x: 150, y: 430, width: 10, height: 10 };
+  const without = measureColor(before, patched, 390, 844, { settings: { retry: false } });
+  const result = measureColor(before, patched, 390, 844);
+  assert.equal(without.changes.filter((b) => overlaps(b, patch)).length, 1);
+  assert.equal(result.changes.filter((b) => overlaps(b, patch)).length, 1, '試し直しても、消えない');
+  assert.equal(result.threshold.used, without.threshold.used);
+});
+
+test('#103 点検の指摘: 場所の外の見ていない画素は、外の分だけ数える。区画の一辺の誤り、試し直す区画が無い時', () => {
+  const W = 256;
+  const H = 256;
+  const img = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) img[y * W + x] = Math.floor(x / 8) % 2 === 0 ? 40 : 220;
+  const half = measureChanges(img, Float32Array.from(img), W, H, { region: { x: 0, y: 0, width: 0.5, height: 1 } });
+  assert.equal(half.region.unseenOutsideCount, 1);
+  assert.equal(half.region.unseenOutsidePixels, 128 * 256);
+
+  assert.throws(() => measureChanges(img, img, W, H, { settings: { retryBlockSize: 0 } }), /区画の一辺/);
+  assert.throws(() => measureChanges(img, img, W, H, { settings: { retryBlockSize: 7.5 } }), /区画の一辺/);
+
+  // 全体が同じだけ動いた絵（判定できない窓が無い）: 試し直しは、実際にはしない
+  const big = texture(300, 360, 1);
+  const shifted = measureChanges(crop(big, 300, 10, 50, 256, 256), crop(big, 300, 3, 10, 256, 256), 256, 256);
+  assert.equal(shifted.windowCounts.unsure, 0);
+  assert.deepEqual([shifted.retry.performed, shifted.retry.blocksTried, shifted.retry.skipped], [false, 0, null]);
+  assert.ok(summaryLines(shifted).includes('試し直し: しない（試し直す区画が無い）'));
+});
