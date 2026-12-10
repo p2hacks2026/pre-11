@@ -108,3 +108,21 @@
   background: transparent;
   color: #343857;
 }
+
+/* リポジトリが1つも無い時の文と、入れるためのリンク。一覧と同じ白い箱に出す */
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #c9c2b3;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: #fff;
+}
+
+.empty p {
+  margin: 0;
+}
