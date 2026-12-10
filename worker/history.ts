@@ -25,6 +25,18 @@ export function historyStatementIfVersion(env: Env, placeId: string, entry: Entr
   )
 }
 
+/**
+ * 気づきが condition（決まった SQL の条件。使う人が入れた物は入れない）の時だけ、1行を残す文。
+ * 気づきを変える文と同じ batch の、先に入れる（変わる時だけ、1行が残る）
+ */
+export function historyStatementIfNotice(env: Env, placeId: string, entry: Entry & { notice: number }, condition: string): D1PreparedStatement {
+  return env.DB.prepare(`${INSERT_HISTORY} SELECT ?, ?, ?, ?, ?, ? FROM notices WHERE place_id = ? AND number = ? AND ${condition}`).bind(
+    ...historyValues(placeId, entry),
+    placeId,
+    entry.notice,
+  )
+}
+
 /** 1行を残す */
 export async function recordHistory(env: Env, placeId: string, entry: Entry): Promise<void> {
   await historyStatement(env, placeId, entry).run()

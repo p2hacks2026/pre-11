@@ -10,23 +10,23 @@ import { type WorkChange, workMessages } from './work.ts'
 type Input = {
   placeId: string | undefined
   placePath: string
-  /** 読んである気づきの一覧（読み直すと別の物になる） */
-  source: unknown
+  /** 読んである気づきの一覧 */
+  read: readonly { number: number }[] | undefined
   /** カードに文を出す */
   say: (number: number, message: string) => void
 }
 
-export function useWork({ placeId, placePath, source, say }: Input) {
+export function useWork({ placeId, placePath, read, say }: Input) {
   const navigate = useNavigate()
   const [changes, setChanges] = useState<ReadonlyMap<number, WorkChange>>(new Map())
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set())
   // 続けて押しても、2回送らないように（描き直しを待たずに分かる印）
   const sending = useRef(new Set<number>())
-  // 送っている間に読み直しがあっても、返ってきた札は、いちばん新しい一覧に重ねる
-  const latest = useRef(source)
+  // 送っている間に読み直しがあっても、返ってきた札は、いちばん新しく読んだ物に重ねる
+  const latest = useRef(read)
   useEffect(() => {
-    latest.current = source
-  }, [source])
+    latest.current = read
+  }, [read])
 
   async function change(number: number, working: boolean) {
     if (!placeId || sending.current.has(number)) return
@@ -38,7 +38,7 @@ export function useWork({ placeId, placePath, source, say }: Input) {
     say(number, '')
     try {
       const notice = await setWorking(placeId, number, working, name)
-      setChanges((now) => new Map(now).set(number, { source: latest.current, workingBy: notice.workingBy ?? null }))
+      setChanges((now) => new Map(now).set(number, { source: latest.current?.find((one) => one.number === number), workingBy: notice.workingBy ?? null }))
     } catch (error) {
       say(number, error instanceof Error && error.message === 'solved' ? talkMessages.solved : workMessages.failed)
     } finally {

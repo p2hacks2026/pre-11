@@ -2,7 +2,7 @@ import { type Move, type VersionShape, composeMoves, followNotice, moveLines, st
 import { type Part, checkLayout } from '../shared/layout.ts'
 import { type Line, MAX_NOTICE_BYTES, MEMO_MAX_BYTES, MEMO_MAX_LINES, checkAnswer, checkMemo, checkNotice } from '../shared/notices.ts'
 import { notifyDiscord } from './discord.ts'
-import { recordHistory } from './history.ts'
+import { historyStatementIfNotice, recordHistory } from './history.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 気づきを、D1（表）に置く・読む（決まり「気づきの置き方」）。
@@ -482,6 +482,10 @@ export async function setWorking(placeId: string, noticeNumber: number, request:
   if (!name) return refuse(400, 'no_name')
   if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
 
+  // 大きさが分からない送り方と、大きすぎる物は、読む前に断る
+  const size = Number(request.headers.get('Content-Length') ?? '')
+  if (!Number.isInteger(size) || size <= 0) return refuse(400, 'bad_work')
+  if (size > MAX_WORK_BYTES) return refuse(413, 'too_large')
   const body = await request.arrayBuffer()
   if (body.byteLength > MAX_WORK_BYTES) return refuse(413, 'too_large')
   let value: unknown
@@ -493,18 +497,16 @@ export async function setWorking(placeId: string, noticeNumber: number, request:
   const working = typeof value === 'object' && value !== null ? (value as { working?: unknown }).working : undefined
   if (typeof working !== 'boolean') return refuse(400, 'bad_work')
 
-  // 札が無い時だけ付け、札がある時だけ外す（同時に押されても、先に押した人の札になり、履歴も1行だけ残る）
-  const changed = working
-    ? await env.DB.prepare('UPDATE notices SET working_by = ? WHERE place_id = ? AND number = ? AND lit = 0 AND working_by IS NULL RETURNING number')
-        .bind(name, placeId, noticeNumber)
-        .first<{ number: number }>()
-    : await env.DB.prepare('UPDATE notices SET working_by = NULL WHERE place_id = ? AND number = ? AND lit = 0 AND working_by IS NOT NULL RETURNING number')
-        .bind(placeId, noticeNumber)
-        .first<{ number: number }>()
-  if (changed) {
-    // 変更の履歴に「取り組み始めた」か「取り組みをやめた」を残す（決まり「変更の履歴」。知らせは出さない）
-    await recordHistory(env, placeId, { kind: working ? 'work_started' : 'work_stopped', notice: noticeNumber, at: new Date().toISOString(), by: name })
-  }
+  // 札が無い時だけ付け、札がある時だけ外す（同時に押されても、先に押した人の札になる）。
+  // 変更の履歴の「取り組み始めた」「取り組みをやめた」は、札と一緒に入れる（片方だけが残らないように。知らせは出さない）
+  const condition = working ? 'lit = 0 AND working_by IS NULL' : 'lit = 0 AND working_by IS NOT NULL'
+  const results = await env.DB.batch([
+    historyStatementIfNotice(env, placeId, { kind: working ? 'work_started' : 'work_stopped', notice: noticeNumber, at: new Date().toISOString(), by: name }, condition),
+    working
+      ? env.DB.prepare(`UPDATE notices SET working_by = ? WHERE place_id = ? AND number = ? AND ${condition}`).bind(name, placeId, noticeNumber)
+      : env.DB.prepare(`UPDATE notices SET working_by = NULL WHERE place_id = ? AND number = ? AND ${condition}`).bind(placeId, noticeNumber),
+  ])
+  const changed = results[1].meta.changes > 0
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   // 解決した気づきの札は、変えられない（古い画面から押した時。「たしかに」と返信と同じ）

@@ -70,16 +70,20 @@ describe('カードの札と「取り組む」', () => {
 })
 
 describe('この画面で変えた札を重ねる', () => {
-  const source: unknown[] = []
-  const notices = [{ number: 1, workingBy: null }, { number: 2, workingBy: 'B' }]
+  const read = [{ number: 1, workingBy: null }, { number: 2, workingBy: 'B' }]
+  const changes = new Map([[1, { source: read[0], workingBy: 'A' }]])
 
   it('次に場を読み直すまで、変えた札を出す', () => {
-    const changes = new Map([[1, { source, workingBy: 'A' }]])
-    expect(withWorking(notices, changes, source)).toEqual([{ number: 1, workingBy: 'A' }, { number: 2, workingBy: 'B' }])
+    expect(withWorking(read, changes, read)).toEqual([{ number: 1, workingBy: 'A' }, { number: 2, workingBy: 'B' }])
+  })
+
+  it('新しい版を並べる前と後で一覧が作り直されても、札は残る', () => {
+    const filtered = read.filter((notice) => notice.number === 1)
+    expect(withWorking(filtered, changes, filtered)).toEqual([{ number: 1, workingBy: 'A' }])
   })
 
   it('読み直した後は、読んだ札を出す（ほかの人が外した札が、残らない）', () => {
-    const changes = new Map([[1, { source, workingBy: 'A' }]])
-    expect(withWorking(notices, changes, [])).toEqual(notices)
+    const again = read.map((notice) => ({ ...notice }))
+    expect(withWorking(again, changes, again)).toEqual(again)
   })
 })

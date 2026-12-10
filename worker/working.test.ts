@@ -131,6 +131,14 @@ describe('決まり「取り組む」（受け口）', () => {
     expect(await historyOf(env, placeId)).toEqual(before)
   })
 
+  it('大きすぎる本文は、413 と too_large', async () => {
+    const { env } = fakeEnv()
+    const placeId = await placeWithNotice(env)
+    const refused = await handle(work(placeId, 'x'.repeat(2_000), 'Aさん'), env)
+    expect(refused.status).toBe(413)
+    expect(await refused.json()).toEqual({ error: 'too_large' })
+  })
+
   it('形が違う時は 400 と bad_work、名前が無い時は 400、無い気づきは 404', async () => {
     const { env } = fakeEnv()
     const placeId = await placeWithNotice(env)

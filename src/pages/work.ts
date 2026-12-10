@@ -6,17 +6,20 @@ export const workMessages = {
   failed: '「取り組む」の札を変えられませんでした',
 }
 
-/** この画面で変えた札。source は、変えた時に読んであった気づきの一覧（読み直すと別の物になる） */
+/**
+ * この画面で変えた札。source は、変えた時に読んであった、その気づき（読み直すと別の物になる。置いたばかりで、まだ読んでいない時は undefined）。
+ * 一覧ではなく気づき1つを目印にするので、新しい版を並べる・並べないで一覧が作り直されても、札は残る
+ */
 export type WorkChange = { source: unknown; workingBy: string | null }
 
 export function withWorking<T extends { number: number; workingBy?: string | null }>(
   notices: T[],
   changes: ReadonlyMap<number, WorkChange>,
-  source: unknown,
+  read: readonly { number: number }[],
 ): T[] {
   if (changes.size === 0) return notices
   return notices.map((notice) => {
     const change = changes.get(notice.number)
-    return change && change.source === source ? { ...notice, workingBy: change.workingBy } : notice
+    return change && change.source === read.find((one) => one.number === notice.number) ? { ...notice, workingBy: change.workingBy } : notice
   })
 }

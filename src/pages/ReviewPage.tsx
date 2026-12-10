@@ -124,7 +124,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、「ひろげる」にも、詳細にも、これを重ねて出す）
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
   // 「取り組む」の札（決まり「取り組む」）
-  const working = useWork({ placeId: place?.id, placePath, source: place?.notices, say: talk.say })
+  const working = useWork({ placeId: place?.id, placePath, read: place?.notices, say: talk.say })
   const notices = useMemo(
     () => (place ? withWorking(withPostedSketches(mergeTalk(added.reduce(addNotice, place.notices), talk.updates), postedSketches), working.changes, place.notices) : []),
     [place, added, talk.updates, postedSketches, working.changes],
