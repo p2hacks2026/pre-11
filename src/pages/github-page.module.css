@@ -1,22 +1,7 @@
-/* 画面「GitHub から選ぶ」の、仮の並びと見た目。レイアウトの絵に合わせるのは、#62 の Issue。 */
+/* 画面「GitHub から選ぶ」の見た目。並び（上の帯、中央の吹き出しの枠、右の案内役）は、src/Stage.tsx。 */
 
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-sizing: border-box;
-  max-width: 640px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  padding: 16px;
-  font-family: system-ui, sans-serif;
-  color: #222;
-}
-
-.page *,
-.page *::before,
-.page *::after {
-  box-sizing: border-box;
+  margin: 0;
 }
 
 .page button,
@@ -25,12 +10,13 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid #888;
+  padding: 8px 16px;
+  border: 2px solid #6268ce;
   border-radius: 8px;
-  background: #fff;
-  color: inherit;
+  background: #6268ce;
+  color: #fff;
   font: inherit;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
@@ -40,30 +26,50 @@
   cursor: default;
 }
 
+.login {
+  align-self: center;
+  width: min(100%, 320px);
+}
+
+/* 一覧は、絵のとおり、見出しの帯の下に白い箱で出し、縦に送れる */
 .group {
+  min-width: 0;
   margin: 0;
-  padding: 4px 10px 10px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
+  padding: 0;
+  border: 0;
 }
 
 .group legend {
-  padding: 0 4px;
-  font-size: 0.8rem;
-  color: #555;
+  width: 100%;
+  padding: 6px 12px;
+  border-radius: 8px 8px 0 0;
+  background: #6268ce;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .list {
+  max-height: 168px;
   margin: 0;
-  padding: 0;
+  padding: 0 12px;
+  overflow-y: auto;
+  border: 1px solid #c9c2b3;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: #fff;
   list-style: none;
+}
+
+.list li + li {
+  border-top: 1px solid #6268ce;
 }
 
 .list label {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   overflow-wrap: anywhere;
 }
 
@@ -72,14 +78,14 @@
   flex-direction: column;
   gap: 2px;
   font-size: 0.85rem;
-  color: #555;
 }
 
 .field select {
   min-height: 44px;
   padding: 8px;
-  border: 1px solid #888;
+  border: 1px solid #343857;
   border-radius: 8px;
+  background: #fff;
   font: inherit;
   font-size: 1rem;
 }
@@ -90,8 +96,15 @@
   font-weight: 600;
 }
 
+/* 「取り込む」と「閉じる」は、絵のとおり、右下 */
 .actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px 12px;
+}
+
+.page .close {
+  background: transparent;
+  color: #343857;
 }
