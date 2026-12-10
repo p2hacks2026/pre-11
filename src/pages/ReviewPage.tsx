@@ -12,7 +12,7 @@ import { type CardSide, cardsByVersion } from './review-cards.ts'
 import { wordMaxLength } from '../word.ts'
 import { type DrawEvent, type Line, type Pen, canDrawOn, draw, pointsAttr, toPoint } from './review-lines.ts'
 import { addNotice, beforePlace, messages } from './review-notices.ts'
-import { type Pending, afterDraw, afterPlacedPending, noPending, sketchSide, undoPending } from './review-sketch.ts'
+import { type Pending, afterDraw, afterPlacedPending, noPending, scrollToShow, sketchSide, undoPending } from './review-sketch.ts'
 import Sketch, { SketchLine } from './Sketch.tsx'
 import { firstPen, penColors, penWidths, withColor, withWidth } from './review-pen.ts'
 import styles from './review-page.module.css'
@@ -374,6 +374,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const hidden = element.getBoundingClientRect().left - screen.getBoundingClientRect().left
     if (hidden > 0) element.scrollLeft -= hidden + 8
   }, [versions.length])
+  // ミニスペースが出た時に、見えている範囲の外（スマホの幅で、面を送らないと見えない所）にあれば、見える所まで面を送る。
+  // ミニスペースは、線を描き終えた後にだけ出るので、描いている途中には動かさない。もう見えている時（PC の幅など）は、送らない。
+  // 線と印と光る線は、面の中の物なので、送っても、画面とカードからずれない
+  useEffect(() => {
+    const element = board.current
+    const space = element?.querySelector('[data-part="mini-space"]')
+    if (!element || !space || miniSide === null) return
+    const view = element.getBoundingClientRect()
+    const delta = scrollToShow({ left: view.left, right: view.left + element.clientWidth }, space.getBoundingClientRect())
+    if (delta !== 0) element.scrollLeft += delta
+  }, [miniSide])
 
   // 「直した画面を足す」（決まり「直した画面」）。選んだ時に何をするかの判断は、review-versions.ts にある
   const versionInput = useRef<HTMLInputElement>(null)

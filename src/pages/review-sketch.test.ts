@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Line } from './review-lines.ts'
-import { afterDraw, afterPlacedPending, noPending, sketchSide, undoPending, type Pending } from './review-sketch.ts'
+import { afterDraw, afterPlacedPending, noPending, scrollToShow, sketchSide, undoPending, type Pending } from './review-sketch.ts'
 
 // 決まり「ミニスペース」
 const line = (x: number): Line => ({ color: '#e53935', width: 2, points: [[x, 20], [x + 4, 30]] })
@@ -73,5 +73,25 @@ describe('ミニスペース', () => {
   it('なぞっている途中は、描いた順に足さない', () => {
     const pending = afterDraw(noPending, 'sketch', { lines: [], stroke: { pointerId: 1, captured: true, line: line(10) } })
     expect(pending.order).toEqual([])
+  })
+})
+
+describe('ミニスペースを見せるために、面を送る量（scrollToShow）', () => {
+  const view = { left: 0, right: 375 }
+  it('もう見えている時は、送らない（PC の幅）', () => {
+    expect(scrollToShow({ left: 0, right: 1280 }, { left: 900, right: 1236 })).toBe(0)
+    expect(scrollToShow(view, { left: 0, right: 375 })).toBe(0)
+  })
+
+  it('左の外にある時は、左へ送り、余白を付けて見せる', () => {
+    expect(scrollToShow(view, { left: -172, right: 0 })).toBe(-180)
+  })
+
+  it('右の外にはみ出している時は、右へ送る', () => {
+    expect(scrollToShow(view, { left: 359, right: 515 })).toBe(148)
+  })
+
+  it('見えている範囲より広い時は、左の端を合わせる', () => {
+    expect(scrollToShow(view, { left: 200, right: 700 })).toBe(192)
   })
 })

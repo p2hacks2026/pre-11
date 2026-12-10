@@ -59,3 +59,17 @@ export function sketchSide(screen: Drawing): CardSide | null {
   if (!first) return null
   return cardSide([first])
 }
+
+/** 横の位置と幅（画面の上の px）。left と right だけを見る */
+type Span = { left: number; right: number }
+
+/**
+ * ミニスペースを見せるために、版が並ぶ面を、横にどれだけ送るか（px。右へ送る時は正、左へは負）。
+ * 見えている範囲（view）の中に、もう全部ある時は 0（送らない）。外にはみ出している時は、余白（margin）を付けて、はみ出した分だけ送る。
+ * 見えている範囲より広い時は、左の端を合わせる（絵を描く所の、描き始めの側を見せる）
+ */
+export function scrollToShow(view: Span, target: Span, margin = 8): number {
+  if (target.left >= view.left && target.right <= view.right) return 0
+  if (target.right - target.left + margin * 2 > view.right - view.left || target.left < view.left) return target.left - view.left - margin
+  return target.right - view.right + margin
+}
