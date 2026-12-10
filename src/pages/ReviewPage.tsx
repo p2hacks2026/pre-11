@@ -17,6 +17,7 @@ import styles from './review-page.module.css'
 import { undoLast } from './review-undo.ts'
 import { usePlace } from './use-place.ts'
 import { useRefresh } from './use-refresh.ts'
+import GlowLines from './GlowLines.tsx'
 import VersionHtml from './VersionHtml.tsx'
 import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
 import { type NoticeOnVersion, leftBehindCount, leftBehindMessage, noticesByVersion } from './review-follow.ts'
@@ -523,6 +524,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             className={styles.mark}
             style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
             data-part="mark"
+            data-notice={mark.noticeId}
             data-lit={mark.lit}
             data-fixed={mark.fixed}
             aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}${mark.fixed ? '、「直す!」が付いている' : ''}）`}
@@ -702,6 +704,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         {/* 版が、古い順に、左から横に並ぶ面（決まり「直した画面」）。新しい版は、いちばん右 */}
         <section ref={board} className={styles.board} aria-label="版が並ぶ面" data-part="board">
           {place ? versions.map((version, index) => versionCard(version, index === versions.length - 1)) : versionCard(undefined, true)}
+          {/* 画面の上の線とカードをつなぐ線、付いてきた気づきの線（決まり「光る線」） */}
+          <GlowLines board={board} />
         </section>
 
         {/* 道具の帯。絵のとおり、下の中央に置き、面を送っても見える */}
