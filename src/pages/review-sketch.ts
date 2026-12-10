@@ -37,7 +37,10 @@ export function undoPending(pending: Pending): Pending {
   return dropSketchIfEmpty({ screen: without(pending.screen), sketch: without(pending.sketch), order })
 }
 
-/** 置けた時。送った線と絵だけを除く（送っている間に描いた物と、なぞっている途中の線は、残す） */
+/**
+ * 置けた時。送った線と絵だけを除く（送っている間に描いた物と、なぞっている途中の線は、残す）。
+ * ただし、画面の上の線が1本も残らない時は、決まり「ミニスペース」のとおり、ミニスペースも、送っている間に描いた絵も消える
+ */
 export function afterPlacedPending(pending: Pending, sent: NoticeInput): Pending {
   const sentLines = new Set<Line>([...sent.lines, ...sent.sketch])
   const keep = (drawing: Drawing): Drawing => {

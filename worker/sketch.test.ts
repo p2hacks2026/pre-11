@@ -62,6 +62,7 @@ describe('ミニスペースの絵（POST /api/places/:placeId/notices の sketc
 
   it.each([
     ['配列でない', 'え'],
+    ['null', null],
     ['点が割合の外', [{ ...sketch, points: [[0, 0], [101, 5]] }]],
     ['色の形が違う', [{ ...sketch, color: 'red' }]],
     ['点が1つ', [{ ...sketch, points: [[1, 1]] }]],
