@@ -105,6 +105,28 @@ describe('リポジトリの一覧（GET /api/github/repos）', () => {
     expect(await response.json()).toEqual({ error: 'not_logged_in' })
   })
 
+  it('2つ目の入れた所を読む途中で、GitHub がトークンを受け付けなくなった時も、401 と not_logged_in', async () => {
+    const { env } = await loggedIn()
+    fakeGithub(
+      { '/user/installations': { installations: [{ id: 11 }, { id: 22 }] }, '/user/installations/11/repositories': { repositories: [repo(1, 'me/a')] } },
+      { '/user/installations/22/repositories': 401 },
+    )
+    const response = await readRepos(env)
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ error: 'not_logged_in' })
+  })
+
+  it('GitHub が読む回数の上限（403・429）を返した時は、500 と failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const status of [403, 429]) {
+      const { env } = await loggedIn()
+      fakeGithub({}, { '/user/installations': status })
+      const response = await readRepos(env)
+      expect(response.status, String(status)).toBe(500)
+      expect(await response.json()).toEqual({ error: 'failed' })
+    }
+  })
+
   it('GitHub がほかの失敗を返した時は、500 と failed', async () => {
     const { env } = await loggedIn()
     vi.spyOn(console, 'error').mockImplementation(() => {})
