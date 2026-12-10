@@ -321,6 +321,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   function toggleMemo(number: number) {
     setHot(number)
     setOpenMemos((now) => ({ ...now, [number]: !now[number] }))
+    // 出した時は、ミニメモが見える所まで送る（下の方のカードでは、列の外に出るため）
+    if (!openMemos[number]) {
+      requestAnimationFrame(() =>
+        work.current?.querySelector(`[data-part="card"][data-notice="${number}"] [data-part="mini-memo"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }),
+      )
+    }
   }
   async function postMemo(number: number, lines: Line[]) {
     if (!place) throw new Error('failed')
