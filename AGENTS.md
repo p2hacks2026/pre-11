@@ -56,6 +56,7 @@
 - `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
 - `migrations/`: D1 の表
 - `shared/`: 画面と Worker の両方で使う物
+- `src/kotlin/`: Kotlin の取り込み（決まり「Kotlin の取り込み」）。zip か `.kt` を版にする関数は `to-version.ts` の `kotlinToVersionFile`。Kotlin を動かす仕組みは `src/kotlin/runtime/`（素の JavaScript。まとめる時に、文字として HTML に入れる。`import` と `export` は書かない）。試験の材料は `src/kotlin/testdata/`
 - `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
 - 鍵（GitHub App の `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET`）: 手元は `.dev.vars`（`.dev.vars.example` を写して値を入れる。git に入らない）、置き場所は `npx wrangler secret put <名前>`。値は、どこにも書かない
 - GitHub App の名前 `GITHUB_APP_SLUG`（`https://github.com/apps/<この部分>`。この道具をリポジトリに入れる画面へのリンクに使う）: 鍵と同じく、手元は `.dev.vars`、置き場所は `npx wrangler secret put GITHUB_APP_SLUG` で入れる

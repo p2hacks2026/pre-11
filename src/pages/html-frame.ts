@@ -14,6 +14,9 @@ import { type Layout, MAX_PARTS, MAX_PART_TEXT, checkLayout } from '../../shared
 /** やり取りの、印の語 */
 export const FRAME_MESSAGE = 'pre-11:html-frame'
 
+/** 中身の高さと部品を測る直前に、枠の中で出す合図。Kotlin の版（src/kotlin/runtime/player.js）は、これで画面を下へのばす */
+export const BEFORE_MEASURE = 'pre-11:before-measure'
+
 /** 中身の高さの上限（CSS の px）。とても長い HTML で、端末が重くならないように */
 export const MAX_HTML_HEIGHT = 20000
 
@@ -24,7 +27,7 @@ const survey = `function survey(){let out=[],all=document.body?document.body.get
 
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
 const frameScriptWith = (withSurvey: boolean) =>
-  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source===parent&&m&&m.kind===k&&typeof m.scrollTo==='number')scrollTo(0,m.scrollTo)});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}const m={height:size(),scroll:scrollY};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
+  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}function size(){const d=document.documentElement,b=document.body;return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0)}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source===parent&&m&&m.kind===k&&typeof m.scrollTo==='number')scrollTo(0,m.scrollTo)});addEventListener('scroll',function(){send({scroll:scrollY})},{passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}try{dispatchEvent(new Event('${BEFORE_MEASURE}'))}catch(e){}const m={height:size(),scroll:scrollY};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
 const frameScript = frameScriptWith(false)
 const surveyFrameScript = frameScriptWith(true)
 
