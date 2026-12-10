@@ -67,7 +67,8 @@ export const DEFAULTS = Object.freeze({
   retryMinMatch: 0.5,
   // 「近い」: いちばんと2番目の、合う画素の割合の差が、これ未満なら決めない。2つのずれのどちらとも言えないため
   retryMinMargin: 0.2,
-  // 比べられる画素（動かした先が絵の中に入る画素）が区画のこの割合未満のずれは、合う割合を 0 とする
+  // 比べられる画素（動かした先が絵の中に入る画素）が、区画の中の判定できていなかった画素のこの割合未満のずれは、
+  // 合う割合を 0 とする。合う割合も、判定できていなかった画素だけで数える（3回目の点検の指摘で、数える画素を絞った）
   retryMinValid: 0.5,
   // 試すずれが (0,0) しか無い時（ほかに測れたずれが無い時）は、比べる相手が無いので、試し直さない。
   // 縞だけの絵（どこにずらしても合う）を、(0,0) と決めてしまわないため
@@ -795,13 +796,15 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
             const sy = y - c.dy;
             if (sy < 0 || sy >= height) continue;
             for (let x = bx; x < bx + bw; x++) {
+              // 数えるのは、試し直しの前に判定できていなかった画素だけ（そのずれを当てる画素で比べる）
+              if (!wasUnjudged[y * width + x]) continue;
               const sx = x - c.dx;
               if (sx < 0 || sx >= width) continue;
               valid++;
               if (pixelDiff(y * width + x, sy * width + sx) <= tol) match++;
             }
           }
-          const enough = valid > 0 && valid >= settings.retryMinValid * bw * bh;
+          const enough = valid > 0 && valid >= settings.retryMinValid * open;
           return { dx: c.dx, dy: c.dy, match: enough ? match / valid : 0 };
         });
         scores.sort((a, b) => b.match - a.match);

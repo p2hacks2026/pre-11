@@ -776,3 +776,22 @@ test('#103 点検の指摘（2回目）: 比べられる画素が無いずれは
   assert.deepEqual(same.unseen, []);
   assert.deepEqual([same.region.unseenOutsideCount, same.region.unseenOutsidePixels], [0, 0]);
 });
+
+test('#103 点検の指摘（3回目）: 区画の合う割合は、試し直す画素だけで数える（すでに判定できた画素で、ずれを決めない）', () => {
+  const W = 256;
+  const H = 256;
+  const before = texture(W, H, 61);
+  const fresh = texture(W, H, 62);
+  const after = new Float32Array(W * H);
+  // 上の 8 行は動かない帯、その下は全部 8 下がる。右（x 160〜）は新しい模様（真ん中の窓を「判定できない」にする）
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) after[y * W + x] = x >= 160 ? fresh[y * W + x] : y < 8 ? before[y * W + x] : before[(y - 8) * W + x];
+  }
+  // 帯の中（x 136〜143、y 0〜7）を変える。(0,8) のずれでは、この 8 行を比べられない
+  for (let y = 0; y < 8; y++) for (let x = 136; x < 144; x++) after[y * W + x] = (after[y * W + x] + 128) % 256;
+  const result = measureChanges(before, after, W, H, { region: { x: 136 / W, y: 0, width: 8 / W, height: 8 / H } });
+  assert.equal(result.region.judgedFraction, 1);
+  assert.equal(result.region.changedInside, true);
+  const block = result.windows.find((w) => w.x === 128 && w.y === 0).retry.blocks.find((b) => b.x === 128 && b.y === 0);
+  assert.deepEqual([block.dx, block.dy], [0, 0]);
+});
