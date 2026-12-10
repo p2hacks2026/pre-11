@@ -1,14 +1,29 @@
-/* 画面「レビューの場」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+/* 画面「レビューの場」の見た目。並びは、レイアウトの絵（PC と、タブレット）に合わせる。
+   PC とスマホ: 上に場の情報と数とボタンの帯、中央に版の面、下の中央に道具の帯。
+   タブレット: 左に細い欄（場の情報と数とボタン）、右に版の面、下の中央に道具の帯。
+   色は、絵に書いてある色（#343857・#EFE9DC・#6268CE・#FFE933）。 */
 
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  --night: #343857;
+  --paper: #efe9dc;
+  --blue: #6268ce;
+  --light: #ffe933;
+
+  /* body の外側の余白（ブラウザの既定）に左右されないように、画面いっぱいに置き、中で送る */
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  /* 版の面は、中身より低くならない（面の中ではなく、ページ全体を縦に送る） */
+  grid-template-rows: auto minmax(max-content, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'summary'
+    'board';
   box-sizing: border-box;
-  min-height: 100dvh;
-  padding: 12px;
+  background: var(--night);
   font-family: system-ui, sans-serif;
-  color: #222;
+  color: var(--paper);
 }
 
 .page *,
@@ -19,121 +34,107 @@
 
 .page button,
 .linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid #888;
+  border: 0;
   border-radius: 8px;
-  background: #fff;
-  color: inherit;
+  background: var(--blue);
+  color: #fff;
   font: inherit;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
-.linkButton {
-  display: inline-flex;
-  align-items: center;
-}
-
+/* 上の帯（場の情報、数、場の上のボタン） */
 .summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  justify-content: space-between;
-}
-
-.counts,
-.place {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin: 0;
-}
-
-.counts div,
-.place div {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-}
-
-.counts dt,
-.place dt {
-  font-size: 0.85rem;
-  color: #555;
-}
-
-.counts dd,
-.place dd {
-  margin: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.newVersion {
-  align-self: flex-start;
-}
-
-.tools {
+  grid-area: summary;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
-  align-items: flex-end;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px dashed rgb(239 233 220 / 30%);
+  background: #2c3050;
 }
 
-.group {
+.place,
+.counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  min-height: 44px;
-  margin: 0;
-  padding: 4px 10px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
-}
-
-.group legend {
-  padding: 0 4px;
-  font-size: 0.8rem;
-  color: #555;
-}
-
-.group label {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  min-height: 32px;
-}
-
-.swatch {
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid #555;
-  border-radius: 50%;
-}
-
-.swatch input {
+  gap: 6px 8px;
+  min-width: 0;
   margin: 0;
 }
 
-/* 版が、左から横に並ぶ面。横に送れる */
-.board {
+.place div,
+.counts div {
   display: flex;
-  flex: 1;
-  gap: 16px;
-  align-items: flex-start;
-  overflow-x: auto;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
-  background: #f3f3f3;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(98 104 206 / 45%);
 }
 
+.place dt,
+.counts dt {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.place dd,
+.counts dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.placeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page .newVersion {
+  background: var(--light);
+  color: var(--night);
+}
+
+/* 版が、古い順に、左から横に並ぶ面。横に送れる */
+.board {
+  grid-area: board;
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: safe center;
+  min-width: 0;
+  overflow-x: auto;
+  /* 下は、重ねて置く道具の帯の分だけ空ける（いちばん下まで送った時に、版の画面が帯に隠れないように） */
+  padding: 24px 16px var(--toolbar-room, 160px);
+  background-color: var(--night);
+  background-image: radial-gradient(rgb(239 233 220 / 14%) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* いちばん新しい版（いちばん右）を大きく、前の版を小さく出す */
 .version {
   flex: 0 0 auto;
   width: min(100%, 720px);
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--night);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
+}
+
+.version:not(:last-child) {
+  width: min(100%, 280px);
 }
 
 .versionHeading {
@@ -141,7 +142,7 @@
   flex-wrap: wrap;
   gap: 4px 16px;
   margin: 0 0 6px;
-  font-size: 1rem;
+  font-size: 0.95rem;
 }
 
 .screen {
@@ -199,42 +200,6 @@
   left: 44px;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: flex-end;
-}
-
-.word {
-  display: flex;
-  flex: 1 1 220px;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.85rem;
-  color: #555;
-}
-
-.word input {
-  min-height: 44px;
-  padding: 8px;
-  border: 1px solid #888;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 1rem;
-}
-
-/* 気づきを置けなかった時の文。何も無い時は、場所を取らない */
-.message {
-  margin: 0;
-  color: #c62828;
-  font-size: 0.9rem;
-}
-
-.message:empty {
-  display: none;
-}
-
 /* 版の画像がある時は、画像の形に合わせる */
 .hasImage {
   aspect-ratio: auto;
@@ -244,4 +209,189 @@
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* 下の中央の道具の帯。面を送っても、下に見えている */
+.toolbar {
+  /* 版の面と同じ場所に重ねて、面の下の端に置く。面がどれだけ縦に長くても、面を送っている間は、画面の下に付いて回る */
+  grid-area: board;
+  align-self: end;
+  z-index: 1;
+  position: sticky;
+  bottom: 12px;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100% - 24px, 920px);
+  margin: 0 12px 12px;
+  padding: 10px 12px;
+  border: 1px dashed rgb(239 233 220 / 45%);
+  border-radius: 16px;
+  background: var(--blue);
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.tools,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(52 56 87 / 35%);
+}
+
+/* 欄の名前は、読み上げには残し、見た目は帯を狭くするために隠す */
+.group legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.group label {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 32px;
+}
+
+.swatch {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+
+.swatch input {
+  margin: 0;
+}
+
+.page .toolbar button {
+  background: var(--night);
+}
+
+.word {
+  display: flex;
+  flex: 1 1 240px;
+  gap: 8px;
+  align-items: center;
+  max-width: 480px;
+  font-size: 0.9rem;
+}
+
+.word input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  /* 透明の枠線は、ハイコントラストの設定の時に、色が付いて、欄の境目になる */
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--night);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.page .toolbar .placeNotice {
+  background: var(--light);
+  color: var(--night);
+}
+
+/* 気づきを置けなかった時の文。何も無い時は、場所を取らない */
+.message {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #fff;
+  color: #c62828;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.message:empty {
+  display: none;
+}
+
+/* タブレット: 左に細い欄、右に版の面と道具の帯 */
+@media (768px <= width < 1024px) {
+  .page {
+    --toolbar-room: 220px;
+
+    grid-template-rows: minmax(max-content, 1fr);
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-areas: 'summary board';
+  }
+
+  .summary {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    padding: 16px 12px;
+    border-right: 1px dashed rgb(239 233 220 / 30%);
+    border-bottom: 0;
+    background: #2c3050;
+  }
+
+  .place,
+  .counts {
+    flex-direction: column;
+  }
+
+  .place div,
+  .counts div {
+    flex-direction: column;
+    gap: 2px;
+    border-radius: 10px;
+  }
+
+  .placeActions {
+    flex-direction: column;
+  }
+}
+
+/* スマホ: 上の帯を詰め、道具の帯は幅いっぱい。
+   スマホでは道具の帯が画面の3分の1ほどになり、版の画面を隠すので、下に付いて回らせず、面の下に置く */
+@media (width < 768px) {
+  .summary {
+    padding: 8px 12px;
+  }
+
+  .page {
+    grid-template-rows: auto minmax(max-content, 1fr) auto;
+    grid-template-areas:
+      'summary'
+      'board'
+      'toolbar';
+  }
+
+  .board {
+    padding: 16px 8px;
+  }
+
+  .toolbar {
+    grid-area: toolbar;
+    position: static;
+    width: calc(100% - 16px);
+    margin: 0 8px 8px;
+    padding: 8px;
+  }
 }
