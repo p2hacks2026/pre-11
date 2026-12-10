@@ -77,6 +77,7 @@ describe('HTML の版の線と印は、中身と一緒に動く層に置く', ()
         word: '',
         lit: false,
         bangs: 1,
+        answers: [],
         createdAt: '2026-12-10T00:00:00.000Z',
         createdBy: '作る人',
       },

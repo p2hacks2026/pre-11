@@ -90,6 +90,7 @@
 | 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word, versionNumber }`。`versionNumber` は描いた版で、無くてもよい。いちばん新しい版でない時は、409 と `stale_version`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
 | 明かりを点ける・消す | `PUT /api/places/:placeId/notices/:number/light`（本文は JSON の `{ lit }`。`true` で点け、`false` で消す。名前は `X-Name`（`encodeURIComponent` した物）。誰でも変えられる。変えた後の気づきが返る） | `worker/notices.ts` |
 | 「!」を足す | `POST /api/places/:placeId/notices/:number/bangs`（本文は要らない。足す人の名前は `X-Name`（`encodeURIComponent` した物）。同じ名前の2回目は、数を変えない。足した後の気づき（`bangs` は「!」の数）が返る） | `worker/notices.ts` |
+| 答えを置く | `POST /api/places/:placeId/notices/:number/answers`（本文は JSON の `{ lines, word }`。線か一言のどちらかがあれば置ける。どちらも無い時は、400 と `empty_answer`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。答えを足した後の気づき（`answers` は答えの全部）が返る） | `worker/notices.ts` |
 | 版のファイルを読む | `GET /api/places/:placeId/versions/:number/file` | `worker/places.ts` |
 | 直した画面を足す | `POST /api/places/:placeId/versions`（送り方は、場を作る時と同じ。足した版の番号 `number` が返る） | `worker/places.ts` |
 | GitHub でログインを始める | `GET /api/github/login`（GitHub の許可の画面へ移す。鍵が無い時は、503 と `github_not_configured`） | `worker/github.ts` |

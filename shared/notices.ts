@@ -23,6 +23,9 @@ const MAX_LINE_WIDTH = 50
 /** 置く気づき。置く前の線の全部と、一言 */
 export type NoticeInput = { lines: Line[]; word: string }
 
+/** 置く答え（決まり「答え」）。描いた線の全部と、一言。どちらか片方は、無くてもよい */
+export type AnswerInput = { lines: Line[]; word: string }
+
 /**
  * 置く気づきを確かめる。通る時は、余分な物を除いた形を返す。
  * 断る時の語: bad_notice（形が違う）、no_lines（線が1本も無い）、word_too_long（一言が長すぎる）
@@ -30,18 +33,42 @@ export type NoticeInput = { lines: Line[]; word: string }
 export function checkNotice(value: unknown): { ok: true; notice: NoticeInput } | { ok: false; error: string } {
   if (typeof value !== 'object' || value === null) return { ok: false, error: 'bad_notice' }
   const { lines, word = '' } = value as { lines?: unknown; word?: unknown }
-  if (!Array.isArray(lines) || typeof word !== 'string') return { ok: false, error: 'bad_notice' }
-  const checked: Line[] = []
-  for (const line of lines) {
-    const one = checkLine(line)
-    if (!one) return { ok: false, error: 'bad_notice' }
-    checked.push(one)
-  }
+  const checked = checkLines(lines)
+  if (!checked || typeof word !== 'string') return { ok: false, error: 'bad_notice' }
   if (checked.length === 0) return { ok: false, error: 'no_lines' }
   const trimmed = word.trim()
-  // 文字の数は、見た目の1文字に近い数え方（絵文字を2と数えない）。一言の欄で入れられる一言は、必ず通る
-  if ([...trimmed].length > WORD_MAX_LENGTH) return { ok: false, error: 'word_too_long' }
+  if (!wordFits(trimmed)) return { ok: false, error: 'word_too_long' }
   return { ok: true, notice: { lines: checked, word: trimmed } }
+}
+
+/**
+ * 置く答えを確かめる（決まり「答え」）。通る時は、余分な物を除いた形を返す。
+ * 線か一言のどちらかがあれば通る。断る時の語: bad_answer（形が違う）、empty_answer（線も一言も無い）、word_too_long（一言が長すぎる）
+ */
+export function checkAnswer(value: unknown): { ok: true; answer: AnswerInput } | { ok: false; error: string } {
+  if (typeof value !== 'object' || value === null) return { ok: false, error: 'bad_answer' }
+  const { lines = [], word = '' } = value as { lines?: unknown; word?: unknown }
+  const checked = checkLines(lines)
+  if (!checked || typeof word !== 'string') return { ok: false, error: 'bad_answer' }
+  const trimmed = word.trim()
+  if (checked.length === 0 && trimmed === '') return { ok: false, error: 'empty_answer' }
+  if (!wordFits(trimmed)) return { ok: false, error: 'word_too_long' }
+  return { ok: true, answer: { lines: checked, word: trimmed } }
+}
+
+/** 一言が、長さの上限に収まるか。文字の数は、見た目の1文字に近い数え方（絵文字を2と数えない）。一言の欄で入れられる一言は、必ず通る */
+const wordFits = (word: string) => [...word].length <= WORD_MAX_LENGTH
+
+/** 線の全部を確かめる。形が違う線が1本でもあれば null */
+function checkLines(value: unknown): Line[] | null {
+  if (!Array.isArray(value)) return null
+  const checked: Line[] = []
+  for (const line of value) {
+    const one = checkLine(line)
+    if (!one) return null
+    checked.push(one)
+  }
+  return checked
 }
 
 const isPercent = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
