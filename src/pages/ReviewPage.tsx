@@ -128,10 +128,18 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
     // その気づきのカードが、見える位置に出る（幅が狭い時は、画面の下のカードへ送る）
     work.current?.querySelector(`[data-part="card"][data-notice="${number}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
   }
+  // HTML の版で、カードを押した時に見せる電球の所（中身の高さの割合）
+  const [reveal, setReveal] = useState<{ y: number; at: number } | null>(null)
   function pressCard(number: number) {
     setHot(number)
-    // 画像の版で、画面を送って電球が見えない時は、見える所まで送る
-    if (!htmlWidth) work.current?.querySelector(`[data-part="bulb"][data-notice="${number}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    // 電球が見えない時は、見える所まで送る。HTML の版は、枠の中の中身を送り、画面そのものも見える所へ出す
+    if (htmlWidth) {
+      const bulb = bulbs.find((one) => one.notice.number === number)
+      if (bulb) setReveal((now) => ({ y: bulb.point[1], at: (now?.at ?? 0) + 1 }))
+      work.current?.querySelector('[data-part="screen"]')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    } else {
+      work.current?.querySelector(`[data-part="bulb"][data-notice="${number}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    }
   }
 
   // 気づきを置く（決まり「気づきの置き方」）。「気づきを追加」を押すと、置く状態になる
@@ -150,8 +158,11 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
   const carrier = useRef<HTMLDivElement>(null)
   const wordInput = useRef<HTMLTextAreaElement>(null)
 
+  // 「のせる」で送っている間は、置く途中の電球と一言を変えられない（送った物と、画面の物が食い違わないように）
+  const [putting, setPutting] = useState(false)
+  const puttingNow = useRef(false)
   function startAdding() {
-    if (!place || !latest) return
+    if (!place || !latest || putting) return
     // 置く状態で、もう一度押すと、やめる
     if (adding) return stopAdding()
     setAdding(true)
@@ -164,6 +175,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
     }
   }
   function stopAdding() {
+    if (puttingNow.current) return
     setAdding(false)
     setDraft(null)
     setCarry(null)
@@ -171,7 +183,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
   }
   // 画面の上を押した時。押した所まで、案内役が電球を運ぶ。置く途中の電球がある時は、押した所へ移す
   function pressScreen(event: MouseEvent<HTMLDivElement>) {
-    if (!adding || carry || !ready || !layer.current) return
+    if (!adding || carry || putting || !ready || !layer.current) return
     const point = pointOn(event.clientX, event.clientY, layer.current.getBoundingClientRect())
     if (draft) {
       setDraft({ ...draft, point })
@@ -209,7 +221,8 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
   useEffect(() => {
     if (!adding) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') stopAdding()
+      // 日本語の変換を取り消す Esc では、やめない
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) stopAdding()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -217,14 +230,17 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
   // 画面が差し替わったら（版が増えたら）、置く途中の電球はやめる（前の画面の上で押した所なので）
   const latestNumber = latest?.number
   useEffect(() => {
-    stopAdding()
+    if (puttingNow.current) return
+    setAdding(false)
+    setDraft(null)
+    setCarry(null)
+    setMessage('')
   }, [latestNumber])
 
   // 「のせる」。押した時に何をするかの判断は、review-bulbs.ts にある
-  const putting = useRef(false)
   async function put() {
     if (!draft) return
-    const step = beforePut({ draft, name: readName() ?? '', hasPlace: Boolean(place && latest), putting: putting.current })
+    const step = beforePut({ draft, name: readName() ?? '', hasPlace: Boolean(place && latest), putting: puttingNow.current })
     if (step.do === 'none' || !place) return
     if (step.do === 'show') return setMessage(step.message)
     if (step.do === 'go') {
@@ -232,7 +248,8 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
       navigate(step.to, { state: { from: placePath } })
       return
     }
-    putting.current = true
+    puttingNow.current = true
+    setPutting(true)
     setMessage('')
     try {
       const notice = await placeNotice(place.id, step.notice, step.name, latest?.number)
@@ -244,7 +261,8 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
       // 置けなかった時は、電球と一言を残して、もう一度押せるようにする
       setMessage(error instanceof Error && error.message === 'stale_version' ? bulbMessages.stale : bulbMessages.failed)
     } finally {
-      putting.current = false
+      puttingNow.current = false
+      setPutting(false)
     }
   }
 
@@ -376,7 +394,9 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
             >
               {latest && htmlWidth && (
                 <VersionHtml
+                  key={latest.fileUrl}
                   src={latest.fileUrl}
+                  reveal={reveal}
                   width={htmlWidth}
                   title={`画面（${latest.fileName}）`}
                   touchable={!adding}
@@ -430,6 +450,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
                   onWord={(word) => setDraft((now) => (now ? { ...now, word } : now))}
                   onPut={put}
                   onCancel={stopAdding}
+                  busy={putting}
                 />
               )
             ))}
@@ -439,7 +460,7 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
         </section>
 
         {/* 「気づきを追加」。大きく、右下に置く */}
-        <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest}>
+        <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting}>
           <Bulb lit size={40} />
           <span>気づきを追加</span>
         </button>

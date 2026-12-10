@@ -114,9 +114,9 @@ describe('「のせる」を押した時（beforePut）', () => {
 describe('押した所の割合（pointOn）', () => {
   const box = { left: 100, top: 50, width: 400, height: 800 }
 
-  it('画面（または中身の層）の左上からの割合にする。少数第1位まで', () => {
+  it('画面（または中身の層）の左上からの割合にする。少数第2位まで', () => {
     expect(pointOn(200, 250, box)).toEqual([25, 25])
-    expect(pointOn(101, 51, box)).toEqual([0.3, 0.1])
+    expect(pointOn(101, 51, box)).toEqual([0.25, 0.13])
   })
 
   it('画面の外は、端に収める', () => {

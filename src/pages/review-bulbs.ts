@@ -92,8 +92,8 @@ export function beforePut(input: { draft: Draft; name: string; hasPlace: boolean
   return { do: 'send', notice: { lines: [bulbLine(draft.point)], word, sketch: [] }, name: name.trim() }
 }
 
-/** 押した所（画面の上の px）を、画面（または中身の層）の左上からの割合にする。少数第1位まで。画面の外は、端に収める */
+/** 押した所（画面の上の px）を、画面（または中身の層）の左上からの割合にする。少数第2位まで（線の点と同じ。2万 px の HTML でも、2 px のずれに収まる）。画面の外は、端に収める */
 export function pointOn(clientX: number, clientY: number, box: { left: number; top: number; width: number; height: number }): Point {
-  const ratio = (value: number, size: number) => (size > 0 ? Math.round(Math.min(100, Math.max(0, (value / size) * 100)) * 10) / 10 : 0)
+  const ratio = (value: number, size: number) => (size > 0 ? Math.round(Math.min(100, Math.max(0, (value / size) * 100)) * 100) / 100 : 0)
   return [ratio(clientX - box.left, box.width), ratio(clientY - box.top, box.height)]
 }

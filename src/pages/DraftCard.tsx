@@ -13,23 +13,25 @@ type Props = {
   onPut: () => void
   onCancel: () => void
   inputRef?: Ref<HTMLTextAreaElement>
+  /** 送っている間は true。一言も、ボタンも、変えられない */
+  busy?: boolean
 }
 
-export default function DraftCard({ word, message, onWord, onPut, onCancel, inputRef }: Props) {
+export default function DraftCard({ word, message, onWord, onPut, onCancel, inputRef, busy = false }: Props) {
   return (
     <li className={`${styles.card} ${styles.draftCard}`} data-part="draft-card" data-hot="true">
       <label className={styles.draftLabel}>
         気づいた事
-        <textarea ref={inputRef} name="word" data-part="word" maxLength={wordMaxLength} rows={3} value={word} onChange={(event) => onWord(event.target.value)} />
+        <textarea ref={inputRef} name="word" data-part="word" maxLength={wordMaxLength} rows={3} value={word} readOnly={busy} onChange={(event) => onWord(event.target.value)} />
       </label>
       <p className={styles.draftMessage} role="alert" data-part="draft-message">
         {message}
       </p>
       <div className={styles.draftActions}>
-        <button type="button" className={styles.sub} data-part="cancel-notice" onClick={onCancel}>
+        <button type="button" className={styles.sub} data-part="cancel-notice" disabled={busy} onClick={onCancel}>
           やめる
         </button>
-        <button type="button" data-part="put-notice" onClick={onPut}>
+        <button type="button" data-part="put-notice" disabled={busy} onClick={onPut}>
           のせる
         </button>
       </div>
