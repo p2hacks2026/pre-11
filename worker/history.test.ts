@@ -35,6 +35,21 @@ async function history(env: Env, placeId: string): Promise<HistoryRow[]> {
 const kinds = (rows: HistoryRow[]) => rows.map((row) => [row.kind, row.noticeNumber, row.versionNumber, row.createdBy])
 
 describe('変更の履歴（GET /api/places/:placeId/history）', () => {
+  it('6版より前の「明かりを点けた・消した」の行は、「直す!」を付けた・外した行として読む', async () => {
+    const { env } = fakeEnv()
+    const placeId = await newPlace(env)
+    const insert = (kind: string) =>
+      env.DB.prepare('INSERT INTO history (place_id, kind, notice_number, version_number, created_at, created_by) VALUES (?, ?, 1, NULL, ?, ?)')
+        .bind(placeId, kind, new Date().toISOString(), '前の人')
+        .run()
+    await insert('light_on')
+    await insert('light_off')
+    expect(kinds(await history(env, placeId)).slice(0, 2)).toEqual([
+      ['fix_removed', 1, null, '前の人'],
+      ['fix_added', 1, null, '前の人'],
+    ])
+  })
+
   it('場を作ると、「場を作った」の1行が、版の番号 1 と、作った人の名前と、時刻と一緒に残る', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
@@ -43,29 +58,29 @@ describe('変更の履歴（GET /api/places/:placeId/history）', () => {
     expect(Number.isNaN(Date.parse(rows[0].createdAt))).toBe(false)
   })
 
-  it('気づきを置き、明かりを点け、消すと、その3つが新しい順に、時刻と名前と一緒に残る', async () => {
+  it('気づきを置き、「直す!」を付け、外すと（AT-7）、その3つが新しい順に、時刻と名前と一緒に残る', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
-    await handle(json(`/${placeId}/notices/1/light`, 'PUT', { lit: true }, '直す人'), env)
-    await handle(json(`/${placeId}/notices/1/light`, 'PUT', { lit: false }, '見る人'), env)
+    await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: true }, '直す人'), env)
+    await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: false }, '見る人'), env)
     const rows = await history(env, placeId)
     expect(kinds(rows)).toEqual([
-      ['light_off', 1, null, '見る人'],
-      ['light_on', 1, null, '直す人'],
+      ['fix_removed', 1, null, '見る人'],
+      ['fix_added', 1, null, '直す人'],
       ['notice_placed', 1, null, '見る人'],
       ['place_created', null, 1, '作る人'],
     ])
     for (const row of rows) expect(Number.isNaN(Date.parse(row.createdAt))).toBe(false)
   })
 
-  it('2つ目の気づきの明かりを点けると、その行に、気づきの番号 2 が入る', async () => {
+  it('2つ目の気づきに「直す!」を付けると、その行に、気づきの番号 2 が入る', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
-    await handle(json(`/${placeId}/notices/2/light`, 'PUT', { lit: true }, '直す人'), env)
-    expect(kinds(await history(env, placeId))[0]).toEqual(['light_on', 2, null, '直す人'])
+    await handle(json(`/${placeId}/notices/2/fix`, 'PUT', { fixed: true }, '直す人'), env)
+    expect(kinds(await history(env, placeId))[0]).toEqual(['fix_added', 2, null, '直す人'])
   })
 
   it('線が無くて置けなかった時は、行は増えない', async () => {
@@ -90,13 +105,13 @@ describe('変更の履歴（GET /api/places/:placeId/history）', () => {
     ])
   })
 
-  it('変わらなかった時（同じ名前の2回目の「!」、同じ明かりをもう一度送った時）は、行は増えない', async () => {
+  it('変わらなかった時（同じ名前の2回目の「!」、同じ「直す!」をもう一度送った時）は、行は増えない', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
-    await handle(json(`/${placeId}/notices/1/light`, 'PUT', { lit: false }, '別の人'), env)
+    await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: false }, '別の人'), env)
     expect(kinds(await history(env, placeId)).map(([kind]) => kind)).toEqual(['bang_added', 'notice_placed', 'place_created'])
   })
 

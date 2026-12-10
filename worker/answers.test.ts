@@ -92,18 +92,18 @@ describe('答えを置く（POST /api/places/:placeId/notices/:number/answers）
     expect(notices[1].answers).toMatchObject([{ number: 1, word: '気づき 2 へ' }])
   })
 
-  it('明かりを変えた時と、「!」を足した時の返事にも、答えが入る', async () => {
+  it('「直す!」を変えた時と、「!」を足した時の返事にも、答えが入る', async () => {
     const { env, placeId } = await placeWithNotice()
     await handle(answer(placeId, { word: '直しました' }), env)
     const light = await handle(
-      new Request(`https://example.test/api/places/${placeId}/notices/1/light`, {
+      new Request(`https://example.test/api/places/${placeId}/notices/1/fix`, {
         method: 'PUT',
-        body: JSON.stringify({ lit: true }),
+        body: JSON.stringify({ fixed: true }),
         headers: { 'Content-Type': 'application/json', 'X-Name': encodeURIComponent('別の人') },
       }),
       env,
     )
-    expect(await light.json()).toMatchObject({ lit: true, answers: [{ word: '直しました' }] })
+    expect(await light.json()).toMatchObject({ fixed: true, answers: [{ word: '直しました' }] })
     const bang = await handle(
       new Request(`https://example.test/api/places/${placeId}/notices/1/bangs`, { method: 'POST', headers: { 'X-Name': encodeURIComponent('別の人') } }),
       env,

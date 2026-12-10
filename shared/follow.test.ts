@@ -111,7 +111,7 @@ describe('答えの分かっている試験（部品を決めた分だけ動か�
       const nextWidth = trial % 7 === 0 ? (width === 375 ? 1280 : 375) : width
       const { next, moves } = movedLayout(random, prev, nextWidth)
 
-      const result = followNotice(html(prev), html(next), { lines, lit: false })
+      const result = followNotice(html(prev), html(next), { lines, fixed: false })
       expect(result.followed, `試験 ${trial}`).toBe(true)
       if (!result.followed) continue
       const [dx, dy] = moves.get(target.text) as Point
@@ -132,7 +132,7 @@ describe('答えの分かっている試験（部品を決めた分だけ動か�
       const lines = trial % 2 === 0 ? circleAround(target, prev, random) : strokeOn(target, prev, random)
       const { next } = movedLayout(random, prev, 375)
       const removed = { ...next, parts: next.parts.filter((part) => part.text !== target.text) }
-      expect(followNotice(html(prev), html(removed), { lines, lit: false }), `試験 ${trial}`).toEqual({ followed: false })
+      expect(followNotice(html(prev), html(removed), { lines, fixed: false }), `試験 ${trial}`).toEqual({ followed: false })
     }
   })
 
@@ -142,7 +142,7 @@ describe('答えの分かっている試験（部品を決めた分だけ動か�
       const prev = gridLayout(random, 375, 3, 5)
       const target = prev.parts[Math.floor(random() * prev.parts.length)]
       const next = { ...prev, parts: prev.parts.map((part) => (part === target ? { ...part, text: `${part.text}（直した）` } : part)) }
-      expect(followNotice(html(prev), html(next), { lines: circleAround(target, prev, random), lit: false })).toEqual({ followed: false })
+      expect(followNotice(html(prev), html(next), { lines: circleAround(target, prev, random), fixed: false })).toEqual({ followed: false })
     }
   })
 })
@@ -164,7 +164,7 @@ describe('罠の試験（同じ種類・同じ文字の部品が並ぶ所）', (
     const target = prev.parts[3] // 項目 1 の行の「削除」
     expect(target).toMatchObject({ tag: 'button', text: '削除', y: 56 })
     const lines = circleAround(target, prev, randomFrom(1))
-    const result = followNotice(html(prev), html(next), { lines, lit: false })
+    const result = followNotice(html(prev), html(next), { lines, fixed: false })
     expect(result.followed).toBe(true)
     if (!result.followed) return
     const before = toPixels(lines, prev)
@@ -190,8 +190,8 @@ describe('仮の答えの、ほかの分かれ道', () => {
   const pct = (x: number, y: number): Point => [(x / 375) * 100, (y / 800) * 100]
   const lineAt = (...points: Point[]): Line[] => [{ color: '#e53935', width: 2, points }]
 
-  it('明かりが点いた気づきは、付いてこない', () => {
-    expect(followNotice(html(layout), html(layout), { lines: lineAt(pct(120, 120), pct(130, 125)), lit: true })).toEqual({ followed: false })
+  it('「直す!」が付いた気づきは、付いてこない', () => {
+    expect(followNotice(html(layout), html(layout), { lines: lineAt(pct(120, 120), pct(130, 125)), fixed: true })).toEqual({ followed: false })
   })
 
   it('画像の版と、種類が違う時は、割合が同じ所に出る（動かさない）', () => {
@@ -201,20 +201,20 @@ describe('仮の答えの、ほかの分かれ道', () => {
       ['image', 'html'],
       ['html', 'image'],
     ]) {
-      expect(followNotice({ kind: a, layout: a === 'html' ? layout : null }, { kind: b, layout: b === 'html' ? layout : null }, { lines, lit: false })).toEqual({ followed: true, move: stay })
+      expect(followNotice({ kind: a, layout: a === 'html' ? layout : null }, { kind: b, layout: b === 'html' ? layout : null }, { lines, fixed: false })).toEqual({ followed: true, move: stay })
     }
   })
 
   it('部品が無い所（背景だけ）に描いた気づきは、割合が同じ所に出る', () => {
     const lines = lineAt(pct(300, 700), pct(340, 720))
     expect(anchorPart(layout, lines)).toBeNull()
-    expect(followNotice(html(layout), html({ ...layout, height: 1200, parts: [] }), { lines, lit: false })).toEqual({ followed: true, move: stay, anchor: null })
+    expect(followNotice(html(layout), html({ ...layout, height: 1200, parts: [] }), { lines, fixed: false })).toEqual({ followed: true, move: stay, anchor: null })
   })
 
   it('部品の地図が無い版（測れなかった版、測る前に作った版）との間は、割合が同じ所に出る', () => {
     const lines = lineAt(pct(120, 120), pct(130, 125))
-    expect(followNotice(html(null), html(layout), { lines, lit: false })).toEqual({ followed: true, move: stay })
-    expect(followNotice(html(layout), html(null), { lines, lit: false })).toEqual({ followed: true, move: stay })
+    expect(followNotice(html(null), html(layout), { lines, fixed: false })).toEqual({ followed: true, move: stay })
+    expect(followNotice(html(layout), html(null), { lines, fixed: false })).toEqual({ followed: true, move: stay })
   })
 
   it('入れ子の部品では、内側（面積が小さい方）に結び付く', () => {
@@ -235,20 +235,20 @@ describe('仮の答えの、ほかの分かれ道', () => {
     // 版3: 小さい印だけが消えた
     const v3: Layout = { width: 375, height: 800, parts: [{ ...button, y: 300 }] }
     const lines = lineAt(pct(95, 95), pct(225, 145))
-    const first = followNotice(html(v1), html(v2), { lines, lit: false })
+    const first = followNotice(html(v1), html(v2), { lines, fixed: false })
     expect(first).toMatchObject({ followed: true, anchor: v2.parts[0] })
     if (!first.followed) return
     const onV2 = moveLines(lines, first.move)
     // 線から決め直すと、小さい印に結び付く（だから、決め直さない）
     expect(anchorPart(v2, onV2)).toBe(v2.parts[1])
-    const second = followNotice(html(v2), html(v3), { lines: onV2, lit: false, anchor: first.anchor })
+    const second = followNotice(html(v2), html(v3), { lines: onV2, fixed: false, anchor: first.anchor })
     expect(second).toEqual({ followed: true, move: stay, anchor: v3.parts[0] })
   })
 
   it('背景だけに描いた気づきは、付いてきた先で部品と重なっても、背景だけのまま', () => {
     const lines = lineAt(pct(300, 700), pct(340, 720))
     const covered: Layout = { ...layout, parts: [...layout.parts, { tag: 'p', text: '足した文', x: 280, y: 680, w: 90, h: 60 }] }
-    expect(followNotice(html(covered), html(layout), { lines, lit: false, anchor: null })).toEqual({ followed: true, move: stay, anchor: null })
+    expect(followNotice(html(covered), html(layout), { lines, fixed: false, anchor: null })).toEqual({ followed: true, move: stay, anchor: null })
   })
 
   it('点がとても多い線でも、囲む四角を決められる', () => {

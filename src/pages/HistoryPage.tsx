@@ -10,7 +10,7 @@ import { historyWhat, historyWhen } from './history-rows.ts'
 
 // 見本の行（新しい順）
 const sampleRows: HistoryRow[] = [
-  { id: 3, kind: 'light_on', noticeNumber: 1, versionNumber: null, createdAt: '2026-12-09T06:20:00.000Z', createdBy: '（名前）' },
+  { id: 3, kind: 'fix_added', noticeNumber: 1, versionNumber: null, createdAt: '2026-12-09T06:20:00.000Z', createdBy: '（名前）' },
   { id: 2, kind: 'notice_placed', noticeNumber: 1, versionNumber: null, createdAt: '2026-12-09T06:10:00.000Z', createdBy: '（名前）' },
   { id: 1, kind: 'place_created', noticeNumber: null, versionNumber: 1, createdAt: '2026-12-09T06:00:00.000Z', createdBy: '（名前）' },
 ]

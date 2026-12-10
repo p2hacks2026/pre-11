@@ -3,14 +3,14 @@ import guide from '../../design/guide.png'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { HTML_SIZES, type HtmlWidth } from '../../shared/files.ts'
 import { composeMoves, invertMove, moveLines } from '../../shared/follow.ts'
-import { type Answer, type Appearance, type Notice, type Place, addBang, appearancesOf, placeAnswer, setLight } from '../api/places.ts'
+import { type Answer, type Appearance, type Notice, type Place, addBang, appearancesOf, placeAnswer, setFixed } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { answerMessages, answerPen, beforeAnswer, wordAfterPlaced } from './detail-answer.ts'
 import { beforeBang, bangMessages } from './detail-bang.ts'
 import type { DetailContext } from './detail-context.ts'
 import { guideShowMs, showsGuide } from './detail-guide.ts'
-import { beforeLight, lightMessages } from './detail-light.ts'
+import { beforeFix, fixMessages } from './detail-fix.ts'
 import styles from './detail-page.module.css'
 import { DrawnLine } from './ReviewPage.tsx'
 import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, toPoint } from './review-lines.ts'
@@ -20,7 +20,7 @@ import VersionHtml from './VersionHtml.tsx'
 // 画面「気づきの詳細」。レビューの場の上に重ねて出す（行き先は、今までどおり /review/:placeId/detail/:noticeId）。
 // 並びは、レビューの場（#58 で絵に合わせた物）と揃える。「閉じる」、重ねた物の外を押す、Esc で、重ねた物が消え、レビューの場が送った位置のまま出る。
 // 置いた気づきの、版の画面と線、番号、一言は、決まり「気づきの置き方」で出す。
-// 明かりを点ける・消すは、決まり「明かり」、「!」を足すは、決まり「「!」を足す」、答えを描いて置くは、決まり「答え」で動く。
+// 明かりは「!」の数で決まり（決まり「明かり」）、「直す!」を付ける・外すは、決まり「「直す!」」、「!」を足すは、決まり「「!」を足す」、答えを描いて置くは、決まり「答え」で動く。
 // 気づきが出ている、いちばん古い版と、いちばん新しい版の画面を並べ、どちらにも線を出すのは、決まり「気づきが付いてくる」。
 // 下の名前は、置き場所が見えるようにするための見本。本物は、それぞれの決まりの Issue で出す。
 // 場が無い時は、版、線、一言も、見本を出す。
@@ -33,6 +33,7 @@ const sampleNotice = {
   author: '（置いた人の名前）',
   bangs: 1,
   lit: false,
+  fixed: false,
 }
 // 見本の答え（線と一言と、置いた人の名前）。場が無い時に出す
 const sampleAnswers: Answer[] = [{ number: 1, versionNumber: 0, lines: [], word: '（答えの一言）', createdAt: '', createdBy: '（答えた人の名前）' }]
@@ -122,18 +123,20 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
   // 置いた人は、その人が入れた名前（決まり「名前の出方」。GitHub の名前は出ない）
   const author = notice ? notice.createdBy : loading || place ? '' : sampleNotice.author
 
-  // 明かり（決まり「明かり」）と「!」（決まり「「!」を足す」）。送れたら、返ってきた気づきで、この画面も変える
+  // 「!」（決まり「「!」を足す」）と「直す!」（決まり「「直す!」」）。送れたら、返ってきた気づきで、この画面も変える。
+  // 明かりは、「!」の数が 2 以上で点く（決まり「明かり」。手で点けたり消したりするボタンは無い）
   const [changed, setChangedHere] = useState<Notice | null>(null)
   // 変わった気づきは、この画面と、後ろのレビューの場の両方に出す
   function setChanged(notice: Notice) {
     setChangedHere(notice)
     onChanged?.(notice)
   }
-  const [lightMessage, setLightMessage] = useState('')
+  const [fixMessage, setFixMessage] = useState('')
   const [bangMessage, setBangMessage] = useState('')
   const sending = useRef(false)
   const current = notice && changed?.number === notice.number ? changed : notice
   const lit = current ? current.lit : sampleNotice.lit
+  const fixed = current ? current.fixed === true : sampleNotice.fixed
   const bangs = current ? current.bangs : sampleNotice.bangs
   const answers = current ? current.answers : loading || place ? [] : sampleAnswers
   async function pressBang() {
@@ -147,7 +150,10 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
     sending.current = true
     setBangMessage('')
     try {
-      setChanged(await addBang(place.id, notice.number, step.name))
+      const after = await addBang(place.id, notice.number, step.name)
+      setChanged(after)
+      // 足して明かりが点いた時だけ、足した人の画面に、案内役を出す（決まり「案内役」）
+      if (showsGuide(lit, after.lit)) showGuide()
     } catch {
       setBangMessage(bangMessages.failed)
     } finally {
@@ -164,8 +170,8 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
   }
   // 画面を離れる時は、消す時計を止める
   useEffect(() => () => clearTimeout(guideTimer.current), [])
-  async function toggleLight() {
-    const step = beforeLight({ lit, name: readName() ?? '', hasNotice: Boolean(notice && place), sending: sending.current })
+  async function toggleFix() {
+    const step = beforeFix({ fixed, name: readName() ?? '', hasNotice: Boolean(notice && place), sending: sending.current })
     if (step.do === 'none' || !notice || !place) return
     if (step.do === 'go') {
       // 名前を入れたら、この気づきの詳細に戻る
@@ -173,14 +179,11 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
       return
     }
     sending.current = true
-    setLightMessage('')
+    setFixMessage('')
     try {
-      const after = await setLight(place.id, notice.number, step.lit, step.name)
-      setChanged(after)
-      // 点いた時だけ、案内役を出す（決まり「案内役」）
-      if (showsGuide(lit, after.lit)) showGuide()
+      setChanged(await setFixed(place.id, notice.number, step.fixed, step.name))
     } catch {
-      setLightMessage(lightMessages.failed)
+      setFixMessage(fixMessages.failed)
     } finally {
       sending.current = false
     }
@@ -296,6 +299,12 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
         <header className={styles.header}>
           <h1 id="detail-heading" className={styles.noticeNumber} data-part="notice-number">
             {`気づき ${notice ? notice.number : (noticeId ?? '')}`}
+            {/* 「直す!」が付いている時は、番号の横に札が出る（決まり「「直す!」」） */}
+            {fixed && (
+              <span className={styles.fixTag} data-part="fix-tag">
+                直す!
+              </span>
+            )}
           </h1>
           <Link to={placePath} className={styles.linkButton} data-part="close">
             閉じる
@@ -393,24 +402,31 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
               <dt>「!」の数</dt>
               <dd data-part="bang-count">{bangs}</dd>
             </div>
+            {/* 明かりは、「!」の数で決まる。見るだけで、押して変える所は無い */}
+            <div>
+              <dt>明かり</dt>
+              <dd data-part="light-state" data-lit={lit}>
+                {lit ? '点いている' : '消えている'}
+              </dd>
+            </div>
           </dl>
           <div className={styles.buttons}>
             <button type="button" data-part="add-bang" onClick={pressBang}>
               「!」を足す
             </button>
-            {/* 点ける・消すは、明かりの今の見た目で、どちらか1つだけ出す。確かめの問いは出さない */}
-            {lit ? (
-              <button type="button" data-part="light-off" onClick={toggleLight}>
-                明かりを消す
+            {/* 付ける・外すは、今「直す!」が付いているかで、どちらか1つだけ出す。確かめの問いは出さない */}
+            {fixed ? (
+              <button type="button" data-part="fix-off" onClick={toggleFix}>
+                「直す!」を外す
               </button>
             ) : (
-              <button type="button" data-part="light-on" onClick={toggleLight}>
-                明かりを点ける
+              <button type="button" data-part="fix-on" onClick={toggleFix}>
+                直す!
               </button>
             )}
           </div>
-          <p className={styles.message} role="alert" data-part="light-message">
-            {lightMessage}
+          <p className={styles.message} role="alert" data-part="fix-message">
+            {fixMessage}
           </p>
           <p className={styles.message} role="alert" data-part="bang-message">
             {bangMessage}

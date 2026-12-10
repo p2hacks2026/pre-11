@@ -19,7 +19,7 @@ describe('画面「使い方」', () => {
 
   it('ボタンごとの使い方の説明が出る', () => {
     expect(count('explanations')).toBe(1)
-    for (const button of ['新しく始める', '途中の場を開く', '場を作る', '気づきとして置く', '直した画面を足す', '変更の履歴', '「!」を足す', '答えとして置く', '明かりを点ける']) {
+    for (const button of ['新しく始める', '途中の場を開く', '場を作る', '気づきとして置く', '直した画面を足す', '変更の履歴', '「!」を足す', '答えとして置く', '直す!']) {
       expect(html, button).toContain(button)
     }
     expect(count('explanation')).toBeGreaterThanOrEqual(10)

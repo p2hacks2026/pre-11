@@ -23,10 +23,10 @@ const notice = (number: number, extra: Partial<Notice> = {}): Notice => ({
 })
 const stay = { sx: 1, sy: 1, tx: 0, ty: 0 }
 const down = { sx: 1, sy: 0.5, tx: 0, ty: 30 }
-// 気づき 1 は、版 1 に置いて、版 2 に付いてきた（下へ動いた）。気づき 2 は、版 1 に置いて、付いてこなかった。気づき 3 は、明かりが点いて残った
+// 気づき 1 は、版 1 に置いて、版 2 に付いてきた（下へ動いた）。気づき 2 は、版 1 に置いて、付いてこなかった。気づき 3 は、「直す!」が付いて残った
 const followed = notice(1, { appearances: [{ versionNumber: 1, move: stay }, { versionNumber: 2, move: down }] })
 const left = notice(2, { appearances: [{ versionNumber: 1, move: stay }] })
-const litLeft = notice(3, { lit: true, appearances: [{ versionNumber: 1, move: stay }] })
+const litLeft = notice(3, { fixed: true, appearances: [{ versionNumber: 1, move: stay }] })
 
 describe('気づきを、出ている版ごとに分ける', () => {
   it('付いてきた版の上の線は、置いた版の線を、その版の動かし方で動かした所', () => {
@@ -44,7 +44,7 @@ describe('気づきを、出ている版ごとに分ける', () => {
     expect([...noticesByVersion([notice(5, { versionNumber: 3 })]).keys()]).toEqual([3])
   })
 
-  it('付いてこなかった気づきは、いちばん新しい版に出ていない、明かりが消えている物（AT-8）', () => {
+  it('付いてこなかった気づきは、いちばん新しい版に出ていない、「直す!」が付いていない物（AT-8）', () => {
     expect(leftBehindCount([followed, left, litLeft], 2)).toBe(1)
     expect(leftBehindCount([followed, left, litLeft], 1)).toBe(0)
     expect(leftBehindMessage(1)).toBe('付いてこなかった気づきが 1 個あります')
@@ -95,7 +95,7 @@ describe('レビューの場に出る、付いてきた気づき', () => {
     expect(litCards.map((card) => /data-part="mark"[\s\S]*?<img src="([^"]*)"/.exec(card)?.[1])).toEqual(['/design/mark-on.png', '/design/mark-on.png'])
   })
 
-  it('付いてこなかった気づきの数が出る（明かりが点いた物は数えない）', () => {
+  it('付いてこなかった気づきの数が出る（「直す!」が付いた物は数えない）', () => {
     expect(/data-part="left-behind-count"[^>]*>(\d+)</.exec(shown)?.[1]).toBe('1')
   })
 })
