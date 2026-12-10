@@ -138,10 +138,11 @@ export async function createPlace(
 
 /**
  * 直した画面を、新しい版として足す（決まり「直した画面」）。できた版の番号を返す。
+ * github は、「最新を取り込む」の時の出どころ（決まり「最新を取り込む」）。HTML の時は、端末のファイルと同じく、部品の地図を測ってから送る。
  * 断られた時は、理由（error の語）を持ったエラー（CreatePlaceError）を投げる
  */
-export async function addVersion(placeId: string, file: File, name: string, htmlWidth: HtmlWidth): Promise<number> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth)
+export async function addVersion(placeId: string, file: File, name: string, htmlWidth: HtmlWidth, github: GithubSource | null = null): Promise<number> {
+  const { headers, body } = await uploadBody(file, name, htmlWidth, '', github)
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body })
   const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new CreatePlaceError(data.error ?? 'failed')

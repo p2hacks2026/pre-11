@@ -253,6 +253,24 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 }
 
 /**
+ * 「最新を取り込む」で添えられた出どころを確かめる（決まり「最新を取り込む」）。添えていない時は null（端末のファイル）。
+ * 出どころは、その場のいちばん新しい「GitHub から取り込んだ版」と、同じリポジトリ、ブランチ、ファイルでないといけない（ほかの所からは、版を足せない）。
+ * GitHub の側の中身の印が、その版と同じ時は、版を増やさず、409 と unchanged
+ */
+async function checkLatestSource(placeId: string, request: Request, env: Env, upload: Upload): Promise<CheckedSource | null | Response> {
+  const source = await checkSource(request, env, upload)
+  if (source === null || source instanceof Response) return source
+  const last = await env.DB.prepare(
+    'SELECT github_repo, github_branch, github_path, github_sha FROM versions WHERE place_id = ? AND github_repo IS NOT NULL ORDER BY number DESC LIMIT 1',
+  )
+    .bind(placeId)
+    .first<{ github_repo: string; github_branch: string; github_path: string; github_sha: string }>()
+  if (!last || last.github_repo !== source.repo || last.github_branch !== source.branch || last.github_path !== source.path) return refuse(400, 'bad_source')
+  if (last.github_sha === source.sha) return refuse(409, 'unchanged')
+  return source
+}
+
+/**
  * 直した画面を、新しい版として足す。POST /api/places/:placeId/versions（送り方は readUpload）（決まり「直した画面」）。
  * 版の番号は、足した順に、1 から。ファイルの置き場所は、版の番号ではなく、毎回ちがう名前にする（同時に足された時のため）。
  * 版を足す時に、それまでのいちばん新しい版に出ていた気づきが、新しい版に付いてくるかを決めて、表に入れる（決まり「気づきが付いてくる」）。
@@ -264,13 +282,22 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
   if (!place) return refuse(404, 'not_found')
   const upload = readUpload(request)
   if (upload instanceof Response) return upload
+  // 出どころを添えた時は、「最新を取り込む」（決まり「最新を取り込む」）。端末のファイルの時は null
+  const source = await checkLatestSource(placeId, request, env, upload)
+  if (source instanceof Response) return source
   const layout = await takeLayout(upload)
   if (layout instanceof Response) return layout
+  // 中身が GitHub の側のファイルと同じかは、R2 へ流しながら測る
+  const matching = source ? matchSource(upload, source, withLength) : null
 
   const key = `places/${placeId}/files/${newPlaceId()}`
   const now = new Date().toISOString()
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
+  if (matching && !(await matching)) {
+    await env.FILES.delete(key)
+    return refuse(409, 'github_changed')
+  }
   let number: number
   try {
     for (let attempt = 1; ; attempt++) {
@@ -293,7 +320,7 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
           env.DB.prepare(
             `INSERT INTO versions (place_id, number, ${VERSION_COLUMNS})
              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
-          ).bind(placeId, next, ...versionValues(upload, key, now, layout), placeId, state?.state ?? ''),
+          ).bind(placeId, next, ...versionValues(upload, key, now, layout, source), placeId, state?.state ?? ''),
           ...follows,
         ])
         if (inserted.meta.changes === 1) {
@@ -313,9 +340,10 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
     await env.FILES.delete(key)
     throw error
   }
-  // 変更の履歴に「直した画面を足した」を残す（決まり「変更の履歴」。版ができた後なので、ファイルは片付けない）
-  await recordHistory(env, placeId, { kind: 'version_added', version: number, at: now, by: upload.createdBy })
-  await notifyDiscord(env, request, placeId, { kind: 'version_added', by: upload.createdBy, version: number })
+  // 変更の履歴に「直した画面を足した」か「最新を取り込んだ」を残す（決まり「変更の履歴」。版ができた後なので、ファイルは片付けない）
+  const kind = source ? 'latest_imported' : 'version_added'
+  await recordHistory(env, placeId, { kind, version: number, at: now, by: upload.createdBy })
+  await notifyDiscord(env, request, placeId, { kind, by: upload.createdBy, version: number })
   return Response.json({ number }, { status: 201 })
 }
 

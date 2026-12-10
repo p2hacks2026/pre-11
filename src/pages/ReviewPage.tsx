@@ -17,6 +17,9 @@ import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
 import { type NoticeOnVersion, leftBehindCount, leftBehindMessage, noticesByVersion } from './review-follow.ts'
 import { afterAddFailed, beforeAdd, htmlWidthFor, messages as addMessages } from './review-versions.ts'
 import { versionSource } from './version-source.ts'
+import { afterImportFailed, latestSource } from './review-latest.ts'
+import { GITHUB_LOGIN_URL, GithubError, fetchGithubFile } from '../api/github.ts'
+import { refuseReason } from './new-place.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
@@ -260,6 +263,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     }
     setAdding(true)
     setAddMessage('')
+    setNeedLogin(false)
     let number: number
     try {
       number = await addVersion(place.id, step.file, step.name, htmlWidthFor(versions))
@@ -268,6 +272,47 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       setAdding(false)
       return
     }
+    await showAdded(number)
+  }
+
+  // 「最新を取り込む」（決まり「最新を取り込む」）。GitHub から取り込んだ版がある場だけに出る。
+  // いちばん新しい「GitHub から取り込んだ版」と同じ所の、今の中身を読み、「直した画面を足す」と同じ道で送る
+  const githubSource = latestSource(versions)
+  // GitHub でログインしていない人が押した時に、「GitHub でログイン」ボタンを出す
+  const [needLogin, setNeedLogin] = useState(false)
+  async function importLatest() {
+    if (!place || !githubSource || adding) return
+    const name = (readName() ?? '').trim()
+    if (!name) {
+      navigate('/name', { state: { from: placePath } })
+      return
+    }
+    setAdding(true)
+    setAddMessage('')
+    setNeedLogin(false)
+    let number: number
+    try {
+      const file = await fetchGithubFile(githubSource)
+      // 上限より大きい時と、種類が違う時は、送らずに文を出す
+      const reason = refuseReason(file)
+      if (reason) {
+        setAddMessage(reason)
+        setAdding(false)
+        return
+      }
+      number = await addVersion(place.id, file, name, htmlWidthFor(versions), githubSource)
+    } catch (error) {
+      const failed = afterImportFailed(error instanceof CreatePlaceError || error instanceof GithubError ? error.reason : 'failed')
+      setAddMessage(failed.message)
+      setNeedLogin(failed.login)
+      setAdding(false)
+      return
+    }
+    await showAdded(number)
+  }
+
+  /** 版が増えた後。足した版が出るまで待ち、その版が見える位置で出す */
+  async function showAdded(number: number) {
     // 足した版が出るまでは描けない。置く前の線は、前の版の上に描いた物なので、消す
     setWaitingFor(number)
     setJustAdded(number)
@@ -441,6 +486,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             直した画面を足す
           </button>
           <input ref={versionInput} type="file" accept={`${IMAGE_TYPES.join(',')},${HTML_TYPE},.html,.htm`} hidden data-part="version-file" onChange={chooseVersion} />
+          {githubSource && (
+            <button type="button" data-part="import-latest" onClick={importLatest} disabled={!place || adding}>
+              最新を取り込む
+            </button>
+          )}
+          {/* GitHub でログインしていない人が「最新を取り込む」を押した時だけ出る。押すと、GitHub の許可の画面へ移る */}
+          {githubSource && needLogin && (
+            <a href={GITHUB_LOGIN_URL} className={styles.linkButton} data-part="import-login">
+              GitHub でログイン
+            </a>
+          )}
         </div>
         {/* 新しい版を足した時に、付いてこなかった気づきがあれば、その数を出す */}
         <p className={styles.addMessage} role="status" data-part="left-behind-message">

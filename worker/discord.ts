@@ -1,7 +1,7 @@
 import { isDiscordWebhook } from '../shared/discord.ts'
 
 // Discord に知らせを出す（決まり「Discord への知らせ」）。
-// 知らせ先を入れて作った場で、場を作った時、気づきを置いた時、答えを置いた時、明かりを点けた時、直した画面を足した時に出す。
+// 知らせ先を入れて作った場で、場を作った時、気づきを置いた時、答えを置いた時、明かりを点けた時、直した画面を足した時、最新を取り込んで版が増えた時に出す。
 // 「!」を足した時と、明かりを消した時は、出さない。知らせ先を入れていない場では、出さない。
 // 知らせが出せなくても、やった事（気づきを置くなど）は、そのまま成り立たせる。知らせ先は秘密なので、記録にも書かない。
 
@@ -12,6 +12,7 @@ export type DiscordEvent =
   | { kind: 'answer_placed'; by: string; notice: number }
   | { kind: 'light_on'; by: string; notice: number }
   | { kind: 'version_added'; by: string; version: number }
+  | { kind: 'latest_imported'; by: string; version: number }
 
 /** 何をしたか */
 function whatOf(event: DiscordEvent): string {
@@ -26,6 +27,8 @@ function whatOf(event: DiscordEvent): string {
       return `気づき ${event.notice} の明かりを点けました`
     case 'version_added':
       return `直した画面を足しました（版 ${event.version}）`
+    case 'latest_imported':
+      return `最新を取り込みました（版 ${event.version}）`
   }
 }
 
