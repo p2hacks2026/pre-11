@@ -103,7 +103,8 @@ export function DetailView({ placeId, noticeId, place, loading, onChanged }: Det
   useEffect(() => {
     dialog.current?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') navigate(placePath)
+      // 日本語の変換中の Esc（変換の取り消し）と、ほかの所が受け取った Esc では、閉じない
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) navigate(placePath)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)

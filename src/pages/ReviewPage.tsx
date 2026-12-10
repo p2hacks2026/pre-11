@@ -1,5 +1,5 @@
 import { type ChangeEvent, type PointerEvent, memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, Outlet, useNavigate, useParams } from 'react-router'
+import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import { CreatePlaceError, type Notice, type Place, type Version, addVersion, placeNotice } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
@@ -126,6 +126,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     }
     return { allNotices: notices, byVersion: grouped }
   }, [place, added, changed])
+  // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）。見た目と送った位置は、そのまま
+  const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
   // 上に重ねた気づきの詳細へ渡す物（detail-context.ts）。この画面で置いた気づきと、詳細で変えた気づきも入れる
   const detailContext = useMemo<DetailContext>(
     () => ({
@@ -463,7 +465,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   return (
     <>
-      <main data-screen="review" className={styles.page}>
+      <main data-screen="review" className={styles.page} inert={detailOpen}>
         <title>レビューの場</title>
 
         {/* 場の情報と、数と、場の上のボタン。PC とスマホは上の帯、タブレットは左の細い欄（レイアウトの絵の並び） */}

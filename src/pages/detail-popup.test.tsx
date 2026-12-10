@@ -42,6 +42,12 @@ describe('気づきの詳細を、レビューの場の上に重ねて出す', (
     expect(overlay).toMatch(/<section[^>]*data-screen="detail"/)
   })
 
+  it('重ねている間は、後ろのレビューの場に触れない（inert）。重ねていない時は触れる', () => {
+    const reviewMain = (path: string) => render(path).match(/<main[^>]*data-screen="review"[^>]*>/)?.[0] ?? ''
+    expect(reviewMain('/review/abc123/detail/1')).toMatch(/\binert=""/)
+    expect(reviewMain('/review/abc123')).not.toMatch(/\binert/)
+  })
+
   it('「閉じる」の行き先は、レビューの場', () => {
     const html = render('/review/abc123/detail/1')
     const close = html.match(/<a[^>]*data-part="close"[^>]*>/)?.[0] ?? ''
