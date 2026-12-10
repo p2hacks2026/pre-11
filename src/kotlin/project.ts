@@ -25,6 +25,12 @@ const TEXT_EXTENSIONS = new Set(['txt', 'json', 'csv', 'tsv', 'md', 'xml', 'yaml
 /** 読まないフォルダ。build・test・androidTest は決まりのとおり。ほかは、道具が作る物と、Mac の zip に付く物 */
 const SKIPPED = /(^|\/)(build|test|androidtest|\.gradle|\.idea|__macosx)\//i
 
+/** java/ や kotlin/ より下の build や test は、パッケージの名前なので、読む */
+function isSkipped(path: string): boolean {
+  const packages = /(^|\/)(java|kotlin)\//i.exec(path)
+  return SKIPPED.test(packages ? path.slice(0, packages.index + packages[0].length) : path)
+}
+
 /** 取り出す中身の合計の上限。まとめた HTML は版になるので、版の上限と同じ */
 const MAX_TOTAL = MAX_FILE_BYTES
 
@@ -39,7 +45,7 @@ export async function readProject(fileName: string, bytes: Uint8Array<ArrayBuffe
   const wanted = entries
     // zip のいちばん上のフォルダ（プロジェクトの名前）が、たまたま test などでも、読めるようにする
     .map((entry) => ({ entry, path: entry.name.slice(root.length) }))
-    .filter(({ path }) => !SKIPPED.test(path) && !/(^|\/)\._/.test(path))
+    .filter(({ path }) => !isSkipped(path) && !/(^|\/)\._/.test(path))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 
   let left = MAX_TOTAL

@@ -137,6 +137,21 @@ describe('最初の画面が出る前のエラー', () => {
     expect(failed('fun App() {\n  while (true) {}\n}')).toContain('処理が長すぎます')
   })
 
+  it('中身の無い繰り返しや、大きすぎる数でも、止まる', () => {
+    const body = (line: string) => failed(`fun App() {\n  ${line}\n}`)
+    expect(body('for (i in 1..2000000000) { }')).toContain('処理が長すぎます')
+    expect(body('(1..2000000000).map { it }')).toContain('処理が長すぎます')
+    expect(body('val a = IntArray(2000000000)')).toContain('処理が長すぎます')
+    expect(body('listOf(1).chunked(0)')).toContain('1 以上')
+    expect(body('"abc".chunked(0)')).toContain('1 以上')
+    expect(body('"abc".repeat(2000000000)')).toContain('大きすぎる文字')
+  })
+
+  it('大きい範囲の first や random は、広げずに答える', () => {
+    const run = one('fun App() { val r = 1..2000000000\n Text("${r.first()} ${r.last()} ${r.count()} ${r.random() > 0}") }')
+    expect(run.texts()).toEqual(['1 2000000000 2000000000 true'])
+  })
+
   it('XML で作った画面は、動かせない', () => {
     expect(failed('class MainActivity : ComponentActivity() { override fun onCreate(b: Bundle?) { setContentView(R.layout.main) } }')).toContain('setContentView')
   })

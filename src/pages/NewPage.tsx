@@ -7,7 +7,7 @@ import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, messages, newPath, refuseKotlinReason, refuseReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, messages, newPath, refuseKotlinReason, refuseNewReason, refuseReason, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
@@ -44,7 +44,7 @@ export default function NewPage() {
   const kotlin = !github && file !== null && isKotlinFileName(file.name)
 
   // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す。Kotlin は、受け取れる名前が違う
-  function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseReason) {
+  function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseNewReason) {
     const chosen = event.target.files?.[0] ?? null
     // 同じファイルを、もう一度選べるように、空に戻す
     event.target.value = ''
@@ -62,7 +62,7 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
-    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', from ? '' : discord, kotlin ? refuseKotlinReason : refuseReason)
+    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', from ? '' : discord, kotlin ? refuseKotlinReason : refuseNewReason)
     if (step.do === 'show') {
       setMessage(step.message)
       return

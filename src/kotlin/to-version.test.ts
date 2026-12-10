@@ -36,11 +36,13 @@ describe('zip と .kt から、要る物を集める', () => {
         'p/app/build/B.kt': 'x',
         'p/app/src/test/C.kt': 'x',
         'p/app/src/androidTest/D.kt': 'x',
+        // java/ より下の build や test は、パッケージの名前なので、読む
+        'p/app/src/main/java/com/example/build/test/E.kt': 'x',
         '__MACOSX/p/._A.kt': 'x',
         'p/build.gradle.kts': 'x',
       }),
     )
-    expect(project.sources.map((source) => source.name)).toEqual(['app/src/main/A.kt'])
+    expect(project.sources.map((source) => source.name)).toEqual(['app/src/main/A.kt', 'app/src/main/java/com/example/build/test/E.kt'])
   })
 
   it('プロジェクトのフォルダの名前が test でも、読む', async () => {

@@ -20,14 +20,26 @@ class KUnit { constructor(v, u) { this.v = v; this.u = u; } }
 class KPair { constructor(a, b) { this.first = a; this.second = b; } }
 class KEntry { constructor(k, v) { this.key = k; this.value = v; } }
 class KIndexed { constructor(i, v) { this.index = i; this.value = v; } }
+/** 範囲を1つずつ数える時の上限。これより多いと、終わらない繰り返しとみなす */
+const MAX_ITEMS = 1000000;
+const TOO_LONG = '処理が長すぎます（終わらない繰り返しかもしれません）';
 class KRange {
   constructor(s, e, step, incl, chars) { this.start = s; this.end = e; this.step = step; this.incl = incl; this.chars = !!chars; }
   *[Symbol.iterator]() {
     const { start: s, end: e, step: st, incl } = this;
     const out = v => this.chars ? String.fromCharCode(v) : v;
-    if (st > 0) { for (let i = s; incl ? i <= e : i < e; i += st) yield out(i); }
-    else { for (let i = s; incl ? i >= e : i > e; i += st) yield out(i); }
+    let n = 0;
+    const count = () => { if (++n > MAX_ITEMS) throw new KError(TOO_LONG); };
+    if (st > 0) { for (let i = s; incl ? i <= e : i < e; i += st) { count(); yield out(i); } }
+    else { for (let i = s; incl ? i >= e : i > e; i += st) { count(); yield out(i); } }
   }
+  /** 中の数の個数。広げずに計算する */
+  size() {
+    if (!this.step) return 0;
+    const last = this.incl ? this.end : this.end - Math.sign(this.step);
+    return Math.max(0, Math.floor((last - this.start) / this.step) + 1);
+  }
+  at(i) { const v = this.start + i * this.step; return this.chars ? String.fromCharCode(v) : v; }
   has(x) {
     x = this.chars && typeof x === 'string' ? x.charCodeAt(0) : N(x);
     if (this.step > 0) return x >= this.start && (this.incl ? x <= this.end : x < this.end);
@@ -180,7 +192,7 @@ class Interp {
   }
 
   err(msg, node) { return new KError(msg, node ? node.line : undefined); }
-  tick(node) { if (node && node.line) this.line = node.line; if (++this.steps > 4000000) throw new KError('処理が長すぎます（終わらない繰り返しかもしれません）', node && node.line); }
+  tick(node) { if (node && node.line) this.line = node.line; if (++this.steps > 4000000) throw new KError(TOO_LONG, node && node.line); }
 
   // ---------- 読み込み ----------
   load(decls) {
@@ -302,6 +314,7 @@ class Interp {
     const it = this.eval(s.iter, env);
     const seq = this.iterable(it, s);
     for (const v of seq) {
+      this.tick(s);
       const le = new Env(env);
       if (s.names.length === 1) le.define(s.names[0], { v });
       else s.names.forEach((n, i) => le.define(n, { v: this.component(v, i, s) }));

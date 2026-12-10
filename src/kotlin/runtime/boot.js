@@ -46,7 +46,7 @@ function errorText(files, x, lastLine) {
     msg = `例外 ${v && v.__exc ? v.__exc : ''}：${v && v.message != null ? kstr(v.message) : ''}`;
     line = x.kline;
   } else if (x instanceof KError) { msg = x.message; line = x.kline; }
-  else if (x instanceof RangeError) msg = '呼び出しが深すぎます（終わらない再帰かもしれません）';
+  else if (x instanceof RangeError) msg = /stack|recursion/i.test(x.message) ? '呼び出しが深すぎます（終わらない再帰かもしれません）' : '大きすぎる値を作ろうとしました';
   else msg = '動かす仕組みの中でエラーになりました：' + (x && x.message);
   const at = line || lastLine;
   let file = (x && x.file) || null;

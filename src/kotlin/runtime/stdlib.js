@@ -5,6 +5,10 @@
 
 function B(name, fn) { return new KBuiltin(name, fn); }
 function lamOf(a) { return a.trailing || a.pos[a.pos.length - 1]; }
+/** chunked などの大きさ。0 以下だと、終わらない */
+function positive(I, n, node) { if (!(n >= 1)) throw I.err('大きさは 1 以上にしてください', node); return n; }
+/** 作る文字の長さ（count × unit）が大きすぎないか。count を返す */
+function fits(I, count, unit, node) { if (count * unit > MAX_ITEMS) throw I.err('大きすぎる文字を作ろうとしました', node); return count; }
 function reactiveArray(I, items) { const a = items.slice(); Object.defineProperty(a, '__I', { value: I, enumerable: false }); return a; }
 function reactiveMap(I, entries) { const m = new Map(entries); Object.defineProperty(m, '__I', { value: I, enumerable: false }); return m; }
 function cmp(a, b) {
@@ -103,8 +107,8 @@ function arrayMember(I, arr, name, a, node) {
     case 'dropWhile': { let i = 0; while (i < arr.length && c(L(), arr[i]) === true) i++; return arr.slice(i); }
     case 'subList': return arr.slice(N(p0), N(a.pos[1]));
     case 'slice': return [...I.iterable(p0, node)].map(i => arr[i]);
-    case 'chunked': { const n = N(p0), r = []; for (let i = 0; i < arr.length; i += n) r.push(arr.slice(i, i + n)); return r; }
-    case 'windowed': { const n = N(p0), r = []; for (let i = 0; i + n <= arr.length; i++) r.push(arr.slice(i, i + n)); return r; }
+    case 'chunked': { const n = positive(I, N(p0), node), r = []; for (let i = 0; i < arr.length; i += n) r.push(arr.slice(i, i + n)); return r; }
+    case 'windowed': { const n = positive(I, N(p0), node), r = []; for (let i = 0; i + n <= arr.length; i++) r.push(arr.slice(i, i + n)); return r; }
     case 'zip': return arr.slice(0, Math.min(arr.length, p0.length)).map((x, i) => a.trailing ? c(a.trailing, x, p0[i]) : new KPair(x, p0[i]));
     case 'withIndex': return arr.map((x, i) => new KIndexed(i, x));
     case 'distinct': { const r = []; for (const x of arr) if (!r.some(y => keq(x, y))) r.push(x); return r; }
@@ -179,9 +183,9 @@ function stringMember(I, s, name, a, node) {
     case 'toDouble': case 'toFloat': { const v = Number(s.trim()); if (s.trim() === '' || isNaN(v)) throw new KThrow({ __exc: 'NumberFormatException', message: `「${s}」は数ではありません` }, node.line); return D(v); }
     case 'toDoubleOrNull': case 'toFloatOrNull': { const v = Number(s.trim()); return (s.trim() === '' || isNaN(v)) ? null : D(v); }
     case 'toBoolean': return s.toLowerCase() === 'true';
-    case 'repeat': return s.repeat(N(p0));
-    case 'padStart': return s.padStart(N(p0), a.pos[1] !== undefined ? a.pos[1] : ' ');
-    case 'padEnd': return s.padEnd(N(p0), a.pos[1] !== undefined ? a.pos[1] : ' ');
+    case 'repeat': return s.repeat(Math.max(0, fits(I, N(p0), s.length, node)));
+    case 'padStart': return s.padStart(fits(I, N(p0), 1, node), a.pos[1] !== undefined ? a.pos[1] : ' ');
+    case 'padEnd': return s.padEnd(fits(I, N(p0), 1, node), a.pos[1] !== undefined ? a.pos[1] : ' ');
     case 'reversed': return [...s].reverse().join('');
     case 'first': if (!s) throw I.err('空の文字列です（first）', node); return s[0];
     case 'last': if (!s) throw I.err('空の文字列です（last）', node); return s[s.length - 1];
@@ -204,7 +208,7 @@ function stringMember(I, s, name, a, node) {
     case 'ifEmpty': return s.length ? s : c(lamOf(a));
     case 'ifBlank': return s.trim().length ? s : c(lamOf(a));
     case 'orEmpty': return s;
-    case 'chunked': { const n = N(p0), r = []; for (let i = 0; i < s.length; i += n) r.push(s.slice(i, i + n)); return r; }
+    case 'chunked': { const n = positive(I, N(p0), node), r = []; for (let i = 0; i < s.length; i += n) r.push(s.slice(i, i + n)); return r; }
     case 'encodeToByteArray': return [...new TextEncoder().encode(s)];
   }
   // 文字の並びとして扱える物は、リストの関数に回す
@@ -291,7 +295,13 @@ function builtinMember(I, o, name, a, node) {
   if (o instanceof Map) return mapMember(I, o, name, a, node);
   if (o instanceof KRange) {
     if (name === 'contains') return o.has(a.pos[0]);
-    if (name === 'random') { const arr = [...o]; return arr[Math.floor(Math.random() * arr.length)]; }
+    // 大きい範囲（1..Int.MAX_VALUE など）でも、配列に広げずに答える
+    const size = o.size();
+    if (name === 'random' && size) return o.at(Math.floor(Math.random() * size));
+    if (!a.pos.length && !a.trailing) {
+      if (name === 'count') return size;
+      if ((name === 'first' || name === 'last') && size) return o.at(name === 'first' ? 0 : size - 1);
+    }
     if (name === 'reversed') return new KRange(o.incl ? o.end : o.end - Math.sign(o.step), o.start, -o.step, true, o.chars);
     if (name === 'step') return new KRange(o.start, o.end, o.step < 0 ? -N(a.pos[0]) : N(a.pos[0]), o.incl, o.chars);
     return arrayMember(I, [...o], name, a, node);
@@ -398,14 +408,14 @@ function installStdlib(I) {
   fn('linkedMapOf', a => new Map(a.pos.map(p => [p.first, p.second])));
   fn('emptyMap', () => new Map());
   fn('Pair', a => new KPair(a.pos[0], a.pos[1]));
-  fn('List', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); const r = []; for (let i = 0; i < n; i++) r.push(I.callFn(f, [i], node)); return r; });
-  fn('MutableList', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); const r = []; for (let i = 0; i < n; i++) r.push(I.callFn(f, [i], node)); return r; });
-  fn('Array', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); const r = []; for (let i = 0; i < n; i++) r.push(I.callFn(f, [i], node)); return r; });
-  fn('IntArray', (a, I2, node) => { const n = N(a.pos[0]), f = a.trailing; const r = []; for (let i = 0; i < n; i++) r.push(f ? I.callFn(f, [i], node) : 0); return r; });
+  fn('List', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); const r = []; for (let i = 0; i < n; i++) { I.tick(node); r.push(I.callFn(f, [i], node)); } return r; });
+  fn('MutableList', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); const r = []; for (let i = 0; i < n; i++) { I.tick(node); r.push(I.callFn(f, [i], node)); } return r; });
+  fn('Array', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); const r = []; for (let i = 0; i < n; i++) { I.tick(node); r.push(I.callFn(f, [i], node)); } return r; });
+  fn('IntArray', (a, I2, node) => { const n = N(a.pos[0]), f = a.trailing; const r = []; for (let i = 0; i < n; i++) { I.tick(node); r.push(f ? I.callFn(f, [i], node) : 0); } return r; });
   fn('buildList', (a, I2, node) => { const r = []; I.callWithThis(lamOf(a), r, [], node); return r; });
   fn('buildString', (a, I2, node) => { const sb = new KStringBuilder(''); I.callWithThis(lamOf(a), sb, [], node); return sb.s; });
   fn('StringBuilder', a => new KStringBuilder(a.pos.length ? kstr(a.pos[0]) : ''));
-  fn('repeat', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); for (let i = 0; i < n; i++) I.callFn(f, [i], node); return UNIT; });
+  fn('repeat', (a, I2, node) => { const n = N(a.pos[0]), f = lamOf(a); for (let i = 0; i < n; i++) { I.tick(node); I.callFn(f, [i], node); } return UNIT; });
   fn('maxOf', a => { const xs = a.pos.length === 1 && Array.isArray(a.pos[0]) ? a.pos[0] : a.pos; return xs.reduce((m, x) => cmp(x, m) > 0 ? x : m); });
   fn('minOf', a => { const xs = a.pos.length === 1 && Array.isArray(a.pos[0]) ? a.pos[0] : a.pos; return xs.reduce((m, x) => cmp(x, m) < 0 ? x : m); });
   fn('abs', a => mkNum(Math.abs(N(a.pos[0])), isDbl(a.pos[0])));
