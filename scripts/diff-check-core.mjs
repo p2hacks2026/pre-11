@@ -597,10 +597,11 @@ export function measureChanges(before, after, width, height, options = {}) {
 
   // 3. 画素ごとに、点検を通った窓のずれで差を取り、いちばん小さい差を残す
   const minDiff = new Float32Array(width * height).fill(Infinity);
-  // 画素ごとに採ったずれ（差を決めたずれ。shiftList の番号。-1 は無し）。頼んだ所の中か外かを決めるのに使う（#124）
+  // 画素ごとに採ったずれ（差を決めたずれ。shiftList の番号。-1 は無し）。頼んだ所の中か外かを決めるのに使う（#124）。
+  // 場所を渡さない時は、持たない（大きな絵で、使わない配列を作らないため）
   const shiftList = [];
   const shiftIds = new Map();
-  const shiftOf = new Int32Array(width * height).fill(-1);
+  const shiftOf = regionPx ? new Int32Array(width * height).fill(-1) : null;
   const shiftId = (dx, dy) => {
     const key = `${dx},${dy}`;
     if (!shiftIds.has(key)) {
@@ -610,9 +611,15 @@ export function measureChanges(before, after, width, height, options = {}) {
     return shiftIds.get(key);
   };
   // 差がいちばん小さいずれを残す。差が同じ時は、(0,0) に近いずれ → dy の小さい方 → dx の小さい方（処理の順番に頼らない）
+  // 差は、minDiff と同じ精度（Float32）に丸めてから比べる（丸めの違いで、同じ差が同じと見えなくならないよう）
   const take = (i, d, id) => {
-    if (d < minDiff[i] || (d === minDiff[i] && preferShift(shiftList[id], shiftList[shiftOf[i]]))) {
-      minDiff[i] = d;
+    const f = Math.fround(d);
+    if (!shiftOf) {
+      if (f < minDiff[i]) minDiff[i] = f;
+      return;
+    }
+    if (f < minDiff[i] || (f === minDiff[i] && preferShift(shiftList[id], shiftList[shiftOf[i]]))) {
+      minDiff[i] = f;
       shiftOf[i] = id;
     }
   };
@@ -733,16 +740,17 @@ export function measureChanges(before, after, width, height, options = {}) {
       b.inside = insideIds.has(b.id);
       b.outside = outsideIds.has(b.id);
     }
-    // 場所の外にある、見ていない所（画素が1つでも外にある物）。見ていない画素には、採ったずれが無いので、
-    // 頼んだ所の四角を、そのままの座標で当てる（#103 のまま）
+    // 場所の外にある、見ていない所（画素が1つでも外にある物）。見ていない画素には、採ったずれが無い。
+    // そこで、中と決めた画素のずれ（どれも無ければ (0,0)）で、頼んだ所の四角を後の絵へ動かし、
+    // どの動かし方でも四角に入らない画素を「外」と数える（ずれが (0,0) の絵では、#103 と同じ数え方）
+    const unseenShifts = movedCounts.size > 0 ? [...movedCounts.keys()].map((id) => shiftList[id]) : [{ dx: 0, dy: 0 }];
     const unseenOutside = new Set();
     let unseenOutsidePixels = 0;
     for (let y = 0; unjudgedMask && y < height; y++) {
-      const rowIn = y >= regionPx.y && y < regionPx.y + regionPx.height;
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         if (!unjudgedMask[i]) continue;
-        if (rowIn && x >= regionPx.x && x < regionPx.x + regionPx.width) continue;
+        if (unseenShifts.some((t) => inRegion(x - t.dx, y - t.dy))) continue;
         unseenOutside.add(unseen.labels[i]);
         unseenOutsidePixels++;
       }

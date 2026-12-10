@@ -907,3 +907,22 @@ test('#124 ずれの違う所にまたがる場所（帯を足した所を囲む
   assert.deepEqual(result.region.movedBox, { x: 20, y: 170, width: 60, height: 100 });
   assert.deepEqual(result.region.movedShifts.map((s) => [s.dx, s.dy]).sort(), [[0, 0], [0, 40]]);
 });
+
+test('#124 点検の指摘: 見ていない画素の「外」は、場所が動いた先で数える。小数の明るさでも、差が同じ時の決まりが効く', () => {
+  // 下へ 40 のずれ。後の絵の上の 40 行は、前の絵に無い（見ていない所）。場所は、前の絵の上の 40 行
+  const big = texture(256, 360, 1);
+  const shiftedBefore = crop(big, 256, 0, 40, 256, 256);
+  const shiftedAfter = crop(big, 256, 0, 0, 256, 256);
+  const top = measureChanges(shiftedBefore, shiftedAfter, 256, 256, { region: { x: 0, y: 0, width: 1, height: 40 / 256 } }).region;
+  assert.deepEqual(top.movedBox, { x: 0, y: 40, width: 256, height: 40 });
+  // 見ていない上の 40 行は、動いた先（y=40〜80）の外にある
+  assert.equal(top.unseenOutsidePixels, 256 * 40);
+  assert.equal(top.unseenOutsideCount, 1);
+
+  // 明るさに 0.2 を足した（小数の）絵でも、ずれの違う所にまたがる場所は、整数の時と同じ結果になる
+  const { W, H, before, after, px } = BAND;
+  const region = px(20, 170, 60, 60);
+  const whole = measureChanges(before, after, W, H, { region }).region;
+  const frac = measureChanges(before.map((v) => v + 0.2), after.map((v) => v + 0.2), W, H, { region }).region;
+  assert.deepEqual(frac, whole);
+});
