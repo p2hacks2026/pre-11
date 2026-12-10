@@ -52,6 +52,8 @@ export type Version = {
   createdBy: string
   /** HTML の出る幅。HTML の版だけに付く（決まり「HTML の置き方」） */
   htmlWidth?: HtmlWidth
+  /** GitHub から取り込んだ版の出どころ。GitHub から取り込んだ版だけに付く。取り込んだ時刻は createdAt（決まり「版の出どころ」） */
+  github?: GithubSource
 }
 
 export type Place = {

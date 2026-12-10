@@ -145,6 +145,17 @@
   font-size: 0.95rem;
 }
 
+/* 版の出どころ（GitHub から取り込んだ版だけ）。長い場所でも、はみ出さずに折り返す */
+.versionSource {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  color: #555;
+  overflow-wrap: anywhere;
+}
+
 .screen {
   position: relative;
   width: 100%;

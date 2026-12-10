@@ -16,6 +16,7 @@ import VersionHtml from './VersionHtml.tsx'
 import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
 import { type NoticeOnVersion, leftBehindCount, leftBehindMessage, noticesByVersion } from './review-follow.ts'
 import { afterAddFailed, beforeAdd, htmlWidthFor, messages as addMessages } from './review-versions.ts'
+import { versionSource } from './version-source.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
@@ -288,6 +289,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const group = version ? byVersion.get(version.number) : undefined
     const marks = sample ? sampleMarks : (group?.marks ?? [])
     const lit = marks.filter((mark) => mark.lit).length
+    const source = versionSource(version)
     // 画面の上の線と印。HTML の版では、中身と一緒に動く層に置く（決まり「線と画面の位置」）
     const overlay = (
       <>
@@ -340,6 +342,15 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <span>{`気づき ${marks.length}`}</span>
           <span>{`明かり ${lit}`}</span>
         </h2>
+        {source && (
+          <p className={styles.versionSource} data-part="version-source">
+            <span>GitHub</span>
+            <span data-part="version-source-repo">{source.repo}</span>
+            <span data-part="version-source-branch">{source.branch}</span>
+            <span data-part="version-source-path">{source.path}</span>
+            <span data-part="version-source-when">{source.when}</span>
+          </p>
+        )}
         <div
           className={[styles.screen, version ? styles.hasImage : '', mode === 'touch' ? styles.touching : '', isLatest ? '' : styles.past].filter(Boolean).join(' ')}
           data-mode={mode}
