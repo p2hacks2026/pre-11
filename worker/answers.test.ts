@@ -166,3 +166,23 @@ describe('置く答えを確かめる（checkAnswer）', () => {
     expect(checkAnswer({ word: '😀'.repeat(101) })).toEqual({ ok: false, error: 'word_too_long' })
   })
 })
+
+// 決まり「名前の出方」: GitHub でログインした人も、入れた名前（X-Name）が出る。GitHub の名前は使わない（AT-3）
+describe('GitHub でログインした人の名前', () => {
+  it('ログインの印（クッキー）が付いていても、気づきと答えの名前は、入れた名前', async () => {
+    const { env, placeId } = await placeWithNotice()
+    const withLogin = (request: Request) => {
+      const headers = new Headers(request.headers)
+      headers.set('Cookie', 'github_login=some-login-token')
+      return new Request(request, { headers })
+    }
+    await handle(withLogin(jsonRequest(`/api/places/${placeId}/notices`, { lines: [line], word: '' }, 'ログインした人が入れた名前')), env)
+    await handle(withLogin(jsonRequest(`/api/places/${placeId}/notices/2/answers`, { lines: [], word: '直しました' }, 'ログインした人が入れた名前')), env)
+    const place = (await (await handle(new Request(`https://example.test/api/places/${placeId}`), env)).json()) as {
+      notices: { number: number; createdBy: string; answers: { createdBy: string }[] }[]
+    }
+    const second = place.notices.find((one) => one.number === 2)
+    expect(second?.createdBy).toBe('ログインした人が入れた名前')
+    expect(second?.answers.map((answer) => answer.createdBy)).toEqual(['ログインした人が入れた名前'])
+  })
+})
