@@ -416,13 +416,15 @@ test('場所: またぐかたまりは外にも数え、比べられない場所
   assert.equal(half.region.outsideCount, 1);
   assert.deepEqual([half.changes[0].inside, half.changes[0].outside], [true, true]);
 
-  // AT-1 と同じ下へ 40 のずれ。上の 40 行は前の絵に無いので比べられない
+  // AT-1 と同じ下へ 40 のずれ。前の絵の下の 40 行は、後の絵の外へ出るので比べられない
+  // 【#124 で直した】場所は前の絵の上の四角になったので、前の絵の下の 30 行で確かめる（前は、後の絵の上の 30 行で確かめていた）
   const big = texture(256, 360, 1);
   const shiftedBefore = crop(big, 256, 0, 40, 256, 256);
   const shiftedAfter = crop(big, 256, 0, 0, 256, 256);
-  const top = measureChanges(shiftedBefore, shiftedAfter, 256, 256, { region: { x: 0, y: 0, width: 1, height: 30 / 256 } });
-  assert.equal(top.region.judgedFraction, 0);
-  assert.equal(top.region.changedInside, null);
+  const bottom = measureChanges(shiftedBefore, shiftedAfter, 256, 256, { region: { x: 0, y: 226 / 256, width: 1, height: 30 / 256 } });
+  assert.equal(bottom.region.judgedFraction, 0);
+  assert.equal(bottom.region.changedInside, null);
+  assert.equal(bottom.region.movedBox, null);
 
   const box = measureChanges(texture(100, 64, 13), texture(100, 64, 13), 100, 64, { region: { x: 0.1, y: 0, width: 0.2, height: 1 } }).region.box;
   assert.deepEqual(box, { x: 10, y: 0, width: 20, height: 64 });
@@ -646,10 +648,12 @@ test('#103 AT-1 動かない頭の点3つを消し、頭の下に帯を入れた
 
 test('#103 AT-2 AT-1 の2枚と、変えていないボタンを囲む場所 → 中は変わっていない、外に頭の点の所が入る', () => {
   const { before, after, dotsBox } = HEAD;
-  // ボタン（後の絵では x=24 y=790 幅=160 高さ=44）を囲む場所
-  const region = { x: 16 / 390, y: 782 / 844, width: 176 / 390, height: 60 / 844 };
+  // ボタン（前の絵では x=24 y=750 幅=160 高さ=44。後の絵では 40 下がる）を囲む場所
+  // 【#124 で直した】場所は前の絵の上の四角になったので、前の絵の座標で渡す（前は、後の絵の座標 y=782 で渡していた）
+  const region = { x: 16 / 390, y: 742 / 844, width: 176 / 390, height: 60 / 844 };
   const result = measureColor(before, after, 390, 844, { region });
   assert.equal(result.region.changedInside, false);
+  assert.deepEqual(result.region.movedBox, { x: 16, y: 782, width: 176, height: 60 });
   const dots = result.changes.filter((b) => overlaps(b, dotsBox));
   assert.equal(dots.length, 1);
   assert.equal(dots[0].outside, true);
@@ -794,4 +798,112 @@ test('#103 点検の指摘（3回目）: 区画の合う割合は、試し直す
   assert.equal(result.region.changedInside, true);
   const block = result.windows.find((w) => w.x === 128 && w.y === 0).retry.blocks.find((b) => b.x === 128 && b.y === 0);
   assert.deepEqual([block.dx, block.dy], [0, 0]);
+});
+
+// ---------------------------------------------------------------- #124 頼んだ所を、測ったずれの分だけ動かして見る
+
+/** #101 の AT-4 と同じ形: 256×512 の模様の y=200 に高さ 40 の帯を足し、下を 40 下げる。前の絵は、下を動かさない */
+function bandPair(before) {
+  const W = 256;
+  const H = 512;
+  const band = texture(W, 40, 40);
+  const after = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      after[y * W + x] = y < 200 ? before[y * W + x] : y < 240 ? band[(y - 200) * W + x] : before[(y - 40) * W + x];
+    }
+  }
+  return after;
+}
+
+const BAND = (() => {
+  const W = 256;
+  const H = 512;
+  const before = texture(W, H, 4);
+  // 色を変える四角は、後の絵で (120, 380, 40, 30)。前の絵では (120, 340, 40, 30)
+  const rect = { x: 120, y: 380, width: 40, height: 30 };
+  return { W, H, before, after: recolor(bandPair(before), W, rect), rect, px: (x, y, w, h) => ({ x: x / W, y: y / H, width: w / W, height: h / H }) };
+})();
+
+test('#124 AT-1 帯で下が 40 下がり、四角の色を変えた2枚と、前の絵で四角を囲む場所 → 中が変わった。動いた先は 40 下', () => {
+  const { W, H, before, after, rect, px } = BAND;
+  const result = measureChanges(before, after, W, H, { region: px(110, 330, 60, 50) });
+  assert.equal(result.region.changedInside, true);
+  assert.equal(result.region.judgedFraction, 1);
+  // 今の region.box（前の絵の上の四角）は、そのまま残る
+  assert.deepEqual(result.region.box, { x: 110, y: 330, width: 60, height: 50 });
+  // 動いた先は、渡した場所を 40 下げた所
+  assert.deepEqual(result.region.movedBox, { x: 110, y: 370, width: 60, height: 50 });
+  assert.deepEqual(result.region.movedShifts, [{ dx: 0, dy: 40, pixels: 3000 }]);
+  const inRect = result.changes.filter((b) => overlaps(b, rect));
+  assert.equal(inRect.length, 1);
+  assert.deepEqual([inRect[0].inside, inRect[0].outside], [true, false]);
+  assert.ok(summaryLines(result).includes('場所の動いた先（後の絵）: x=110 y=370 幅=60 高さ=50（ずれ (0,40)）'));
+});
+
+test('#124 AT-2 AT-1 の2枚と、前の絵で帯より下の変えていない物を囲む場所 → 中は変わっていない。外に色を変えた四角が入る', () => {
+  const { W, H, before, after, rect, px } = BAND;
+  const result = measureChanges(before, after, W, H, { region: px(20, 260, 60, 50) });
+  assert.equal(result.region.changedInside, false);
+  assert.deepEqual(result.region.movedBox, { x: 20, y: 300, width: 60, height: 50 });
+  const inRect = result.changes.filter((b) => overlaps(b, rect));
+  assert.equal(inRect.length, 1);
+  assert.deepEqual([inRect[0].inside, inRect[0].outside], [false, true]);
+  // 外で変わった所は、足した帯と、色を変えた四角の 2 個
+  assert.equal(result.region.outsideCount, 2);
+});
+
+test('#124 AT-3 AT-1 の2枚と、前の絵で帯より上の変えていない物を囲む場所 → 中は変わっていない。動いた先は同じ所', () => {
+  const { W, H, before, after, px } = BAND;
+  const result = measureChanges(before, after, W, H, { region: px(20, 60, 80, 60) });
+  assert.equal(result.region.changedInside, false);
+  assert.equal(result.region.judgedFraction, 1);
+  assert.deepEqual(result.region.movedBox, result.region.box);
+  assert.deepEqual(result.region.movedShifts, [{ dx: 0, dy: 0, pixels: 4800 }]);
+});
+
+test('#124 AT-4 動いた先が、ずれを決められなかった所（縞）に入る2枚 → 「判定できない」。動いた先の四角は無い', () => {
+  const { W, H, px } = BAND;
+  // 前の絵の y=280 から下を、縦の縞にする（どのずれでも合うので、窓も試し直しも、ずれを決められない）
+  const before = texture(W, H, 4);
+  for (let y = 280; y < H; y++) for (let x = 0; x < W; x++) before[y * W + x] = Math.floor(x / 8) % 2 === 0 ? 40 : 220;
+  const result = measureChanges(before, bandPair(before), W, H, { region: px(60, 370, 60, 60) });
+  assert.equal(result.region.changedInside, null);
+  assert.equal(result.region.judgedFraction, 0);
+  assert.equal(result.region.movedBox, null);
+  assert.deepEqual(result.region.movedShifts, []);
+  // 動いた先（後の絵の y=410〜470）は、見ていない所に入っている
+  assert.ok(result.unseen.some((b) => overlaps(b, { x: 60, y: 410, width: 60, height: 60 })));
+  assert.ok(summaryLines(result).includes('場所の動いた先（後の絵）: 判定できないので、出さない'));
+});
+
+// #124 の前の main（32d4049）で、#101 の AT-6・AT-7 の場所を測った時の region（記録）
+const AT5_EXPECTED = {
+  at6: { box: { x: 140, y: 80, width: 60, height: 50 }, changedInside: true, judgedFraction: 1, insideCount: 1, outsideCount: 0, unseenOutsideCount: 0, unseenOutsidePixels: 0 },
+  at7: { box: { x: 12, y: 153, width: 78, height: 78 }, changedInside: false, judgedFraction: 1, insideCount: 0, outsideCount: 1, unseenOutsideCount: 0, unseenOutsidePixels: 0 },
+};
+
+test('#124 AT-5 #101 の AT-6・AT-7 の2枚（ずれが無い） → 今と同じ結果。動いた先は渡した場所と同じ', () => {
+  const { W, H, before, after } = AT3;
+  // #101 の AT-6・AT-7 と同じ場所。#124 の前の main で出した値（region から、足した movedBox と movedShifts を除いた物）
+  const at6 = measureChanges(before, after, W, H, { region: { x: 140 / W, y: 80 / H, width: 60 / W, height: 50 / H } }).region;
+  const at7 = measureChanges(before, after, W, H, { region: { x: 0.05, y: 0.6, width: 0.3, height: 0.3 } }).region;
+  for (const [r, expected] of [[at6, AT5_EXPECTED.at6], [at7, AT5_EXPECTED.at7]]) {
+    const { movedBox, movedShifts, ...rest } = r;
+    assert.deepEqual(rest, expected);
+    assert.deepEqual(movedBox, r.box);
+    assert.deepEqual(movedShifts.map((s) => [s.dx, s.dy]), [[0, 0]]);
+  }
+});
+
+test('#124 ずれの違う所にまたがる場所（帯を足した所を囲む） → 帯は中の変化。動いた先は、2つのずれにまたがる', () => {
+  const { W, H, before, after, px } = BAND;
+  // 前の絵の y=170〜230。上の 30 行は動かず、下の 30 行は 40 下がる。帯は、その間に入った
+  const result = measureChanges(before, after, W, H, { region: px(20, 170, 60, 60) });
+  assert.equal(result.region.changedInside, true);
+  // 記録: 1 に少し届かない。動いた下の行で、(0,0) の差がたまたま 0 になった画素は、差が同じ時の決まりで (0,0) を採り、
+  // 場所の外（前の絵の同じ座標）へ戻るため（その画素の、前の絵での相手は、比べられていない物と数える）
+  assert.equal(result.region.judgedFraction, 0.999);
+  assert.deepEqual(result.region.movedBox, { x: 20, y: 170, width: 60, height: 100 });
+  assert.deepEqual(result.region.movedShifts.map((s) => [s.dx, s.dy]).sort(), [[0, 0], [0, 40]]);
 });
