@@ -149,6 +149,19 @@ export async function addVersion(placeId: string, file: File, name: string, html
   return data.number
 }
 
+/** 合言葉で場を開く（決まり「途中の場を開く」）。その合言葉の場の番号を返す。その合言葉の場が無い時は null */
+export async function openPlace(password: string): Promise<string | null> {
+  const response = await fetch('/api/places/open', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  })
+  if (response.status === 404) return null
+  const data = (await response.json().catch(() => ({}))) as { placeId?: string }
+  if (!response.ok || typeof data.placeId !== 'string') throw new Error(`場を開けませんでした（${response.status}）`)
+  return data.placeId
+}
+
 /** 場を読む。無い場は null */
 export async function fetchPlace(placeId: string): Promise<Place | null> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}`)
