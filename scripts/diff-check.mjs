@@ -89,8 +89,17 @@ export function summaryLines(result) {
   const rt = result.retry;
   if (rt) {
     if (rt.skipped === 'disabled') lines.push('試し直し: しない（--no-retry）');
-    else if (rt.skipped === 'no_other_shift') lines.push('試し直し: しない（(0,0) のほかに測れたずれが無く、比べる相手が無い）');
-    else lines.push(`試し直し: 判定できない窓の区画 ${rt.blocksTried} 個を試し、${rt.blocksAdopted} 個でずれを決めた（窓 ${c.retried} 個）`);
+    else if (rt.skipped === 'low_judged') {
+      lines.push(
+        `試し直し: しない。判定できた面積が低い（${(rt.judgedBeforeRetry * 100).toFixed(1)}%）ので、試し直していません。` +
+          '倍率 1 で撮るか、--window を大きくしてください',
+      );
+    } else if (rt.skipped === 'no_other_shift') lines.push('試し直し: しない（(0,0) のほかに測れたずれが無く、比べる相手が無い）');
+    else {
+      lines.push(`試し直し: 判定できない窓の区画 ${rt.blocksTried} 個を試し、${rt.blocksAdopted} 個でずれを決めた（窓 ${c.retried} 個）`);
+      // 少ない窓のずれが、多くの区画で採られていないかを、読む人が見られるように
+      for (const s of rt.shifts) lines.push(`  (${s.dx},${s.dy}): ${s.windows} 窓で測れた → ${s.blocksAdopted} 区画で採った`);
+    }
   }
   lines.push(`判定できた面積: ${(result.judgedFraction * 100).toFixed(1)}%　差のしきい値: ${result.threshold.used}（大津 ${result.threshold.otsu}）`);
   lines.push(`変わった所: ${result.changes.length} 個（小さくて捨てた物 ${result.droppedSmall} 個）`);

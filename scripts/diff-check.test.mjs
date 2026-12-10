@@ -130,6 +130,14 @@ test('条件の値は、作り始める時に決めた値のまま', () => {
   assert.equal(DEFAULTS.mergeDistance, 7);
   assert.equal(DEFAULTS.repeatTolerance, 1);
   assert.equal(DEFAULTS.minRegionJudged, 0.9);
+  // #103 試し直しの条件（計算を書く前に決めた値）
+  assert.equal(DEFAULTS.retryBlockSize, 32);
+  assert.equal(DEFAULTS.retryPixelTolerance, 12);
+  assert.equal(DEFAULTS.retryMinMatch, 0.5);
+  assert.equal(DEFAULTS.retryMinMargin, 0.2);
+  assert.equal(DEFAULTS.retryMinValid, 0.5);
+  // #103 結果を見た後に足した値（PR の備考に書いた）
+  assert.equal(DEFAULTS.retryMinJudged, 0.5);
 });
 
 test('FFT は、そのまま計算した DFT と同じ値になり、逆変換で元に戻る', () => {
@@ -538,6 +546,9 @@ test('コマンド: 2枚の PNG を測り、JSON とまとめを出して 0 で�
 
 // ================================================================ #103 判定できなかった所を出し、試し直す
 
+// AT-1 の絵での、試し直しで採ったずれ: [dx, dy, 測れた窓の数, 採った区画の数]（記録）
+const RETRY_SHIFTS_AT1 = [[0, 0, 0, 13], [0, 40, 49, 26]];
+
 /**
  * 390×844 の画面らしい絵（色）。上に動かない頭（高さ 56、(50,60,110)。右上に白い 5×5 の点が3つ）、
  * その下に字のような模様のカード3枚と、ボタン。
@@ -624,6 +635,13 @@ test('#103 AT-1 動かない頭の点3つを消し、頭の下に帯を入れた
   assert.equal(top.dx, null);
   assert.ok(top.retry.blocks.some((b) => b.dx === 0 && b.dy === 0));
   assert.deepEqual(result.retry.candidates, [{ dx: 0, dy: 0 }, { dx: 0, dy: 40 }]);
+  // 採ったずれごとに、何窓で測れたずれか・何区画で採ったか（記録）
+  assert.equal(result.retry.performed, true);
+  assert.deepEqual(
+    result.retry.shifts.map((v) => [v.dx, v.dy, v.windows, v.blocksAdopted]),
+    RETRY_SHIFTS_AT1,
+  );
+  assert.ok(summaryLines(result).includes('  (0,40): 49 窓で測れた → ' + RETRY_SHIFTS_AT1[1][3] + ' 区画で採った'));
 });
 
 test('#103 AT-2 AT-1 の2枚と、変えていないボタンを囲む場所 → 中は変わっていない、外に頭の点の所が入る', () => {
@@ -687,4 +705,28 @@ test('#103 AT-5 判定できない窓で、試したどのずれでも差が大�
   }
   // 新しい模様の真ん中（どの窓でも測れない所）は、見ていない所として返る
   assert.ok(result.unseen.some((b) => overlaps(b, { x: 200, y: 260, width: 40, height: 40 })));
+});
+
+test('#103 判定できた面積が 0.5 未満の絵は、試し直さない（結果を見た後に足した条件）。まとめに1行出る', () => {
+  const W = 256;
+  const H = 384;
+  const big = texture(W, H + 40, 41);
+  const before = crop(big, W, 0, 40, W, H);
+  const after = crop(big, W, 0, 0, W, H); // 全体が下へ 40
+  // 下の 2/3 を、どこにも無い新しい模様にする（測れる窓が、上の 3 つだけになる）
+  const fresh = texture(W, 256, 42);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < W; x++) after[(128 + y) * W + x] = fresh[y * W + x];
+  const result = measureChanges(before, after, W, H);
+  assert.equal(result.retry.performed, false);
+  assert.equal(result.retry.skipped, 'low_judged');
+  assert.equal(result.retry.judgedBeforeRetry, 0.229);
+  assert.equal(result.retry.blocksTried, 0);
+  assert.ok(result.windows.every((w) => w.retry === undefined));
+  assert.ok(
+    summaryLines(result).some((l) =>
+      l.startsWith('試し直し: しない。判定できた面積が低い（22.9%）ので、試し直していません。倍率 1 で撮るか、--window を大きくしてください'),
+    ),
+  );
+  // 同じ絵で、条件を外すと試し直す（分かれ道が、この条件で決まっている事の確かめ）
+  assert.equal(measureChanges(before, after, W, H, { settings: { retryMinJudged: 0 } }).retry.performed, true);
 });

@@ -71,6 +71,10 @@ export const DEFAULTS = Object.freeze({
   retryMinValid: 0.5,
   // 試すずれが (0,0) しか無い時（ほかに測れたずれが無い時）は、比べる相手が無いので、試し直さない。
   // 縞だけの絵（どこにずらしても合う）を、(0,0) と決めてしまわないため
+  // 【結果を見た後に足した】試し直す前の、判定できた面積の割合がこれ未満なら、試し直さない。測れた窓が少ない絵では、
+  // 点検を誤って通った窓のずれが混ざりやすく、それを区画に広げると誤りが増えたため（倍率 2・窓 128 の本物の画面で
+  // 変わった所 11 → 24）。足した後は 11 → 11。確かめた組の割合は 24.6% と、75.8% 以上で、0.5 から遠い
+  retryMinJudged: 0.5,
 });
 
 // ---------------------------------------------------------------- FFT
@@ -605,7 +609,9 @@ export function measureChanges(before, after, width, height, options = {}) {
   }
 
   // 3b. 試し直し
-  const retry = retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings });
+  let judgedBeforeRetry = 0;
+  for (let i = 0; i < width * height; i++) if (minDiff[i] !== Infinity) judgedBeforeRetry++;
+  const retry = retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry: judgedBeforeRetry / (width * height) });
 
   // 4. 大津のしきい値（下限付き）
   const hist = new Float64Array(256);
@@ -713,17 +719,28 @@ export function measureChanges(before, after, width, height, options = {}) {
  * 採った区画の、まだ判定できていない画素に、その区画のずれでの差を入れる（minDiff を書き換える）。
  * 窓には retry（区画ごとの結果）を付ける。返す物は、試し直しのまとめ。
  */
-function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings }) {
-  const seen = new Set(['0,0']);
-  const candidates = [{ dx: 0, dy: 0 }];
+function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, judgedBeforeRetry }) {
+  // 試すずれ: (0,0) と、点検を通った窓のずれ。windows はそのずれを測れた窓の数、blocksAdopted は試し直しで採った区画の数
+  const byKey = new Map([['0,0', { dx: 0, dy: 0, windows: 0, blocksAdopted: 0 }]]);
   for (const w of windows) {
     if (w.status !== 'ok') continue;
     const key = `${w.dx},${w.dy}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    candidates.push({ dx: w.dx, dy: w.dy });
+    if (!byKey.has(key)) byKey.set(key, { dx: w.dx, dy: w.dy, windows: 0, blocksAdopted: 0 });
+    byKey.get(key).windows++;
   }
-  const summary = { enabled: Boolean(settings.retry), candidates, blocksTried: 0, blocksAdopted: 0, skipped: null };
+  const shifts = [...byKey.values()];
+  const candidates = shifts.map(({ dx, dy }) => ({ dx, dy }));
+  const summary = {
+    enabled: Boolean(settings.retry),
+    // 試し直しを、実際にしたか
+    performed: false,
+    judgedBeforeRetry: round(judgedBeforeRetry),
+    candidates,
+    shifts,
+    blocksTried: 0,
+    blocksAdopted: 0,
+    skipped: null,
+  };
   if (!settings.retry) {
     summary.skipped = 'disabled';
     return summary;
@@ -733,6 +750,12 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings }
     summary.skipped = 'no_other_shift';
     return summary;
   }
+  if (judgedBeforeRetry < settings.retryMinJudged) {
+    // 測れた窓が少なく、測れたずれ自体が怪しいので、広げない
+    summary.skipped = 'low_judged';
+    return summary;
+  }
+  summary.performed = true;
   const size = Math.min(settings.retryBlockSize, n);
   const tol = settings.retryPixelTolerance;
   // 重なった窓が同じ区画を持つ時は、1回だけ試す（結果を使い回す）
@@ -781,6 +804,7 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings }
           block.dx = best.dx;
           block.dy = best.dy;
           summary.blocksAdopted++;
+          byKey.get(`${best.dx},${best.dy}`).blocksAdopted++;
           for (let y = by; y < by + bh; y++) {
             const sy = y - best.dy;
             if (sy < 0 || sy >= height) continue;
