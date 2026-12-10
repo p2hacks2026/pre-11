@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { HTML_SIZES, HTML_TYPE, type HtmlWidth, htmlContentType } from '../../shared/files.ts'
-import { htmlParts, readFrameReport, scrollOrder } from './html-frame.ts'
+import { htmlParts, layerShift, readFrameReport, scrollOrder } from './html-frame.ts'
 import styles from './review-page.module.css'
 
 // HTML の版の画面（決まり「HTML の置き方」「描くと触る」「線と画面の位置」）。
@@ -159,7 +159,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
       <div
         ref={layerRef}
         className={styles.htmlLayer}
-        style={{ height: `${(layerHeight / size.height) * 100}%`, transform: `translateY(${-scroll * scale}px)` }}
+        style={{ height: `${(layerHeight / size.height) * 100}%`, transform: `translateY(${layerShift(scroll, scale)}px)` }}
         data-part="html-layer"
       >
         {children}
