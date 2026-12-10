@@ -11,6 +11,8 @@ export type Notice = {
   word: string
   createdAt: string
   createdBy: string
+  /** 明かりが点いているか（決まり「明かり」）。置いたばかりの気づきは false */
+  lit: boolean
 }
 
 export type Version = {
@@ -43,24 +45,35 @@ export class CreatePlaceError extends Error {
   }
 }
 
+/** 画面のファイルを送る時のヘッダー（場を作る時と、直した画面を足す時で同じ） */
+function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<string, string> {
+  return {
+    // ブラウザが種類を付けなかった .html も、HTML として送る
+    'Content-Type': fileTypeOf(file),
+    // ヘッダーには日本語をそのまま入れられないので、URL 用の形に直して送る
+    'X-File-Name': encodeURIComponent(file.name),
+    'X-Name': encodeURIComponent(name),
+    ...(fileTypeOf(file) === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
+  }
+}
+
 /** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅 */
 export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone'): Promise<string> {
-  const response = await fetch('/api/places', {
-    method: 'POST',
-    signal,
-    headers: {
-      // ブラウザが種類を付けなかった .html も、HTML として送る
-      'Content-Type': fileTypeOf(file),
-      // ヘッダーには日本語をそのまま入れられないので、URL 用の形に直して送る
-      'X-File-Name': encodeURIComponent(file.name),
-      'X-Name': encodeURIComponent(name),
-      ...(fileTypeOf(file) === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
-    },
-    body: file,
-  })
+  const response = await fetch('/api/places', { method: 'POST', signal, headers: uploadHeaders(file, name, htmlWidth), body: file })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')
   return data.placeId
+}
+
+/**
+ * 直した画面を、新しい版として足す（決まり「直した画面」）。できた版の番号を返す。
+ * 断られた時は、理由（error の語）を持ったエラー（CreatePlaceError）を投げる
+ */
+export async function addVersion(placeId: string, file: File, name: string, htmlWidth: HtmlWidth): Promise<number> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers: uploadHeaders(file, name, htmlWidth), body: file })
+  const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }
+  if (!response.ok || typeof data.number !== 'number') throw new CreatePlaceError(data.error ?? 'failed')
+  return data.number
 }
 
 /** 場を読む。無い場は null */
@@ -72,16 +85,32 @@ export async function fetchPlace(placeId: string): Promise<Place | null> {
 }
 
 /** 気づきを置く。置いた気づき（番号が付いた物）を返す。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function placeNotice(placeId: string, notice: NoticeInput, name: string): Promise<Notice> {
+export async function placeNotice(placeId: string, notice: NoticeInput, name: string, versionNumber?: number): Promise<Notice> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Name': encodeURIComponent(name),
     },
-    body: JSON.stringify(notice),
+    // 描いた版も送る（その間にほかの人が版を足していたら、断られる）
+    body: JSON.stringify(versionNumber === undefined ? notice : { ...notice, versionNumber }),
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new Error(data.error ?? 'failed')
+  return data as Notice
+}
+
+/** 明かりを点ける（lit が true）・消す（false）。変えた後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
+export async function setLight(placeId: string, noticeNumber: number, lit: boolean, name: string): Promise<Notice> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/light`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Name': encodeURIComponent(name),
+    },
+    body: JSON.stringify({ lit }),
+  })
+  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
+  if (!response.ok || typeof data.lit !== 'boolean') throw new Error(data.error ?? 'failed')
   return data as Notice
 }

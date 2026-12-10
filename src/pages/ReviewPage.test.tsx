@@ -121,7 +121,7 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
   })
 
   it('置いた気づきは、線と、線のそばの「!」の印が1つずつ出て、印のそばに番号が出る。印を押すと、その気づきの詳細へ', () => {
-    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人' })
+    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人', lit: false })
     const shown = view({
       place: {
         ...place,
@@ -169,6 +169,26 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
     expect(shown).toContain('<ellipse')
     expect(numberIn(shown, 'notice-count')).toBe('2')
     expect(numberIn(shown, 'lit-count')).toBe('1')
+  })
+
+  it('印は、気づきの明かりの見た目で出る（置いたばかりは消えた見た目、点いた気づきは点いた見た目）', () => {
+    const lineOf = (x: number) => [{ color: '#e53935', width: 2, points: [[x, 20], [x + 5, 40]] as [number, number][] }]
+    const shown = view({
+      place: {
+        ...place,
+        notices: [
+          { number: 1, versionNumber: 1, lines: lineOf(10), word: '', createdAt: '', createdBy: '見る人', lit: false },
+          { number: 2, versionNumber: 1, lines: lineOf(50), word: '', createdAt: '', createdBy: '見る人', lit: true },
+        ],
+      },
+      loading: false,
+    })
+    const marks = shown.match(/<a\b[^>]*data-part="mark"[^>]*>.*?<\/a>/g) ?? []
+    expect(marks).toHaveLength(2)
+    expect(marks[0]).toContain('data-lit="false"')
+    expect(marks[0]).toContain('mark-off.png')
+    expect(marks[1]).toContain('data-lit="true"')
+    expect(marks[1]).toContain('mark-on.png')
   })
 })
 

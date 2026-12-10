@@ -1,6 +1,6 @@
 import { routeGithub } from './github.ts'
-import { placeNotice } from './notices.ts'
-import { createPlace, getPlace, getVersionFile } from './places.ts'
+import { placeNotice, setLight } from './notices.ts'
+import { addVersion, createPlace, getPlace, getVersionFile } from './places.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
 // D1 は env.DB、R2 は env.FILES で使う。
@@ -39,6 +39,16 @@ async function route(request: Request, env: Env): Promise<Response> {
   // /api/places/:placeId/notices
   if (sub === 'notices' && number === undefined) {
     return request.method === 'POST' ? placeNotice(placeId, request, env) : notFound()
+  }
+
+  // /api/places/:placeId/notices/:number/light（決まり「明かり」）
+  if (sub === 'notices' && leaf === 'light' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
+    return request.method === 'PUT' ? setLight(placeId, Number(number), request, env) : notFound()
+  }
+
+  // /api/places/:placeId/versions（直した画面を足す）
+  if (sub === 'versions' && number === undefined) {
+    return request.method === 'POST' ? addVersion(placeId, request, env) : notFound()
   }
   if (request.method !== 'GET') return notFound()
 
