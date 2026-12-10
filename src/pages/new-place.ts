@@ -65,6 +65,25 @@ export function beforeCreate<F extends ChosenFile>(file: F | null, name: string,
   return { do: 'send', file, name: name.trim() }
 }
 
+/**
+ * レビューの場の「＋」から来た時の、元の場の番号（決まり「タブ」）。行き先の `?from=` に入っている。
+ * 無い時と、場の番号の形（英数字16文字）でない時は null（「＋」から来ていない）
+ */
+export function fromPlaceOf(search: string): string | null {
+  const from = new URLSearchParams(search).get('from')
+  return from && /^[a-z0-9]{16}$/.test(from) ? from : null
+}
+
+/** 新しく始める画面の行き先。「＋」から来た時は、元の場の番号を持ったまま */
+export function newPath(from: string | null): string {
+  return from ? `/new?from=${from}` : '/new'
+}
+
+/** 「戻る」の行き先。「＋」から来た時は、元のレビューの場。そうでない時は、はじめ */
+export function backPath(from: string | null): string {
+  return from ? reviewPath(from) : '/'
+}
+
 /** 場ができた時の行き先（その場の、レビューの場） */
 export function reviewPath(placeId: string): string {
   return `/review/${encodeURIComponent(placeId)}`

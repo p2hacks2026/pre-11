@@ -9,8 +9,10 @@ import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
+import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice } from './review-notices.ts'
+import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
 import { usePlace } from './use-place.ts'
 import { useRefresh } from './use-refresh.ts'
@@ -19,7 +21,7 @@ import VersionHtml from './VersionHtml.tsx'
 
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
-// 上の帯の下の、タブの置き場所（tabs-slot）と、カードのボタンが並ぶ所（card-tools）と、札の置き場所（card-tags）は、後の Issue が中身を足す。
+// 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所（card-tools）と、札の置き場所（card-tags）は、後の Issue が中身を足す。
 // 計算（電球の所、カードの順、数、置く時の判断）は、review-bulbs.ts にある。
 
 // 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
@@ -372,8 +374,10 @@ export function ReviewView({ placeId, place, loading, newVersion = false, onShow
             変更の履歴
           </Link>
         </header>
-        {/* タブの置き場所（決まり「タブ」は、後の Issue が足す） */}
-        <div className={styles.tabsSlot} data-part="tabs-slot" />
+        {/* つながった場のタブ（決まり「タブ」）。今の場の数は、この画面で置いた気づきも入るように、手元の数を出す */}
+        <div className={styles.tabsSlot} data-part="tabs-slot">
+          {placeId && place && <PlaceTabs tabs={tabsWithCount(place.tabs, placeId, counts.open)} placeId={placeId} fileName={place.versions[0]?.fileName} />}
+        </div>
 
         {/* 置く状態の時の案内（電球を置く所を押す前だけ） */}
         <p className={styles.message} role="status" data-part="notice-message">

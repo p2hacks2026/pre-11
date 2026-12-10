@@ -1,0 +1,69 @@
+/* 決まり「タブ」の見た目。上の帯（主の色）の下に、紙の色のタブが並ぶ。今見ている場のタブは、明るく太く。
+   色は、決まり「見た目」の4つ（夜 #343857・紙 #EFE9DC・主 #6268CE・明かり #FFE933）。 */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px;
+  min-height: 40px;
+  padding: 4px 4px 0;
+  background: #6268ce;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 16rem;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 6px 6px 0 0;
+  background: #d9d3c6;
+  color: #343857;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.tab:focus-visible,
+.plus:focus-visible {
+  outline: 3px solid #ffe933;
+  outline-offset: -3px;
+}
+
+.current {
+  background: #efe9dc;
+  font-weight: 700;
+  box-shadow: inset 0 3px 0 #ffe933;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  min-width: 1.5em;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #6268ce;
+  color: #fff;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 36px;
+  border: 1.5px dashed rgb(255 255 255 / 70%);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
