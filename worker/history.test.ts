@@ -58,31 +58,6 @@ describe('変更の履歴（GET /api/places/:placeId/history）', () => {
     expect(Number.isNaN(Date.parse(rows[0].createdAt))).toBe(false)
   })
 
-  it('気づきを置き、「直す!」を付け、外すと（AT-7）、その3つが新しい順に、時刻と名前と一緒に残る', async () => {
-    const { env } = fakeEnv()
-    const placeId = await newPlace(env)
-    await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
-    await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: true }, '直す人'), env)
-    await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: false }, '見る人'), env)
-    const rows = await history(env, placeId)
-    expect(kinds(rows)).toEqual([
-      ['fix_removed', 1, null, '見る人'],
-      ['fix_added', 1, null, '直す人'],
-      ['notice_placed', 1, null, '見る人'],
-      ['place_created', null, 1, '作る人'],
-    ])
-    for (const row of rows) expect(Number.isNaN(Date.parse(row.createdAt))).toBe(false)
-  })
-
-  it('2つ目の気づきに「直す!」を付けると、その行に、気づきの番号 2 が入る', async () => {
-    const { env } = fakeEnv()
-    const placeId = await newPlace(env)
-    await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
-    await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
-    await handle(json(`/${placeId}/notices/2/fix`, 'PUT', { fixed: true }, '直す人'), env)
-    expect(kinds(await history(env, placeId))[0]).toEqual(['fix_added', 2, null, '直す人'])
-  })
-
   it('線が無くて置けなかった時は、行は増えない', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
@@ -91,27 +66,30 @@ describe('変更の履歴（GET /api/places/:placeId/history）', () => {
     expect(await history(env, placeId)).toHaveLength(1)
   })
 
-  it('答えを置いた、「!」を足した、直した画面を足した、も残る', async () => {
+  it('返信を置いた、「たしかに」を足した、直した画面を足した、解決した、も残る', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
     await handle(json(`/${placeId}/notices/1/answers`, 'POST', { lines: [], word: '直しました' }, '作る人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
-    await handle(upload(`/${placeId}/versions`, '作る人'), env)
-    expect(kinds(await history(env, placeId)).slice(0, 3)).toEqual([
+    const adding = upload(`/${placeId}/versions`, '作る人')
+    adding.headers.set('X-Solve', '1')
+    adding.headers.set('X-Base-Version', '1')
+    expect((await handle(adding, env)).status).toBe(201)
+    expect(kinds(await history(env, placeId)).slice(0, 4)).toEqual([
+      ['solved', 1, null, '作る人'],
       ['version_added', null, 2, '作る人'],
       ['bang_added', 1, null, '別の人'],
       ['answer_placed', 1, null, '作る人'],
     ])
   })
 
-  it('変わらなかった時（同じ名前の2回目の「!」、同じ「直す!」をもう一度送った時）は、行は増えない', async () => {
+  it('変わらなかった時（同じ名前の2回目の「!」）は、行は増えない', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
-    await handle(json(`/${placeId}/notices/1/fix`, 'PUT', { fixed: false }, '別の人'), env)
     expect(kinds(await history(env, placeId)).map(([kind]) => kind)).toEqual(['bang_added', 'notice_placed', 'place_created'])
   })
 

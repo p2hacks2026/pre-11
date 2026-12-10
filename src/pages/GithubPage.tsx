@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import type { GithubSource } from '../../shared/github.ts'
 import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
 import styles from './github-page.module.css'
+import { fromPlaceOf, newPath } from './new-place.ts'
 import { type GithubLoad, useGithubLoad } from './use-github-load.ts'
 import { type GithubLogin, useGithubLogin } from './use-github-login.ts'
 import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
@@ -26,6 +27,8 @@ type Branches = { defaultBranch: string | null; branches: string[] }
 
 export default function GithubPage() {
   const navigate = useNavigate()
+  // レビューの場の「＋」から来た時の、元の場（決まり「タブ」）。新しく始める画面に戻る時に、持ったまま戻る
+  const back = newPath(fromPlaceOf(useLocation().search))
   const login = useGithubLogin()
   const repos = useGithubRepos(login === 'in')
   const [selectedRepoId, setSelectedRepoId] = useState<number | null>(null)
@@ -64,8 +67,9 @@ export default function GithubPage() {
       onImport={() => {
         if (!repo || !branch || !selectedPath) return
         const github: GithubSource = { repo, branch, path: selectedPath }
-        navigate('/new', { state: { github } })
+        navigate(back, { state: { github } })
       }}
+      back={back}
     />
   )
 }
@@ -90,11 +94,13 @@ type ViewProps = {
   onSelectPath: (path: string) => void
   /** 「取り込む」を押した時 */
   onImport: () => void
+  /** 「閉じる」の行き先（新しく始める画面。「＋」から来た時は、元の場を持ったまま）。無い時は /new */
+  back?: string
 }
 
 /** 画面の中身（テストから、それぞれの時の出方を見るため、分けてある） */
 export function GithubView(props: ViewProps) {
-  const { login, repos, selectedRepoId, selectedPath, onImport } = props
+  const { login, repos, selectedRepoId, selectedPath, onImport, back = '/new' } = props
   const selected = repos.status === 'ready' ? repos.repos.find((repo) => repo.id === selectedRepoId) : undefined
   return (
     <main data-screen="github" className={styles.page}>
@@ -135,7 +141,7 @@ export function GithubView(props: ViewProps) {
           <button type="button" data-part="import" disabled={login !== 'in' || !selected || !selectedPath} onClick={onImport}>
             取り込む
           </button>
-          <Link to="/new" className={`${styles.linkButton} ${styles.close}`} data-part="close">
+          <Link to={back} className={`${styles.linkButton} ${styles.close}`} data-part="close">
             閉じる
           </Link>
         </section>

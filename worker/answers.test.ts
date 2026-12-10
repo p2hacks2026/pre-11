@@ -3,14 +3,14 @@ import { MAX_NOTICE_BYTES, checkAnswer } from '../shared/notices.ts'
 import { handle } from './index.ts'
 import { fakeEnv } from './testing/fakes.ts'
 
-// 決まり「答え」の受け口（POST /api/places/:placeId/notices/:number/answers）
+// 決まり「返信」の受け口（POST /api/places/:placeId/notices/:number/answers）と、決まり「「たしかに」」の受け口（…/bangs）
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
 const line = { color: '#1e88e5', width: 2, points: [[10, 20], [30, 40]] }
 
 type Env = ReturnType<typeof fakeEnv>['env']
 
-function jsonRequest(path: string, body: unknown, name = '答える人') {
+function jsonRequest(path: string, body: unknown, name = '返信る人') {
   const text = typeof body === 'string' ? body : JSON.stringify(body)
   return new Request(`https://example.test${path}`, {
     method: 'POST',
@@ -44,25 +44,27 @@ const answer = (placeId: string, body: unknown, name?: string, number: number | 
 const readNotices = async (env: Env, placeId: string) =>
   ((await (await handle(new Request(`https://example.test/api/places/${placeId}`), env)).json()) as { notices: { answers: unknown[] }[] }).notices
 
-describe('答えを置く（POST /api/places/:placeId/notices/:number/answers）', () => {
-  it('一言だけの答えを置ける（AT-1）。答えを足した後の気づきが返り、場を読み直しても出る', async () => {
+describe('返信を置く（POST /api/places/:placeId/notices/:number/answers）', () => {
+  it('一言だけの返信を置ける（AT-1）。返信を足した後の気づきが返り、場を読み直しても出る', async () => {
     const { env, placeId } = await placeWithNotice()
     const response = await handle(answer(placeId, { word: '  直しました  ' }), env)
     expect(response.status).toBe(201)
     const notice = (await response.json()) as { number: number; answers: unknown[] }
     expect(notice.number).toBe(1)
-    expect(notice.answers).toMatchObject([{ number: 1, versionNumber: 1, lines: [], word: '直しました', createdBy: '答える人' }])
+    expect(notice.answers).toMatchObject([{ number: 1, versionNumber: 1, lines: [], word: '直しました', createdBy: '返信る人' }])
     expect((await readNotices(env, placeId))[0].answers).toEqual(notice.answers)
   })
 
-  it('線だけの答えを置ける（AT-4）。線は、気づきが出ている版に描いた物として残る', async () => {
+  it('返信は一言だけ。線を付けた物は断り、版の番号は、気づきが出ている版になる', async () => {
     const { env, placeId } = await placeWithNotice()
-    const response = await handle(answer(placeId, { lines: [line], word: '' }), env)
-    expect(response.status).toBe(201)
-    expect(((await response.json()) as { answers: unknown[] }).answers).toMatchObject([{ number: 1, versionNumber: 1, lines: [line], word: '' }])
+    const refused = await handle(answer(placeId, { lines: [line], word: 'a' }), env)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'bad_answer' })
+    const placed = await handle(answer(placeId, { word: 'a' }), env)
+    expect(((await placed.json()) as { answers: unknown[] }).answers).toMatchObject([{ versionNumber: 1, lines: [], word: 'a' }])
   })
 
-  it('線も一言も無い答えは、置かれない（AT-2）。空白だけの一言も、無いのと同じ', async () => {
+  it('一言が無い返信は、置かれない。空白だけの一言も、無いのと同じ', async () => {
     const { env, placeId } = await placeWithNotice()
     for (const body of [{}, { lines: [], word: '' }, { lines: [], word: '   ' }]) {
       const response = await handle(answer(placeId, body), env)
@@ -75,14 +77,14 @@ describe('答えを置く（POST /api/places/:placeId/notices/:number/answers）
   it('1つの気づきに、いくつでも置ける（AT-3）。番号は、その気づきで置いた順に 1 から', async () => {
     const { env, placeId } = await placeWithNotice()
     await handle(answer(placeId, { word: '1つ目' }, 'Aさん'), env)
-    await handle(answer(placeId, { lines: [line], word: '2つ目' }, 'Bさん'), env)
+    await handle(answer(placeId, { word: '2つ目' }, 'Bさん'), env)
     expect((await readNotices(env, placeId))[0].answers).toMatchObject([
       { number: 1, word: '1つ目', createdBy: 'Aさん' },
       { number: 2, word: '2つ目', createdBy: 'Bさん' },
     ])
   })
 
-  it('答えは、気づきごとに分かれる。別の気づきの番号は、また 1 から', async () => {
+  it('返信は、気づきごとに分かれる。別の気づきの番号は、また 1 から', async () => {
     const { env, placeId } = await placeWithNotice()
     await handle(jsonRequest(`/api/places/${placeId}/notices`, { lines: [line] }, '見る人'), env)
     await handle(answer(placeId, { word: '気づき 1 へ' }), env)
@@ -92,18 +94,9 @@ describe('答えを置く（POST /api/places/:placeId/notices/:number/answers）
     expect(notices[1].answers).toMatchObject([{ number: 1, word: '気づき 2 へ' }])
   })
 
-  it('「直す!」を変えた時と、「!」を足した時の返事にも、答えが入る', async () => {
+  it('「!」を足した時の返事にも、返信が入る', async () => {
     const { env, placeId } = await placeWithNotice()
     await handle(answer(placeId, { word: '直しました' }), env)
-    const light = await handle(
-      new Request(`https://example.test/api/places/${placeId}/notices/1/fix`, {
-        method: 'PUT',
-        body: JSON.stringify({ fixed: true }),
-        headers: { 'Content-Type': 'application/json', 'X-Name': encodeURIComponent('別の人') },
-      }),
-      env,
-    )
-    expect(await light.json()).toMatchObject({ fixed: true, answers: [{ word: '直しました' }] })
     const bang = await handle(
       new Request(`https://example.test/api/places/${placeId}/notices/1/bangs`, { method: 'POST', headers: { 'X-Name': encodeURIComponent('別の人') } }),
       env,
@@ -155,10 +148,10 @@ describe('答えを置く（POST /api/places/:placeId/notices/:number/answers）
   })
 })
 
-describe('置く答えを確かめる（checkAnswer）', () => {
-  it('線か一言のどちらかがあれば通る。一言は前後の空白を除く。余分な物は除く', () => {
-    expect(checkAnswer({ word: ' a ', extra: 1 })).toEqual({ ok: true, answer: { lines: [], word: 'a' } })
-    expect(checkAnswer({ lines: [{ ...line, extra: 1 }] })).toEqual({ ok: true, answer: { lines: [line], word: '' } })
+describe('置く返信を確かめる（checkAnswer）', () => {
+  it('一言があれば通る。一言は前後の空白を除く。余分な物は除く', () => {
+    expect(checkAnswer({ word: ' a ', extra: 1 })).toEqual({ ok: true, answer: { word: 'a' } })
+    expect(checkAnswer({ lines: [], word: 'a' })).toEqual({ ok: true, answer: { word: 'a' } })
   })
 
   it('一言は 100 文字まで（絵文字は 1 文字と数える）', () => {
@@ -167,9 +160,46 @@ describe('置く答えを確かめる（checkAnswer）', () => {
   })
 })
 
+const bang = (placeId: string, name: string, number = 1) =>
+  new Request(`https://example.test/api/places/${placeId}/notices/${number}/bangs`, { method: 'POST', headers: { 'X-Name': encodeURIComponent(name) } })
+
+describe('「たしかに」を足す', () => {
+  it('置いた人も1回足せる。足した人の名前が返り、同じ名前の2回目は again が付いて、数は変わらない', async () => {
+    const { env, placeId } = await placeWithNotice()
+    const first = await handle(bang(placeId, '見る人'), env)
+    expect(await first.json()).toMatchObject({ bangs: 2, bangNames: ['見る人'], again: false })
+    const second = await handle(bang(placeId, '見る人'), env)
+    expect(second.status).toBe(200)
+    expect(await second.json()).toMatchObject({ bangs: 2, bangNames: ['見る人'], again: true })
+    expect((await readNotices(env, placeId))[0]).toMatchObject({ bangs: 2, bangNames: ['見る人'] })
+  })
+
+  it('解決した気づきには、「たしかに」も返信も足せない（409 と solved）。何も書かれない', async () => {
+    const { env, DB, placeId } = await placeWithNotice()
+    await handle(bang(placeId, '先に押した人'), env)
+    const headers = { 'X-Solve': '1', 'X-Base-Version': '1' }
+    const solved = await handle(
+      new Request(`https://example.test/api/places/${placeId}/versions`, {
+        method: 'POST',
+        body: png,
+        headers: { 'Content-Type': 'image/png', 'Content-Length': String(png.byteLength), 'X-File-Name': 'b.png', 'X-Name': 'a', ...headers },
+      }),
+      env,
+    )
+    expect(solved.status).toBe(201)
+    for (const request of [bang(placeId, '後の人'), bang(placeId, '先に押した人'), answer(placeId, { word: 'a' })]) {
+      const response = await handle(request, env)
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ error: 'solved' })
+    }
+    expect(DB.rows('SELECT COUNT(*) AS count FROM bangs')).toEqual([{ count: 1 }])
+    expect(DB.rows('SELECT COUNT(*) AS count FROM answers')).toEqual([{ count: 0 }])
+  })
+})
+
 // 決まり「名前の出方」: GitHub でログインした人も、入れた名前（X-Name）が出る。GitHub の名前は使わない（AT-3）
 describe('GitHub でログインした人の名前', () => {
-  it('ログインの印（クッキー）が付いていても、気づきと答えの名前は、入れた名前', async () => {
+  it('ログインの印（クッキー）が付いていても、気づきと返信の名前は、入れた名前', async () => {
     const { env, placeId } = await placeWithNotice()
     const withLogin = (request: Request) => {
       const headers = new Headers(request.headers)

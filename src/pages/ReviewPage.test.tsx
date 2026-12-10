@@ -1,9 +1,13 @@
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import type { Place } from '../api/places.ts'
+import type { Line } from '../../shared/notices.ts'
+import type { Notice, Place, Version } from '../api/places.ts'
 import App from '../App.tsx'
-import { DrawnLine, ReviewView } from './ReviewPage.tsx'
+import { bulbLine } from './review-bulbs.ts'
+import { ReviewView } from './ReviewPage.tsx'
+
+// 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、電球と、気づきごとのカード
 
 const render = (path: string) =>
   renderToString(
@@ -12,239 +16,201 @@ const render = (path: string) =>
     </StaticRouter>,
   )
 const html = render('/review/abc123')
-const count = (part: string) => html.split(`data-part="${part}"`).length - 1
+const countIn = (text: string, part: string) => text.split(`data-part="${part}"`).length - 1
+const numberIn = (text: string, part: string) => new RegExp(`data-part="${part}"[^>]*>(\\d+)<`).exec(text)?.[1]
 
-describe('画面「レビューの場」', () => {
-  it('仕様書の表の「見える物」の置き場所が出る', () => {
-    for (const text of [
-      '気づきの数',
-      '明かりが点いた数',
-      '付いてこなかった気づきの数',
-      '場の URL',
-      '場の合言葉',
-      '新しい版があります',
-      '描く',
-      '触る',
-      '1つ戻す',
-      '一言',
-      '気づきとして置く',
-      '直した画面を足す',
-      '変更の履歴',
-      '版 1',
-    ]) {
+const version = (number: number, more: Partial<Version> = {}): Version => ({
+  number,
+  kind: 'image',
+  fileName: `画面 ${number}.png`,
+  fileUrl: `/api/places/abc123/versions/${number}/file`,
+  createdAt: '2026-12-10T00:00:00.000Z',
+  createdBy: '作る人',
+  ...more,
+})
+const notice = (number: number, lines: Line[], more: Partial<Notice> = {}): Notice => ({
+  number,
+  versionNumber: 1,
+  lines,
+  word: `一言 ${number}`,
+  createdAt: '',
+  createdBy: `置く人 ${number}`,
+  lit: false,
+  fixed: false,
+  bangs: 1,
+  answers: [],
+  ...more,
+})
+const placeWith = (notices: Notice[], versions = [version(1)], more: Partial<Place> = {}): Place => ({
+  id: 'abc123',
+  createdAt: '2026-12-10T00:00:00.000Z',
+  createdBy: '作る人',
+  versions,
+  notices,
+  ...more,
+})
+const view = (place: Place | null, more: { loading?: boolean; newVersion?: boolean } = {}) =>
+  renderToString(
+    <StaticRouter location="/review/abc123">
+      <ReviewView placeId="abc123" place={place} loading={more.loading ?? false} newVersion={more.newVersion} />
+    </StaticRouter>,
+  )
+const bulbsOf = (text: string) => text.match(/<button\b[^>]*data-part="bulb"[^>]*>/g) ?? []
+const cardsOf = (text: string) => text.match(/<li\b[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
+const styleOf = (tag = '') => /style="([^"]*)"/.exec(tag)?.[1] ?? ''
+
+describe('画面「レビューの場」の置き場所', () => {
+  it('仕様書の表の「見える物」の置き場所が出る（タブと夜の街は、後の Issue）', () => {
+    for (const text of ['気づきの数', '灯った明かりの数', '場の URL', '場の合言葉', '気づきを追加', '変更の履歴']) {
       expect(html, text).toContain(text)
     }
-    for (const part of ['board', 'version', 'version-heading', 'version-screen', 'lines', 'word']) {
-      expect(count(part), part).toBe(1)
+    for (const part of ['bar', 'tabs-slot', 'work', 'screen', 'cards', 'add-notice', 'bulb-links']) {
+      expect(countIn(html, part), part).toBe(1)
     }
     expect(html).toContain('/review/abc123</dd>')
   })
 
-  it('ペンの色は6つ、太さは3つから選べる形で出る', () => {
-    expect(html.split('name="pen-color"').length - 1).toBe(6)
-    expect(html.split('name="pen-width"').length - 1).toBe(3)
-  })
-
-  it('開いた時は、描いた線は1本も無い（置く前の線は、描いた端末の中だけにある）', () => {
-    expect(count('line')).toBe(0)
-  })
-
-  it('「!」の印は、消えた見た目と点いた見た目が出て、押すと気づきの詳細へ移る', () => {
-    expect(count('mark')).toBe(2)
-    expect(html).toContain('mark-off.png')
-    expect(html).toContain('mark-on.png')
-    expect(html).toContain('href="/review/abc123/detail/1"')
-    expect(html).toContain('href="/review/abc123/detail/2"')
-  })
-
-  it('「変更の履歴」を押すと、変更の履歴へ移る', () => {
-    expect(html).toMatch(/<a[^>]*href="\/review\/abc123\/history"[^>]*>変更の履歴<\/a>/)
-  })
-
-  it('ペンの色は、色の名前で選べる', () => {
-    for (const name of ['赤', 'だいだい', '黄', '緑', '青', '黒']) {
-      expect(html, name).toContain(`aria-label="${name}"`)
+  it('7版で無くなった物（版が並ぶ面、版の見出し、描くと触る、ペン、1つ戻す、ミニスペース、光る線、「直す!」、「直した画面を足す」「最新を取り込む」、付いてこなかった気づき）は、出ない', () => {
+    for (const text of ['描く', '1つ戻す', 'ペンの', '気づきとして置く', '直した画面を足す', '最新を取り込む', '直す!', '付いてこなかった', '版 1', '「!」を足す']) {
+      expect(html, text).not.toContain(text)
+    }
+    for (const part of ['board', 'version', 'version-heading', 'mode', 'pen-color', 'undo', 'mini-space', 'glow-lines', 'add-version', 'import-latest', 'left-behind-count', 'fixed-count']) {
+      expect(countIn(html, part), part).toBe(0)
     }
   })
 
-  it('場の番号に # が入っていても、行き先が壊れない', () => {
+  it('「変更の履歴」を押すと、変更の履歴へ移る。場の番号に # が入っていても、行き先が壊れない', () => {
+    expect(html).toMatch(/<a[^>]*href="\/review\/abc123\/history"[^>]*>変更の履歴<\/a>/)
     const encoded = render('/review/a%23b')
     expect(encoded).toContain('href="/review/a%23b/history"')
-    expect(encoded).toContain('href="/review/a%23b/detail/1"')
     expect(encoded).toContain('/review/a%23b</dd>')
   })
 
-  it('この Issue で出さない物と、作らないものは、出ない', () => {
-    for (const text of ['最新を取り込む', '?', '？', '隠す']) {
+  it('作らないもの（「?」の印、明かりを手で点ける・消すボタン）は、出ない', () => {
+    for (const text of ['?', '？', '明かりを点ける', '明かりを消す']) {
       expect(html, text).not.toContain(text)
     }
   })
 })
 
-// 場を読んだ結果ごとに、何が出るか（決まり「場の作り方」）。
-// 場を読む所（通信）は通さずに、読んだ結果を渡して、描く所だけを確かめる。
-describe('レビューの場に出る物（場を読んだ結果ごと）', () => {
-  const place: Place = {
-    id: 'abc123',
-    createdAt: '2026-12-09T00:00:00.000Z',
-    createdBy: '見る人',
-    versions: [
-      { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '見る人' },
-    ],
-    notices: [],
-  }
-  const view = (props: { place: Place | null; loading: boolean }) =>
-    renderToString(
-      <StaticRouter location="/review/abc123">
-        <ReviewView placeId="abc123" {...props} />
-      </StaticRouter>,
-    )
-  const countIn = (text: string, part: string) => text.split(`data-part="${part}"`).length - 1
-  const numberIn = (text: string, part: string) => new RegExp(`data-part="${part}"[^>]*>(\\d+)<`).exec(text)?.[1]
-
-  it('場の URL と、場の合言葉が出る（決まり「場の URL と合言葉」）。合言葉が無い場は、--------', () => {
-    const shown = view({ place: { ...place, password: 'ab12cd34' }, loading: false })
-    expect(shown).toMatch(/data-part="place-url"[^>]*>[^<]*\/review\/abc123</)
-    expect(shown).toMatch(/data-part="place-password"[^>]*>ab12cd34</)
-    expect(view({ place: { ...place, password: null }, loading: false })).toMatch(/data-part="place-password"[^>]*>--------</)
+describe('いちばん新しい版の画面だけが出る（決まり「レビューの場の並び」）', () => {
+  it('版が2つある場では、いちばん新しい版の画面だけが出て、前の版の画面は出ない', () => {
+    const shown = view(placeWith([], [version(1), version(2)]))
+    const images = shown.match(/<img\b[^>]*data-part="version-image"[^>]*>/g) ?? []
+    expect(images).toHaveLength(1)
+    expect(images[0]).toContain('src="/api/places/abc123/versions/2/file"')
+    expect(shown).not.toContain('versions/1/file')
   })
 
-  it('「新しい版があります」は、ほかの人が版を足した時だけ出る（決まり「更新」）', () => {
-    expect(countIn(view({ place, loading: false }), 'new-version-notice')).toBe(0)
-    const withNew = renderToString(
-      <StaticRouter location="/review/abc123">
-        <ReviewView placeId="abc123" place={place} loading={false} newVersion />
-      </StaticRouter>,
-    )
-    expect(countIn(withNew, 'new-version-notice')).toBe(1)
-    expect(withNew).toContain('新しい版があります')
-  })
-
-  it('読めた場は、1つ目の版の画像を出す', () => {
-    const shown = view({ place, loading: false })
-    expect(countIn(shown, 'version-image')).toBe(1)
-    const image = /<img\b[^>]*data-part="version-image"[^>]*>/.exec(shown)?.[0] ?? ''
-    expect(image).toContain('src="/api/places/abc123/versions/1/file"')
-    expect(image).toContain('画面 1.png')
-  })
-
-  it('読めた場には、見本の印も、見本の線も、見本の数も出さない', () => {
-    const shown = view({ place, loading: false })
-    expect(countIn(shown, 'mark')).toBe(0)
-    expect(shown).not.toContain('<ellipse')
-    expect(numberIn(shown, 'notice-count')).toBe('0')
-    expect(numberIn(shown, 'lit-count')).toBe('0')
-    expect(shown).toContain('気づき 0')
-    expect(shown).toContain('明かり 0')
-  })
-
-  it('置いた気づきは、線と、線のそばの「!」の印が1つずつ出て、印のそばに番号が出る。印を押すと、その気づきの詳細へ', () => {
-    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1, answers: [] })
-    const shown = view({
-      place: {
-        ...place,
-        notices: [
-          notice(1, [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }]),
-          notice(2, [
-            { color: '#1e88e5', width: 5, points: [[50, 60], [70, 80]] },
-            { color: '#1e88e5', width: 5, points: [[55, 50], [60, 90]] },
-          ]),
-        ],
-      },
-      loading: false,
-    })
-    expect(countIn(shown, 'mark')).toBe(2)
-    expect(countIn(shown, 'line')).toBe(3)
-    expect(shown.match(/data-part="mark-number"[^>]*>(\d+)</g)?.map((part) => part.replace(/\D/g, ''))).toEqual(['1', '2'])
-    expect(shown).toContain('href="/review/abc123/detail/1"')
-    expect(shown).toContain('href="/review/abc123/detail/2"')
-    // 印は、線の上の、いちばん上の点
-    expect(shown).toContain('left:10%;top:20%')
-    expect(shown).toContain('left:55%;top:50%')
-    expect(numberIn(shown, 'notice-count')).toBe('2')
-    expect(shown).toContain('気づき 2')
-    // 見本の線は、出さない
-    expect(shown).not.toContain('<ellipse')
-  })
-
-  it('気づきを置けなかった時の文は、初めは空', () => {
-    const shown = view({ place, loading: false })
-    expect(shown).toMatch(/data-part="notice-message"[^>]*><\/p>/)
-  })
-
-  it('読んでいる間は、画像も見本も出さない', () => {
-    const shown = view({ place: null, loading: true })
+  it('HTML の版は、HTML の枠で出る。選んだ幅より大きくはしない', () => {
+    const shown = view(placeWith([], [version(1, { kind: 'html', fileName: 'a.html', htmlWidth: 'phone' })]))
+    expect(countIn(shown, 'version-html')).toBe(1)
     expect(countIn(shown, 'version-image')).toBe(0)
-    expect(countIn(shown, 'mark')).toBe(0)
-    expect(shown).not.toContain('<ellipse')
-    expect(numberIn(shown, 'notice-count')).toBe('0')
-  })
-
-  it('無い場と、読めなかった場は、画像を出さず、見本を出す', () => {
-    const shown = view({ place: null, loading: false })
-    expect(countIn(shown, 'version-image')).toBe(0)
-    expect(countIn(shown, 'mark')).toBe(2)
-    expect(shown).toContain('<ellipse')
-    expect(numberIn(shown, 'notice-count')).toBe('2')
-    expect(numberIn(shown, 'lit-count')).toBe('1')
-  })
-
-  it('印は、気づきの明かりの見た目で出る（置いたばかりは消えた見た目、点いた気づきは点いた見た目）', () => {
-    const lineOf = (x: number) => [{ color: '#e53935', width: 2, points: [[x, 20], [x + 5, 40]] as [number, number][] }]
-    const shown = view({
-      place: {
-        ...place,
-        notices: [
-          { number: 1, versionNumber: 1, lines: lineOf(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1, answers: [] },
-          { number: 2, versionNumber: 1, lines: lineOf(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 3, answers: [] },
-        ],
-      },
-      loading: false,
-    })
-    const marks = shown.match(/<a\b[^>]*data-part="mark"[^>]*>.*?<\/a>/g) ?? []
-    expect(marks).toHaveLength(2)
-    expect(marks[0]).toContain('data-lit="false"')
-    expect(marks[0]).toContain('mark-off.png')
-    expect(marks[1]).toContain('data-lit="true"')
-    expect(marks[1]).toContain('mark-on.png')
-    // 印のそばの「!」の数は、気づきの「!」の数（決まり「「!」を足す」）
-    expect(marks[0]).toContain('「!」の数 1）')
-    expect(marks[1]).toContain('「!」の数 3）')
-  })
-
-  it('場の数は、全部の版を合わせた、気づきの数と、明かりが点いた数（決まり「数」）', () => {
-    const lineAt = (x: number) => [{ color: '#e53935', width: 2, points: [[x, 20], [x + 5, 40]] as [number, number][] }]
-    const shown = view({
-      place: {
-        ...place,
-        versions: [...place.versions, { ...place.versions[0], number: 2, fileName: '画面 2.png', fileUrl: '/api/places/abc123/versions/2/file' }],
-        notices: [
-          { number: 1, versionNumber: 1, lines: lineAt(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1, answers: [] },
-          { number: 2, versionNumber: 2, lines: lineAt(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 1, answers: [] },
-        ],
-      },
-      loading: false,
-    })
-    expect(numberIn(shown, 'notice-count')).toBe('2')
-    expect(numberIn(shown, 'lit-count')).toBe('1')
-    // 版の見出しの数は、その版の分だけ（版ごとの数は、決まり「直した画面」）
-    expect(shown).toContain('気づき 1')
-    expect(shown).toContain('明かり 0')
+    expect(shown).toMatch(/max-width:\d+px/)
   })
 })
 
-describe('線の見た目（決まり「線の描き方」）', () => {
-  it('線は、描いた時の色と太さで出る。太さは、画面を広げても変わらない', () => {
-    const svg = renderToString(
-      <svg>
-        <DrawnLine line={{ color: '#1e88e5', width: 5, points: [[0, 0], [50, 50], [100, 25.5]] }} />
-      </svg>,
-    )
-    expect(svg).toContain('data-part="line"')
-    expect(svg).toContain('points="0,0 50,50 100,25.5"')
-    expect(svg).toContain('stroke="#1e88e5"')
-    expect(svg).toContain('stroke-width="5"')
-    expect(svg).toContain('fill="none"')
-    expect(svg).toContain('vector-effect="non-scaling-stroke"')
+describe('電球（決まり「気づきの置き方」「明かり」「電球と画面の位置」）', () => {
+  it('解決していない気づきごとに、押した所に、明かりが消えた電球が出る。中に赤い「!」が入る', () => {
+    const shown = view(placeWith([notice(1, [bulbLine([30, 40])])]))
+    const [bulb] = bulbsOf(shown)
+    expect(bulb).toContain('data-notice="1"')
+    expect(bulb).toContain('data-lit="false"')
+    expect(styleOf(bulb)).toBe('left:30%;top:40%')
+    expect(shown).toContain('fill="#e0393e"')
+  })
+
+  it('解決した気づき（7版より前の「直す!」が付いた物）の電球とカードは、出ない', () => {
+    const shown = view(placeWith([notice(1, [bulbLine([30, 40])]), notice(2, [bulbLine([60, 70])], { fixed: true })]))
+    expect(bulbsOf(shown)).toHaveLength(1)
+    expect(cardsOf(shown)).toHaveLength(1)
+  })
+
+  it('7版より前の気づき（線を描いた物）は、線は出さず、線の全部を囲む四角の真ん中に電球が出る', () => {
+    const old = notice(1, [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }])
+    const shown = view(placeWith([old]))
+    expect(styleOf(bulbsOf(shown)[0])).toBe('left:20%;top:30%')
+    expect(shown).not.toContain('<polyline')
+  })
+})
+
+describe('気づきのカード（決まり「気づきのカード」「レビューの場の並び」）', () => {
+  it('カードには、番号、置いた人の名前と一言、ボタンが並ぶ所が出る', () => {
+    const [card] = cardsOf(view(placeWith([notice(1, [bulbLine([30, 40])], { word: '端が切れている', createdBy: '置く人' })])))
+    expect(card).toMatch(/data-part="card-number"[^>]*>1</)
+    expect(card).toMatch(/data-part="card-author"[^>]*>置く人</)
+    expect(card).toMatch(/data-part="card-word"[^>]*>端が切れている</)
+    expect(card).toContain('data-part="card-tools"')
+    expect(card).toContain('data-part="card-tags"')
+  })
+
+  it('カードには「かく」ボタンが出る。押す前は、ミニメモは出ない（決まり「ミニメモ」）', () => {
+    const [card] = cardsOf(view(placeWith([notice(1, [bulbLine([30, 40])])])))
+    expect(card).toMatch(/data-part="card-memo" aria-expanded="false"[^>]*>かく</)
+    expect(card).not.toContain('data-part="mini-memo"')
+  })
+
+  it('カードは、電球が上にある気づきから順に並ぶ', () => {
+    const shown = view(placeWith([notice(1, [bulbLine([10, 90])]), notice(2, [bulbLine([50, 10])]), notice(3, [bulbLine([80, 50])])]))
+    expect(cardsOf(shown).map((card) => /data-notice="(\d+)"/.exec(card)?.[1])).toEqual(['2', '3', '1'])
+  })
+
+  it('気づきを2つ置くと、カードに 1 と 2 の番号が出る', () => {
+    const shown = view(placeWith([notice(1, [bulbLine([10, 10])]), notice(2, [bulbLine([10, 20])])]))
+    expect(cardsOf(shown).map((card) => /data-part="card-number"[^>]*>(\d+)</.exec(card)?.[1])).toEqual(['1', '2'])
+  })
+
+  it('開いた時は、目立つ見た目の電球もカードも無く、置く途中のカードも無い', () => {
+    const shown = view(placeWith([notice(1, [bulbLine([10, 10])])]))
+    expect(shown).not.toContain('data-hot="true"')
+    expect(countIn(shown, 'draft-card')).toBe(0)
+    expect(countIn(shown, 'draft-bulb')).toBe(0)
+  })
+})
+
+describe('数と、場の情報（決まり「数」「見た目」「場の URL と合言葉」「更新」）', () => {
+  it('気づきの数は解決していない物、灯った明かりの数は解決した物', () => {
+    const shown = view(placeWith([notice(1, [bulbLine([10, 10])]), notice(2, [bulbLine([20, 20])], { fixed: true }), notice(3, [bulbLine([30, 30])])]))
+    expect(numberIn(shown, 'notice-count')).toBe('2')
+    expect(numberIn(shown, 'lit-count')).toBe('1')
+  })
+
+  it('場の URL と、場の合言葉が出る。合言葉が無い場は、--------', () => {
+    const shown = view(placeWith([], [version(1)], { password: 'ab12cd34' }))
+    expect(shown).toMatch(/data-part="place-url"[^>]*>[^<]*\/review\/abc123</)
+    expect(shown).toMatch(/data-part="place-password"[^>]*>ab12cd34</)
+    expect(view(placeWith([], [version(1)], { password: null }))).toMatch(/data-part="place-password"[^>]*>--------</)
+  })
+
+  it('「画面が新しくなりました」は、ほかの人が版を足した時だけ出る', () => {
+    expect(countIn(view(placeWith([])), 'new-version-notice')).toBe(0)
+    const withNew = view(placeWith([]), { newVersion: true })
+    expect(countIn(withNew, 'new-version-notice')).toBe(1)
+    expect(withNew).toContain('画面が新しくなりました')
+  })
+})
+
+describe('場を読んだ結果ごと', () => {
+  it('読んでいる間は、画像も見本も出さず、「気づきを追加」は押せない', () => {
+    const shown = view(null, { loading: true })
+    expect(countIn(shown, 'version-image')).toBe(0)
+    expect(bulbsOf(shown)).toHaveLength(0)
+    expect(cardsOf(shown)).toHaveLength(0)
+    expect(/<button\b[^>]*data-part="add-notice"[^>]*>/.exec(shown)?.[0]).toContain('disabled')
+  })
+
+  it('無い場と、読めなかった場は、画像を出さず、見本の電球とカードを出す。「気づきを追加」は押せない', () => {
+    const shown = view(null)
+    expect(countIn(shown, 'version-image')).toBe(0)
+    expect(bulbsOf(shown)).toHaveLength(1)
+    expect(cardsOf(shown)[0]).toContain('（気づきの一言）')
+    expect(/<button\b[^>]*data-part="add-notice"[^>]*>/.exec(shown)?.[0]).toContain('disabled')
+  })
+
+  it('読めた場には、見本の電球もカードも出さない。「気づきを追加」は押せる', () => {
+    const shown = view(placeWith([]))
+    expect(bulbsOf(shown)).toHaveLength(0)
+    expect(cardsOf(shown)).toHaveLength(0)
+    expect(/<button\b[^>]*data-part="add-notice"[^>]*>/.exec(shown)?.[0]).not.toContain('disabled')
   })
 })

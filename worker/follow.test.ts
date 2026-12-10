@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Layout } from '../shared/layout.ts'
 import { handle } from './index.ts'
-import { fakeEnv } from './testing/fakes.ts'
+import { fakeEnv, solving } from './testing/fakes.ts'
 
 // 決まり「気づきが付いてくる」の、Worker の側。
 // 版を足した時に、それまでのいちばん新しい版の気づきが、新しい版に付いてくるか（付いてきた先と一緒に、表に入る）
@@ -11,7 +11,7 @@ const htmlFile = new TextEncoder().encode('<!doctype html><button>送る</button
 
 type Env = ReturnType<typeof fakeEnv>['env']
 type Appearance = { versionNumber: number; move: { sx: number; sy: number; tx: number; ty: number } }
-type NoticeData = { number: number; fixed: boolean; appearances: Appearance[]; answers: { versionNumber: number }[] }
+type NoticeData = { number: number; word: string; fixed: boolean; appearances: Appearance[]; answers: { versionNumber: number }[] }
 
 /** 画面のファイルを送る。layout を渡すと、本文の頭に部品の地図を付ける（HTML の時） */
 function upload(path: string, file: Uint8Array, options: { layout?: Layout | string; type?: string; headers?: Record<string, string> } = {}) {
@@ -67,9 +67,13 @@ async function htmlPlace(layout: Layout) {
   return { ...made, placeId }
 }
 
+/** 場の気づき。版を足すために入れた「解決にする気づき」（solving）は除く */
 const notices = async (env: Env, placeId: string) =>
-  ((await (await handle(new Request(`https://example.test/api/places/${placeId}`), env)).json()) as { notices: NoticeData[] }).notices
-const addHtml = (env: Env, placeId: string, layout?: Layout) => handle(upload(`/api/places/${placeId}/versions`, htmlFile, { type: 'text/html', layout }), env)
+  ((await (await handle(new Request(`https://example.test/api/places/${placeId}`), env)).json()) as { notices: NoticeData[] }).notices.filter(
+    (notice) => notice.word !== '解決にする気づき',
+  )
+const addHtml = (env: Env, placeId: string, layout?: Layout) =>
+  handle(upload(`/api/places/${placeId}/versions`, htmlFile, { type: 'text/html', layout, headers: solving(env, placeId) }), env)
 
 describe('版を足した時に、気づきが付いてくる', () => {
   it('HTML の版で、ボタンに置いた気づきは、ボタンが動いた先に付いてくる（AT-1、AT-10）', async () => {
@@ -85,27 +89,44 @@ describe('版を足した時に、気づきが付いてくる', () => {
     expect(notice.appearances[1].move.ty).toBeCloseTo(30, 9)
   })
 
-  it('気づきを置いた部品を消した HTML では、付いてこない（AT-2、AT-8）', async () => {
+  it('気づきを置いた部品を消した HTML では、前と同じ割合の所に出る', async () => {
+    const { env, placeId } = await htmlPlace(layoutWith(button(100)))
+    await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
+    await addHtml(env, placeId, layoutWith())
+    expect((await notices(env, placeId))[0].appearances[1]).toEqual({ versionNumber: 2, move: { sx: 1, sy: 1, tx: 0, ty: 0 } })
+  })
+
+  it('部品の文字が変わった時は、別の部品なので動かさず、前と同じ割合の所に出る', async () => {
     const { env, placeId } = await htmlPlace(layoutWith(button(100)))
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
     await addHtml(env, placeId, layoutWith(button(400, '別のボタン')))
-    const [notice] = await notices(env, placeId)
-    expect(notice.appearances.map((one) => one.versionNumber)).toEqual([1])
+    expect((await notices(env, placeId))[0].appearances[1]).toEqual({ versionNumber: 2, move: { sx: 1, sy: 1, tx: 0, ty: 0 } })
   })
 
-  it('「直す!」が付いた気づきは、付いてこない（AT-3・AT-6）', async () => {
+  it('解決した気づきは、その版にも、後の版にも出ない', async () => {
     const { env, placeId } = await htmlPlace(layoutWith(button(100)))
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
-    await handle(json(`/api/places/${placeId}/notices/1/fix`, { fixed: true }, 'PUT'), env)
+    const solve = { 'X-Solve': '1', 'X-Base-Version': '1' }
+    expect((await handle(upload(`/api/places/${placeId}/versions`, htmlFile, { type: 'text/html', layout: layoutWith(button(100)), headers: solve }), env)).status).toBe(201)
     await addHtml(env, placeId, layoutWith(button(100)))
     expect((await notices(env, placeId))[0].appearances.map((one) => one.versionNumber)).toEqual([1])
+  })
+
+  it('6版で付いてこなかった気づき（前の版にしか出ていない物）も、解決していなければ、新しい版に付いてくる', async () => {
+    const { env, DB, placeId } = await htmlPlace(layoutWith(button(100)))
+    await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
+    await addHtml(env, placeId, layoutWith(button(400)))
+    // 版 2 に付いてこなかった形にする
+    DB.run('DELETE FROM notice_versions')
+    await addHtml(env, placeId, layoutWith(button(400)))
+    expect((await notices(env, placeId))[0].appearances.map((one) => one.versionNumber)).toEqual([1, 3])
   })
 
   it('画像の版では、割合が同じ所に付いてくる（AT-4、AT-12）', async () => {
     const made = fakeEnv()
     const { placeId } = (await (await handle(upload('/api/places', png), made.env)).json()) as { placeId: string }
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), made.env)
-    await handle(upload(`/api/places/${placeId}/versions`, png), made.env)
+    await handle(upload(`/api/places/${placeId}/versions`, png, { headers: solving(made.env, placeId) }), made.env)
     expect((await notices(made.env, placeId))[0].appearances[1]).toEqual({ versionNumber: 2, move: { sx: 1, sy: 1, tx: 0, ty: 0 } })
   })
 
@@ -130,17 +151,13 @@ describe('版を足した時に、気づきが付いてくる', () => {
     expect((await notices(env, placeId))[0].appearances[1]).toEqual({ versionNumber: 2, move: { sx: 1, sy: 1, tx: 0, ty: 0 } })
   })
 
-  it('答えは、その気づきが出ている、いちばん新しい版に描いた物として置く。古い版を描いた版として送ると、断る', async () => {
+  it('返信は、その気づきが出ている、いちばん新しい版の番号で残る', async () => {
     const { env, placeId } = await htmlPlace(layoutWith(button(100)))
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
     await addHtml(env, placeId, layoutWith(button(400)))
-    const answer = { lines: circleAt(400), word: '' }
-    const stale = await handle(json(`/api/places/${placeId}/notices/1/answers`, { ...answer, versionNumber: 1 }), env)
-    expect(stale.status).toBe(409)
-    expect(await stale.json()).toEqual({ error: 'stale_version' })
-    const placed = await handle(json(`/api/places/${placeId}/notices/1/answers`, { ...answer, versionNumber: 2 }), env)
+    const placed = await handle(json(`/api/places/${placeId}/notices/1/answers`, { word: '直します' }), env)
     expect(placed.status).toBe(201)
-    expect(((await placed.json()) as NoticeData).answers).toMatchObject([{ versionNumber: 2 }])
+    expect(((await placed.json()) as NoticeData).answers).toMatchObject([{ versionNumber: 2, lines: [] }])
   })
 })
 
@@ -155,14 +172,15 @@ describe('部品の地図の受け取り（本文の頭、X-Layout-Length）', (
   it('地図の形が違う時、長さが合わない時、画像に付けた時、幅が出る幅と違う時は、断る（版はできない）', async () => {
     const { env, DB, placeId } = await htmlPlace(layoutWith(button(100)))
     const path = `/api/places/${placeId}/versions`
+    const solve = solving(env, placeId)
     const cases: Request[] = [
-      upload(path, htmlFile, { type: 'text/html', layout: '{' }),
-      upload(path, htmlFile, { type: 'text/html', layout: JSON.stringify({ width: 375, height: 1000, parts: [{ tag: 'Bad', text: '', x: 0, y: 0, w: 1, h: 1 }] }) }),
-      upload(path, htmlFile, { type: 'text/html', layout: { width: 1280, height: 1000, parts: [] } }),
-      upload(path, png, { layout: layoutWith() }),
-      upload(path, htmlFile, { type: 'text/html', headers: { 'X-Layout-Length': '0' } }),
-      upload(path, htmlFile, { type: 'text/html', headers: { 'X-Layout-Length': 'abc' } }),
-      upload(path, htmlFile, { type: 'text/html', headers: { 'X-Layout-Length': String(htmlFile.byteLength) } }),
+      upload(path, htmlFile, { type: 'text/html', layout: '{', headers: solve }),
+      upload(path, htmlFile, { type: 'text/html', layout: JSON.stringify({ width: 375, height: 1000, parts: [{ tag: 'Bad', text: '', x: 0, y: 0, w: 1, h: 1 }] }), headers: solve }),
+      upload(path, htmlFile, { type: 'text/html', layout: { width: 1280, height: 1000, parts: [] }, headers: solve }),
+      upload(path, png, { layout: layoutWith(), headers: solve }),
+      upload(path, htmlFile, { type: 'text/html', headers: { ...solve, 'X-Layout-Length': '0' } }),
+      upload(path, htmlFile, { type: 'text/html', headers: { ...solve, 'X-Layout-Length': 'abc' } }),
+      upload(path, htmlFile, { type: 'text/html', headers: { ...solve, 'X-Layout-Length': String(htmlFile.byteLength) } }),
     ]
     for (const [index, request] of cases.entries()) {
       const response = await handle(request, env)
@@ -195,20 +213,27 @@ describe('版を足している間に、ほかの人が気づきを変えた時�
     ])
   })
 
-  it('決めた後に、ほかの人が「直す!」を付けた時は、付いてこない（決め直す）', async () => {
-    const { env, placeId } = await htmlPlace(layoutWith(button(100)))
+  it('決めた後に、ほかの人が先に解決にした時は、版を足さず、409 と stale_version。置いたファイルも残さない', async () => {
+    const { env, DB, FILES, placeId } = await htmlPlace(layoutWith(button(100)))
     await handle(json(`/api/places/${placeId}/notices`, { lines: circleAt(100) }), env)
     const batch = env.DB.batch.bind(env.DB)
     let first = true
     env.DB.batch = (async (statements: D1PreparedStatement[]) => {
       if (first) {
         first = false
-        await handle(json(`/api/places/${placeId}/notices/1/fix`, { fixed: true }, 'PUT'), env)
+        expect((await addHtml(env, placeId, layoutWith(button(400)))).status).toBe(201)
       }
       return batch(statements)
     }) as typeof env.DB.batch
-    expect((await addHtml(env, placeId, layoutWith(button(400)))).status).toBe(201)
-    expect((await notices(env, placeId))[0].appearances.map((one) => one.versionNumber)).toEqual([1])
+    const response = await handle(
+      upload(`/api/places/${placeId}/versions`, htmlFile, { type: 'text/html', layout: layoutWith(button(400)), headers: { 'X-Solve': '1', 'X-Base-Version': '1' } }),
+      env,
+    )
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'stale_version' })
+    expect(DB.rows('SELECT number FROM versions')).toEqual([{ number: 1 }, { number: 2 }])
+    expect(FILES.files.size).toBe(2)
+    expect((await notices(env, placeId))[0].fixed).toBe(false)
   })
 
   it('付いてきた先の部品は、次の版でも、そのまま結び付く（表に持つ）', async () => {

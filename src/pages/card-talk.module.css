@@ -1,0 +1,113 @@
+/* カードのボタン（主の色の並びの上）。ほかのカードのボタンも、この形に揃える */
+.tool {
+  margin: 6px 0;
+  padding: 4px 12px;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+/* 押した「たしかに」は、明かりの色 */
+.tool[data-pressed='true'] {
+  border-color: var(--light);
+  background: var(--light);
+  color: var(--ink);
+}
+
+.tool:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.latest {
+  margin: 0;
+  padding: 0 18px 12px;
+  overflow: hidden;
+  color: #555;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ひろげた所。長い時は、カードの中で送る */
+.expanded {
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 12px;
+}
+
+.sketch {
+  max-width: 240px;
+}
+
+.replies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replies li {
+  padding: 8px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.author {
+  display: block;
+  color: #555;
+  font-size: 0.75rem;
+}
+
+.word {
+  display: block;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.below {
+  padding: 8px 12px 10px;
+}
+
+.message {
+  margin: 0 0 6px;
+  color: #c62828;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.form textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.send {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--main);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

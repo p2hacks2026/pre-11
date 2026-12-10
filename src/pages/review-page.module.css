@@ -1,25 +1,21 @@
-/* 画面「レビューの場」の見た目。並びは、レイアウトの絵（PC と、タブレット）に合わせる。
-   PC とスマホ: 上に場の情報と数とボタンの帯、中央に版の面、下の中央に道具の帯。
-   タブレット: 左に細い欄（場の情報と数とボタン）、右に版の面、下の中央に道具の帯。
-   色は、絵に書いてある色（#343857・#EFE9DC・#6268CE・#FFE933）。 */
+/* 画面「レビューの場」の見た目（7版。決まり「見た目」「レビューの場の並び」）。
+   色は4つ: 夜 #343857（地）、紙 #EFE9DC（カードの地）、主 #6268CE（上の帯と、カードのボタンが並ぶ所）、明かり #FFE933（灯った明かり）。
+   幅が広い時（PC と、タブレットの横）: 画面が左、カードが右。幅が狭い時（スマホと、タブレットの縦）: 画面が上、カードが下。
+   境目は、「まだ決めていないこと」の仮の答え（PC とタブレットの横を広い時）を、横長で 900px 以上として決めた。 */
 
 .page {
   --night: #343857;
   --paper: #efe9dc;
-  --blue: #6268ce;
+  --main: #6268ce;
   --light: #ffe933;
+  --ink: #22243a;
 
   /* body の外側の余白（ブラウザの既定）に左右されないように、画面いっぱいに置き、中で送る */
   position: fixed;
   inset: 0;
   overflow: auto;
-  display: grid;
-  /* 版の面は、中身より低くならない（面の中ではなく、ページ全体を縦に送る） */
-  grid-template-rows: auto minmax(max-content, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'summary'
-    'board';
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   background: var(--night);
   font-family: system-ui, sans-serif;
@@ -32,598 +28,507 @@
   box-sizing: border-box;
 }
 
-.page button,
-.linkButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--blue);
-  color: #fff;
+.page button {
   font: inherit;
-  font-weight: 600;
-  text-decoration: none;
   cursor: pointer;
 }
 
-/* 上の帯（場の情報、数、場の上のボタン） */
-.summary {
-  grid-area: summary;
+/* 上の帯（主の色） */
+.bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
   align-items: center;
-  padding: 10px 16px;
-  border-bottom: 1px dashed rgb(239 233 220 / 30%);
-  background: #2c3050;
+  gap: 8px 20px;
+  padding: 10px 18px;
+  background: var(--main);
+  color: #fff;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
 }
 
 .place,
 .counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 8px;
-  min-width: 0;
+  gap: 4px 14px;
   margin: 0;
 }
 
 .place div,
 .counts div {
   display: flex;
-  gap: 6px;
   align-items: baseline;
-  min-width: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgb(98 104 206 / 45%);
+  gap: 6px;
 }
 
 .place dt,
 .counts dt {
   font-size: 0.8rem;
   opacity: 0.85;
+  white-space: nowrap;
 }
 
 .place dd,
 .counts dd {
-  min-width: 0;
   margin: 0;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 
-.placeActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.counts dd {
+  font-size: 1.15rem;
 }
 
-.page .newVersion {
+/* 灯った明かりの数は、明かりの色 */
+.counts div:last-child dd {
+  color: var(--light);
+}
+
+.barButton,
+.newVersion {
+  margin-left: auto;
+  padding: 6px 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.newVersion {
+  border-color: var(--light);
   background: var(--light);
-  color: var(--night);
-}
-
-/* 版が、古い順に、左から横に並ぶ面。横に送れる */
-.board {
-  grid-area: board;
-  display: flex;
-  gap: 24px;
-  align-items: flex-start;
-  justify-content: safe center;
-  min-width: 0;
-  overflow-x: auto;
-  /* 下は、重ねて置く道具の帯の分だけ空ける（いちばん下まで送った時に、版の画面が帯に隠れないように） */
-  padding: 24px 16px var(--toolbar-room, 160px);
-  background-color: var(--night);
-  background-image: radial-gradient(rgb(239 233 220 / 14%) 1px, transparent 1px);
-  background-size: 16px 16px;
-  /* 版の画面の幅は、この面の幅から決める（cqw）。カードの分は、その外に足す */
-  container-type: inline-size;
-  /* 光る線の層の位置の基準。線の重なりは、この面の中だけで決める（道具の帯より上に出ない） */
-  position: relative;
-  isolation: isolate;
-}
-
-/* 光る線の層（決まり「光る線」）。面の中身いっぱいに重ね、面を送ると一緒に動く。指やマウスは、下の画面とカードに通す */
-.glowLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  overflow: visible;
-  pointer-events: none;
-}
-
-/* 明かりが消えている気づきの線。光らない */
-.plainUnder {
-  fill: none;
-  stroke: rgb(255 255 255 / 80%);
-  stroke-width: 4;
-  stroke-linecap: round;
-}
-
-.plainLine {
-  fill: none;
-  stroke: rgb(52 56 87 / 75%);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-}
-
-/* 明かりが点いた気づきの線。明るい色の芯に、ぼかした光を重ねる（伸びる動きは付けない） */
-.glowCore {
-  fill: none;
-  stroke: #fff8c4;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-}
-
-.glowHalo {
-  fill: none;
-  stroke: var(--light);
-  stroke-width: 10;
-  stroke-linecap: round;
-  opacity: 0.9;
-}
-
-/* いちばん新しい版（いちばん右）を大きく、前の版を小さく出す */
-.version {
-  /* 版の画面の幅。いちばん新しい版は 720px まで（前の版とスマホの幅の HTML は、下で変える） */
-  --screen-width: calc(min(100cqw, 720px) - 16px);
-
-  flex: 0 0 auto;
-  padding: 8px;
-  border-radius: 12px;
-  background: var(--paper);
-  color: var(--night);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
-}
-
-/* 画面と、その横のカードの列（決まり「気づきのカード」） */
-.versionBody {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-/* 版の画面の幅。いちばん新しい版は 720px まで、前の版は 280px まで（面の幅より大きくしない） */
-/* 面の最後には光る線の層があるので、:last-child ではなく、いちばん新しい版の印（data-latest）で分ける */
-.version[data-latest='false'] {
-  --screen-width: calc(min(100cqw, 280px) - 16px);
-}
-
-.screenColumn {
-  flex: 0 0 auto;
-  width: var(--screen-width);
-}
-
-/* 画面の横の列。ミニスペースとカードの幅は、版の画面の幅の半分（「まだ決めていないこと」の仮の答え） */
-.side {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  gap: 8px;
-  width: calc(var(--screen-width) / 2);
-}
-
-/* カードの列。同じ側のカードは、線の位置が上の物から、縦に並ぶ */
-.cards {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* ミニスペース（決まり「ミニスペース」）。絵を描く所（横4・縦3）と、その下の一言の欄 */
-.miniSpace {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
-}
-
-.sketchArea {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  border: 1px dashed #888;
-  border-radius: 6px;
-  background: #fff;
-  cursor: crosshair;
-  /* 画面の上と同じく、1本の指でなぞると絵を描き、2本の指で広げるのはブラウザに任せる */
-  touch-action: pinch-zoom;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-.sketchArea.touching {
-  cursor: auto;
-  touch-action: auto;
-}
-
-.miniSpace .word {
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-  align-items: stretch;
-  max-width: none;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
-  font-size: 0.85rem;
-}
-
-/* カードの上の段: 電球、番号、「!」の数、「直す!」の札 */
-.cardHead {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.cardBulb {
-  display: inline-flex;
-  flex: 0 0 auto;
-  border-radius: 50%;
-}
-
-.cardBulb img {
-  display: block;
-  width: 36px;
-  height: 36px;
-}
-
-.cardNumber {
+  color: var(--ink);
   font-weight: 700;
 }
 
-.cardBangs {
-  padding: 0 6px;
-  border-radius: 8px;
-  background: var(--night);
-  color: #fff;
-  font-weight: 700;
+.newVersion + .barButton {
+  margin-left: 0;
 }
 
-.cardFix {
-  padding: 0 6px;
-  border-radius: 8px;
-  background: #2e7d32;
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.cardWord {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.cardAuthor {
-  color: #555;
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
-.page .cardBang {
-  min-height: 36px;
-  padding: 4px 10px;
-  font-size: 0.85rem;
-}
-
-.cardMessage {
-  margin: 0;
-  color: #c62828;
-  font-size: 0.8rem;
-}
-
-.cardMessage:empty {
+/* タブの置き場所（決まり「タブ」）。中身が無い間は、場所を取らない */
+.tabsSlot:empty {
   display: none;
 }
 
-/* カードで「!」を足して明かりが点いた時の案内役（決まり「案内役」）。画面の右下の端に出る */
-.guide {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 10;
-  margin: 0;
-  pointer-events: none;
-}
-
-.guide img {
-  display: block;
-  width: 96px;
-  height: 96px;
-}
-
-.versionHeading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0 0 6px;
-  font-size: 0.95rem;
-}
-
-/* 版の出どころ（GitHub から取り込んだ版だけ）。長い場所でも、はみ出さずに折り返す */
-.versionSource {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin: 0 0 6px;
-  font-size: 0.8rem;
-  color: #555;
-  overflow-wrap: anywhere;
-}
-
-/* いちばん新しい版の画面は、枠が光る。前の版の枠は、光らない（決まり「光る線」） */
-.version[data-latest='true'] .screen {
-  box-shadow:
-    0 0 0 2px var(--light),
-    0 0 18px 6px rgb(255 233 51 / 65%);
-}
-
-.screen {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border: 1px dashed #888;
-  background: #fff;
-  cursor: crosshair;
-  /* 1本の指でなぞった時は、画面を送らずに、線を描く。2本の指で広げたり縮めたりするのは、ブラウザに任せる */
-  touch-action: pinch-zoom;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-.lines {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.mark {
-  position: absolute;
-  display: inline-flex;
-  align-items: flex-start;
-  min-width: 44px;
-  min-height: 44px;
-  color: #222;
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-decoration: none;
-  transform: translate(-50%, -50%);
-}
-
-.mark img {
-  display: block;
-  width: 44px;
-  height: 44px;
-}
-
-.markNumber,
-.markBangs {
-  padding: 0 4px;
-  border-radius: 8px;
-  background: #fff;
-  line-height: 1.4;
-}
-
-.markBangs {
-  position: absolute;
-  bottom: 0;
-  left: 44px;
-}
-
-/* 版の画像がある時は、画像の形に合わせる */
-.hasImage {
-  aspect-ratio: auto;
-}
-
-.image {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-/* 下の中央の道具の帯。面を送っても、下に見えている */
-.toolbar {
-  /* 版の面と同じ場所に重ねて、面の下の端に置く。面がどれだけ縦に長くても、面を送っている間は、画面の下に付いて回る */
-  grid-area: board;
-  align-self: end;
-  z-index: 1;
-  position: sticky;
-  bottom: 12px;
-  justify-self: center;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: min(100% - 24px, 920px);
-  margin: 0 12px 12px;
-  padding: 10px 12px;
-  border: 1px dashed rgb(239 233 220 / 45%);
-  border-radius: 16px;
-  background: var(--blue);
-  color: #fff;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
-}
-
-.tools,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-}
-
-.group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  align-items: center;
-  min-height: 44px;
-  margin: 0;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: rgb(52 56 87 / 35%);
-}
-
-/* 欄の名前は、読み上げには残し、見た目は帯を狭くするために隠す */
-.group legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.group label {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  min-height: 32px;
-}
-
-.swatch {
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-}
-
-.swatch input {
-  margin: 0;
-}
-
-.page .toolbar button {
-  background: var(--night);
-}
-
-.word {
-  display: flex;
-  flex: 1 1 240px;
-  gap: 8px;
-  align-items: center;
-  max-width: 480px;
-  font-size: 0.9rem;
-}
-
-.word input {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px;
-  /* 透明の枠線は、ハイコントラストの設定の時に、色が付いて、欄の境目になる */
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--night);
-  font: inherit;
-  font-size: 1rem;
-}
-
-.page .toolbar .placeNotice {
-  background: var(--light);
-  color: var(--night);
-}
-
-/* 気づきを置けなかった時の文。何も無い時は、場所を取らない */
+/* 置く状態の時の案内 */
 .message {
-  margin: 0;
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: #fff;
-  color: #c62828;
-  font-size: 0.9rem;
-  text-align: center;
+  margin: 10px auto 0;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--light);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.95rem;
 }
 
 .message:empty {
   display: none;
 }
 
-/* タブレット: 左に細い欄、右に版の面と道具の帯 */
-@media (768px <= width < 1024px) {
-  .page {
-    --toolbar-room: 220px;
+/* HTML が移ろうとして、替わらなかった時の文（決まり「リンクで移る」）。下まで送っていても見えるように、上に浮かべる */
+.moveNote {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--light);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  overflow-wrap: anywhere;
+}
 
-    grid-template-rows: minmax(max-content, 1fr);
-    grid-template-columns: 220px minmax(0, 1fr);
-    grid-template-areas: 'summary board';
+.moveNote:empty {
+  display: none;
+}
+
+/* 作業の面。幅が狭い時は、画面が上、カードが下 */
+.work {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 18px 16px 140px;
+}
+
+.screenColumn {
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* 画面。画像の版は、この中で上下に送る（電球は、中身と一緒に動く）。HTML の版は、HTML の枠の中で送る */
+.screen {
+  position: relative;
+  max-height: 72dvh;
+  overflow: auto;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.screen[data-kind='html'] {
+  max-height: none;
+  overflow: hidden;
+}
+
+/* 置く状態の時は、画面の上を押すと電球が出る */
+.screen[data-adding='true'] {
+  outline: 3px dashed var(--light);
+  outline-offset: 4px;
+  cursor: crosshair;
+}
+
+.screen[data-adding='true'] .bulb {
+  pointer-events: none;
+}
+
+.canvas {
+  position: relative;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.emptyScreen {
+  aspect-ratio: 3 / 4;
+  background: #d8d8d8;
+}
+
+/* 電球。押した所が、電球の真ん中になる */
+.bulb {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 0;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+  transform: translate(-50%, -50%);
+}
+
+.bulb svg {
+  transition: transform 0.15s;
+}
+
+.bulb[data-hot='true'] svg {
+  transform: scale(1.25);
+}
+
+.bulb[data-hot='true'] {
+  filter: drop-shadow(0 0 6px var(--main)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
+}
+
+.draftBulb {
+  pointer-events: none;
+  animation: pop 0.45s ease-out;
+}
+
+@keyframes pop {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2);
   }
-
-  .summary {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    padding: 16px 12px;
-    border-right: 1px dashed rgb(239 233 220 / 30%);
-    border-bottom: 0;
-    background: #2c3050;
+  70% {
+    transform: translate(-50%, -50%) scale(1.25);
   }
-
-  .place,
-  .counts {
-    flex-direction: column;
-  }
-
-  .place div,
-  .counts div {
-    flex-direction: column;
-    gap: 2px;
-    border-radius: 10px;
-  }
-
-  .placeActions {
-    flex-direction: column;
+  100% {
+    transform: translate(-50%, -50%) scale(1);
   }
 }
 
-/* スマホ: 上の帯を詰め、道具の帯は幅いっぱい。
-   スマホでは道具の帯が画面の3分の1ほどになり、版の画面を隠すので、下に付いて回らせず、面の下に置く */
-@media (width < 768px) {
-  .summary {
-    padding: 8px 12px;
+/* 版の出どころ（GitHub から取り込んだ版だけ） */
+.versionSource {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: #cfd2ee;
+}
+
+/* カードの列 */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin: 0;
+  padding: 14px 0 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  flex: none;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  scroll-margin: 16px;
+}
+
+.card[data-hot='true'] {
+  outline: 3px solid var(--light);
+}
+
+/* 札の置き場所（「取り組み中」など）。カードの右上に出る */
+.cardTags {
+  position: absolute;
+  top: -14px;
+  right: 0;
+  display: flex;
+  gap: 6px;
+}
+
+.cardBody {
+  display: block;
+  width: 100%;
+  padding: 14px 18px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.cardNumber {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--main);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.cardAuthor {
+  color: #555;
+  font-size: 0.8rem;
+}
+
+.cardWord {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* カードのボタンが並ぶ所（主の色）。左から順に並べ、入りきらない時は折り返す */
+.cardTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  padding-left: 8px;
+  min-height: 12px;
+  border-radius: 0 0 4px 4px;
+  background: var(--main);
+  color: #fff;
+}
+
+/* ミニメモは、カードのボタンの下 */
+.cardMemo {
+  padding-top: 6px;
+}
+
+/* 「解決」は、右の端 */
+.solveButton {
+  margin: 6px 8px 6px auto;
+  padding: 4px 18px;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.solveButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 置く途中のカード */
+.draftCard {
+  padding: 14px 16px 12px;
+}
+
+.draftLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #444;
+}
+
+.draftLabel textarea {
+  width: 100%;
+  padding: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.draftMessage {
+  min-height: 1.3em;
+  margin: 6px 0;
+  color: #c62828;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.draftActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.draftActions button {
+  padding: 7px 18px;
+  border: 1.5px solid var(--main);
+  border-radius: 999px;
+  background: var(--main);
+  color: #fff;
+}
+
+.draftActions .sub {
+  background: transparent;
+  color: var(--main);
+}
+
+/* 電球とカードをつなぐ線（幅が広い時だけ。主の色の細い線。目立つ時は太く） */
+.links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.links path {
+  fill: none;
+  stroke: var(--main);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.links path[data-hot='true'] {
+  stroke-width: 4;
+}
+
+/* 「気づきを追加」。大きく、右下に置く */
+.addNotice {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 120px;
+  height: 120px;
+  border: 3px solid #cfd2ee;
+  border-radius: 50%;
+  background: var(--main);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.addNotice[aria-pressed='true'] {
+  background: var(--light);
+  color: var(--ink);
+}
+
+.addNotice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 電球を運ぶ案内役 */
+.carrier {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.carrier img {
+  margin-top: -6px;
+}
+
+/* 幅が広い時（PC と、タブレットの横）: 画面が左、カードが右。カードの列は、その中で送れる */
+@media (min-width: 900px) and (orientation: landscape) {
+  .work {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 72px;
+    padding: 22px 160px 40px 34px;
   }
 
-  .page {
-    grid-template-rows: auto minmax(max-content, 1fr) auto;
-    grid-template-areas:
-      'summary'
-      'board'
-      'toolbar';
+  .screenColumn {
+    flex: none;
+    width: min(44vw, 560px);
+    margin: 0;
   }
 
-  .board {
-    padding: 16px 8px;
+  .cards {
+    flex: 1;
+    min-width: 0;
+    max-height: calc(72dvh + 20px);
+    overflow: auto;
+    padding: 16px 8px 16px 0;
   }
+}
 
-  .toolbar {
-    grid-area: toolbar;
-    position: static;
-    width: calc(100% - 16px);
-    margin: 0 8px 8px;
-    padding: 8px;
+/* 幅が狭い時は、「気づきを追加」を少し小さくする */
+@media not ((min-width: 900px) and (orientation: landscape)) {
+  .addNotice {
+    right: 14px;
+    bottom: 14px;
+    width: 92px;
+    height: 92px;
+    font-size: 0.7rem;
+    white-space: nowrap;
   }
 }
 
@@ -642,26 +547,16 @@
   display: block;
   border: 0;
   transform-origin: 0 0;
-  /* 「描く」の時は、枠は指やマウスを受け取らない（なぞると線が出る）。「触る」の時は、下の .touchable で受け取る */
+  /* 置く状態の時は、枠は指やマウスを受け取らない（押した所に電球が出る）。そうでない時は、下の .touchable で受け取る */
   pointer-events: none;
 }
 
-/* スマホの幅の HTML の版は、カードもその幅にする */
-.version.phoneVersion {
-  --screen-width: calc(min(100cqw, 391px) - 16px);
-}
-
-/* 「触る」の時（決まり「描くと触る」）。なぞると、面が送られる。HTML の中のボタンやリンクを押せる */
-.screen.touching {
-  cursor: auto;
-  touch-action: auto;
-}
-
+/* 「触る」（決まり「触る」）。HTML の中のボタンやリンクを押せて、中身を送れる */
 .html.touchable {
   pointer-events: auto;
 }
 
-/* HTML の版の、中身の高さいっぱいの層。線と印を置き、中身を送った分だけ一緒に動かす。枠の外は見せない */
+/* HTML の版の、中身の高さいっぱいの層。電球を置き、中身を送った分だけ一緒に動かす。枠の外は見せない */
 .htmlLayer {
   position: absolute;
   top: 0;
@@ -670,40 +565,6 @@
   pointer-events: none;
 }
 
-.htmlLayer > a {
+.htmlLayer > button {
   pointer-events: auto;
-}
-
-/* 前の版の画面（決まり「直した画面」）。線は描けない */
-.screen.past {
-  cursor: auto;
-}
-
-/* 「直した画面を足す」で出す文 */
-.addMessage {
-  flex-basis: 100%;
-  min-height: 1.2em;
-  margin: 0;
-  color: var(--light);
-  font-size: 0.9rem;
-}
-
-.addMessage:empty {
-  display: none;
-}
-
-/* 「直す!」の札（決まり「「直す!」」）。印の上に出る */
-.markFix {
-  position: absolute;
-  bottom: 40px;
-  left: 50%;
-  padding: 0 6px;
-  border-radius: 8px;
-  background: #2e7d32;
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.5;
-  white-space: nowrap;
-  transform: translateX(-50%);
 }

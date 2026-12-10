@@ -5,17 +5,19 @@ import type { HistoryKind, HistoryRow } from '../../shared/history.ts'
 const whatOf: Record<HistoryKind, string> = {
   place_created: '場を作った',
   notice_placed: '気づきを置いた',
-  answer_placed: '答えを置いた',
-  bang_added: '「!」を足した',
+  answer_placed: '返信を置いた',
+  bang_added: '「たしかに」を足した',
   fix_added: '「直す!」を付けた',
   fix_removed: '「直す!」を外した',
   version_added: '直した画面を足した',
   latest_imported: '最新を取り込んだ',
+  solved: '解決した',
+  memo_drawn: 'ミニメモに描いた',
   work_started: '取り組み始めた',
   work_stopped: '取り組みをやめた',
 }
 
-/** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 「直す!」を付けた（気づき 2）） */
+/** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 解決した（気づき 2）） */
 export function historyWhat(row: Pick<HistoryRow, 'kind' | 'noticeNumber' | 'versionNumber'>): string {
   const about = [row.noticeNumber !== null ? `気づき ${row.noticeNumber}` : '', row.versionNumber !== null ? `版 ${row.versionNumber}` : '']
     .filter(Boolean)

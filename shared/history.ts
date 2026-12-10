@@ -1,7 +1,7 @@
 // 変更の履歴の行の形（決まり「変更の履歴」）。画面と Worker の両方で使う。
 
-/** 何をしたか。fix_added と fix_removed は、「直す!」を付けた・外した（決まり「「直す!」」） */
-export const historyKinds = ['place_created', 'notice_placed', 'answer_placed', 'bang_added', 'fix_added', 'fix_removed', 'version_added', 'latest_imported', 'work_started', 'work_stopped'] as const
+/** 何をしたか。solved は「解決した」（気づきごとに1行）。fix_added と fix_removed は、6版の「直す!」を付けた・外した */
+export const historyKinds = ['place_created', 'notice_placed', 'answer_placed', 'bang_added', 'fix_added', 'fix_removed', 'version_added', 'latest_imported', 'solved', 'memo_drawn', 'work_started', 'work_stopped'] as const
 export type HistoryKind = (typeof historyKinds)[number]
 
 /** 変更の履歴の1行 */

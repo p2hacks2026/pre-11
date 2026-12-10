@@ -2,7 +2,7 @@
 
 <!-- 「当日」と書いた所は、テーマと技術が決まってから埋める -->
 
-**何を作るか**: アプリの画面について気づいた所を、画面に描き込んで、仲間に、見てすぐ分かる形で伝え合う Web のページ（仮の名前「びっくりレビュー」。くわしくは `docs/spec.md`）。Vite＋TypeScript＋React で作り、Cloudflare Workers＋D1＋R2 に置く。線は、SVG で持つ。<!-- 既存の物との違いを1文（まだ書いていない） -->
+**何を作るか**: アプリの画面について気づいた所を、画面の上に電球を置いて、仲間に、見てすぐ分かる形で伝え合う Web のページ（仮の名前「びっくりレビュー」。くわしくは `docs/spec.md`）。気づきを解決にすると、電球に明かりが灯って、夜の街の窓になる。Vite＋TypeScript＋React で作り、Cloudflare Workers＋D1＋R2 に置く。<!-- 既存の物との違いを1文（まだ書いていない） -->
 
 **期間**: P2HACKS2026。2026-12-05 〜 12-13。<!-- 当日: 提出の締切を公式の発表から写す -->
 
@@ -51,11 +51,12 @@
 
 ## 6. 技術とフォルダ
 <!-- 当日: 使う技術と、フォルダの役割を書く -->
-- 技術: Vite＋TypeScript＋React（画面）、React Router（行き先）、Cloudflare Workers＋D1＋R2（置き場所とデータ）。線は、SVG で持つ
+- 技術: Vite＋TypeScript＋React（画面）、React Router（行き先）、Cloudflare Workers＋D1＋R2（置き場所とデータ）。電球とミニメモの絵は、SVG で描く
 - `src/`: 画面。`src/pages/` に、画面ごとのファイル。行き先は `src/App.tsx`
 - `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
 - `migrations/`: D1 の表
 - `shared/`: 画面と Worker の両方で使う物
+- `src/kotlin/`: Kotlin の取り込み（決まり「Kotlin の取り込み」）。zip か `.kt` を版にする関数は `to-version.ts` の `kotlinToVersionFile`。Kotlin を動かす仕組みは `src/kotlin/runtime/`（素の JavaScript。まとめる時に、文字として HTML に入れる。`import` と `export` は書かない）。試験の材料は `src/kotlin/testdata/`
 - `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
 - 鍵（GitHub App の `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET`）: 手元は `.dev.vars`（`.dev.vars.example` を写して値を入れる。git に入らない）、置き場所は `npx wrangler secret put <名前>`。値は、どこにも書かない
 - GitHub App の名前 `GITHUB_APP_SLUG`（`https://github.com/apps/<この部分>`。この道具をリポジトリに入れる画面へのリンクに使う）: 鍵と同じく、手元は `.dev.vars`、置き場所は `npx wrangler secret put GITHUB_APP_SLUG` で入れる
@@ -85,17 +86,17 @@
 
 | やること | やり方と URL | ファイル |
 |---|---|---|
-| 場を作る | `POST /api/places`（本文は、画面のファイルそのもの。作る人の名前は `X-Name`、ファイルの名前は `X-File-Name`。どちらも `encodeURIComponent` した物。HTML の時は、本文の頭に部品の地図（JSON）を付けてよい。その時は、地図の長さ（バイト）を `X-Layout-Length` に入れる。地図が決めた形でない時は、400 と `bad_layout`。Discord の知らせ先は `X-Discord-Webhook`（無くてもよい。Discord の Webhook の URL の形でない時は、400 と `bad_discord`。知らせ先は、場を読む受け口では返さない）） | `worker/places.ts` |
-| 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` と、場の合言葉 `password`（英数字8文字。場を作った時に決まる。合言葉を足す前に作った場は `null`）が返る。気づきの `appearances` は、その気づきが出ている版と、その版の上での線の動かし方。気づきの `lit` は明かり（「!」の数 `bangs` が 2 以上で `true`）、`fixed` は「直す!」が付いているか。GitHub から取り込んだ版だけに、出どころ `github`（`{ repo, branch, path }`。取り込んだ時刻は、版の `createdAt`）が付く） | `worker/places.ts` |
+| 場を作る | `POST /api/places`（本文は、画面のファイルそのもの。作る人の名前は `X-Name`、ファイルの名前は `X-File-Name`。どちらも `encodeURIComponent` した物。HTML の時は、本文の頭に部品の地図（JSON）を付けてよい。その時は、地図の長さ（バイト）を `X-Layout-Length` に入れる。地図が決めた形でない時は、400 と `bad_layout`。Discord の知らせ先は `X-Discord-Webhook`（無くてもよい。Discord の Webhook の URL の形でない時は、400 と `bad_discord`。知らせ先は、場を読む受け口では返さない）。レビューの場の「＋」から作る時は、元の場の番号を `X-From-Place` に入れる（元の場とつながり、元の場の知らせ先を使う。`X-Discord-Webhook` は使わない。元の場が無い時は、400 と `bad_from`）） | `worker/places.ts` |
+| 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` と、場の合言葉 `password`（英数字8文字。場を作った時に決まる。合言葉を足す前に作った場は `null`）が返る。気づきの `appearances` は、その気づきが出ている版と、その版の上での線の動かし方。気づきの `lit` は明かり（「!」の数 `bangs` が 2 以上で `true`）、`fixed` は解決したか（表は `notices.lit`。6版の「直す!」も同じ列。解決を取り消す受け口は無い）、`solvedVersion` と `solvedBy` は解決で増えた版と解決した人（解決していない気づきと、分からない時は `null`）。GitHub から取り込んだ版だけに、出どころ `github`（`{ repo, branch, path }`。取り込んだ時刻は、版の `createdAt`）が付く。つながった場のタブ `tabs`（`[{ placeId, fileName, open }]`。作った順。`fileName` は1つ目の版のファイルの名前、`open` は解決していない気づきの数）） | `worker/places.ts` |
 | 合言葉で場を開く | `POST /api/places/open`（本文は JSON の `{ password }`。前後の空白と英字の大文字は気にしない。その合言葉の場の番号 `{ placeId }` が返る。その合言葉の場が無い時と、合言葉の形でない時は、どちらも 404 と `not_found`。本文の形が違う時は、400 と `bad_password`） | `worker/places.ts` |
-| 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word, sketch, versionNumber }`。`sketch` はミニスペースの絵（線と同じ形。点は、ミニスペースの左上からの割合）で、無くてもよい。置いた気づきと、場を読む受け口の気づきにも `sketch` が付く（無い時は `[]`）。`versionNumber` は描いた版で、無くてもよい。いちばん新しい版でない時は、409 と `stale_version`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
-| 「直す!」を付ける・外す | `PUT /api/places/:placeId/notices/:number/fix`（本文は JSON の `{ fixed }`。`true` で付け、`false` で外す。名前は `X-Name`（`encodeURIComponent` した物）。誰でも変えられる。明かりは変わらない。変えた後の気づきが返る。表は、6版より前の明かりの列 `lit` を、そのまま「直す!」として使う。明かりを手で変える受け口は無い） | `worker/notices.ts` |
-| 「!」を足す | `POST /api/places/:placeId/notices/:number/bangs`（本文は要らない。足す人の名前は `X-Name`（`encodeURIComponent` した物）。同じ名前の2回目は、数を変えない。足した後の気づき（`bangs` は「!」の数。2 以上で明かりが点く）が返る） | `worker/notices.ts` |
-| 答えを置く | `POST /api/places/:placeId/notices/:number/answers`（本文は JSON の `{ lines, word, versionNumber }`。`versionNumber` は描いた版で、無くてもよい。その気づきが出ている、いちばん新しい版でない時は、409 と `stale_version`。線か一言のどちらかがあれば置ける。どちらも無い時は、400 と `empty_answer`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。答えを足した後の気づき（`answers` は答えの全部）が返る） | `worker/notices.ts` |
+| 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word, sketch, versionNumber }`。7版の画面は、電球を、押した所の点を2つ並べた線1本（`lines: [{ color, width, points: [[x, y], [x, y]] }]`）として送り、画面に出す電球の所は、線の全部を囲む四角の真ん中にする（7版より前の、線を描いた気づきも同じ）。`sketch` はミニスペースの絵（線と同じ形。点は、ミニスペースの左上からの割合）で、無くてもよい。置いた気づきと、場を読む受け口の気づきにも `sketch` が付く（無い時は `[]`）。`versionNumber` は描いた版で、無くてもよい。いちばん新しい版でない時は、409 と `stale_version`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
+| 「たしかに」を足す | `POST /api/places/:placeId/notices/:number/bangs`（本文は要らない。足す人の名前は `X-Name`（`encodeURIComponent` した物）。同じ名前の2回目は、数を変えず、`again: true` が付く。足した後の気づきが返る（`bangs` は「たしかに」の数。置いた時を 1 と数える。`bangNames` は押した人の名前）。解決した気づきには足せず、409 と `solved`） | `worker/notices.ts` |
+| 返信を置く | `POST /api/places/:placeId/notices/:number/answers`（本文は JSON の `{ word }`。返信は一言だけで、空の時は 400 と `empty_answer`、線を付けた時は 400 と `bad_answer`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。返信を足した後の気づき（`answers` は返信の全部。7版より前の返信には `lines` がある）が返る。解決した気づきには置けず、409 と `solved`） | `worker/notices.ts` |
+| ミニメモに描き足す | `POST /api/places/:placeId/notices/:number/memo`（決まり「ミニメモ」。本文は JSON の `{ lines }`。点は、ミニメモの左上からの割合。消しゴムも、紙の色の太い線として送る。名前は `X-Name`（`encodeURIComponent` した物）。足すだけで、消せない。足すと 200 本を超える時は、どの線も足さず、409 と `memo_full`。足した後の気づき（ミニメモの絵は `sketch`）が返る。履歴は「ミニメモに描いた」（`memo_drawn`）。Discord には知らせない） | `worker/notices.ts` |
 | 「取り組む」の札を付ける・外す | `PUT /api/places/:placeId/notices/:number/work`（決まり「取り組む」。本文は JSON の `{ working }`。`true` で、押した人の名前の札が付く（もう札がある時は、変えない）。`false` で外す（誰でも外せる）。名前は `X-Name`（`encodeURIComponent` した物）。変えた後の気づき（札の名前は `workingBy`。無い時は `null`）が返る。履歴は「取り組み始めた」（`work_started`）・「取り組みをやめた」（`work_stopped`）。Discord には知らせない） | `worker/notices.ts` |
-| 変更の履歴を読む | `GET /api/places/:placeId/history`（新しい順の行 `{ rows }` が返る。行は `kind`（何をしたか）、`noticeNumber`、`versionNumber`、`createdAt`、`createdBy`。行は、場を作る・気づきを置く・答えを置く・「!」を足す・「直す!」を付ける（`fix_added`）・外す（`fix_removed`）・直した画面を足す・最新を取り込む時に、それぞれの受け口が残す。6版より前の `light_on`・`light_off` の行は、`fix_added`・`fix_removed` として返す） | `worker/history.ts` |
+| 変更の履歴を読む | `GET /api/places/:placeId/history`（新しい順の行 `{ rows }` が返る。行は `kind`（何をしたか）、`noticeNumber`、`versionNumber`、`createdAt`、`createdBy`。行は、場を作る・気づきを置く・返信を置く・「!」を足す・ミニメモに描く（`memo_drawn`）・取り組み始める（`work_started`）・取り組みをやめる（`work_stopped`）・解決する（`solved`）・版を足す・最新を取り込む時に、それぞれの受け口が残す。7版より前に残った「直す!」の `fix_added`・`fix_removed` の行も返し、6版より前の `light_on`・`light_off` の行は、`fix_added`・`fix_removed` として返す） | `worker/history.ts` |
 | 版のファイルを読む | `GET /api/places/:placeId/versions/:number/file` | `worker/places.ts` |
-| 直した画面を足す | `POST /api/places/:placeId/versions`（送り方は、場を作る時と同じ。足した版の番号 `number` が返る。足す時に、それまでのいちばん新しい版の気づきが、付いてくるかを決める。「最新を取り込む」も、この受け口に、GitHub から取り込む時と同じ `X-Github-*` を添えて送る。出どころは、場のいちばん新しい「GitHub から取り込んだ版」と同じ所でないといけない（違う時は、400 と `bad_source`）。中身が前と同じ時は、409 と `unchanged`。履歴は「最新を取り込んだ」（`latest_imported`）） | `worker/places.ts` |
+| 解決にする（版を足す） | `POST /api/places/:placeId/versions`（本文は修正後の画面で、送り方は場を作る時と同じ。解決にする気づきの番号を `X-Solve`（`1,3` の形）、見ていた版を `X-Base-Version` に入れる。版が増えるのは解決の時だけで、`X-Solve` が無い時は 400 と `no_solve`、番号の形が違う・無い気づきの時は 400 と `bad_solve`、見ていた版がいちばん新しくない・もう解決した気づきがある時は 409 と `stale_version`。版を足す・解決にする・気づきが付いてくる・履歴は、D1 にまとめて入れる（途中で失敗した時は、何も残らない）。足した版の番号 `number` が返る。解決していない気づきは、全部、新しい版に出る（HTML で、結び付いた部品が無い時は、前と同じ割合の所）。「最新を取り込む」も、この受け口に、GitHub から取り込む時と同じ `X-Github-*` を添えて送る。出どころは、場のいちばん新しい「GitHub から取り込んだ版」と同じ所でないといけない（違う時は、400 と `bad_source`）。中身が前と同じ時は、409 と `unchanged`。履歴は「最新を取り込んだ」（`latest_imported`）。どちらの時も、解決にした気づきごとに `solved` の行が残る） | `worker/places.ts` |
 | GitHub でログインを始める | `GET /api/github/login`（GitHub の許可の画面へ移す。鍵が無い時は、503 と `github_not_configured`） | `worker/github.ts` |
 | GitHub から戻る | `GET /api/github/callback`（許可された時だけ、ログインした印を、画面の JavaScript から読めないクッキー `github_login` で付ける。どの時も `/github` に戻す） | `worker/github.ts` |
 | GitHub でログインしているか | `GET /api/github/session`（`{ configured, loggedIn }`） | `worker/github.ts` |
@@ -103,3 +104,4 @@
 | リポジトリのブランチ | `GET /api/github/branches?repo=持ち主/名前`（`{ defaultBranch, branches }`） | `worker/github-files.ts` |
 | ブランチの中の、取り込めるファイル | `GET /api/github/files?repo=&branch=`（`{ files, truncated }`。PNG、JPEG、HTML の場所） | `worker/github-files.ts` |
 | GitHub のファイルの中身 | `GET /api/github/file?repo=&branch=&path=`（中身そのもの。端末が地図を測ってから、場を作る道で送る。GitHub から取り込む時は、場を作る時に `X-Github-Repo`・`X-Github-Branch`・`X-Github-Path`（`encodeURIComponent` した物）を添える） | `worker/github-files.ts` |
+| HTML のスクリプトが移った先 | `GET /api/frame-move/…`（決まり「リンクで移る」。枠の中の HTML に足した `<base>` で、相対の行き先がここになる。どの場所でも同じ小さなページを返し、移った先の URL を、枠の外へ `{ moved }` で知らせる。`/` で始まる行き先は画面の `index.html` が開くので、その中の短いスクリプトが同じ知らせを送る） | `worker/frame-move.ts` |
