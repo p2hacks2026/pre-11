@@ -87,3 +87,4 @@
 | 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` が返る） | `worker/places.ts` |
 | 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word }`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
 | 版のファイルを読む | `GET /api/places/:placeId/versions/:number/file` | `worker/places.ts` |
+| 直した画面を足す | `POST /api/places/:placeId/versions`（送り方は、場を作る時と同じ。足した版の番号 `number` が返る） | `worker/places.ts` |

@@ -442,3 +442,21 @@
 .htmlLayer > a {
   pointer-events: auto;
 }
+
+/* 前の版の画面（決まり「直した画面」）。線は描けない */
+.screen.past {
+  cursor: auto;
+}
+
+/* 「直した画面を足す」で出す文 */
+.addMessage {
+  flex-basis: 100%;
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--light);
+  font-size: 0.9rem;
+}
+
+.addMessage:empty {
+  display: none;
+}

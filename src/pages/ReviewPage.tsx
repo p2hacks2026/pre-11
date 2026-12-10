@@ -1,6 +1,6 @@
-import { type ChangeEvent, type PointerEvent, memo, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type PointerEvent, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { type Notice, type Place, placeNotice } from '../api/places.ts'
+import { CreatePlaceError, type Notice, type Place, type Version, addVersion, placeNotice } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
 import { readName } from '../name.ts'
@@ -10,7 +10,8 @@ import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './revi
 import styles from './review-page.module.css'
 import { usePlace } from './use-place.ts'
 import VersionHtml from './VersionHtml.tsx'
-import { HTML_SIZES } from '../../shared/files.ts'
+import { HTML_SIZES, HTML_TYPE, IMAGE_TYPES } from '../../shared/files.ts'
+import { afterAddFailed, beforeAdd, htmlWidthFor } from './review-versions.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
@@ -58,10 +59,10 @@ export const DrawnLine = memo(function DrawnLine({ line }: { line: Line }) {
 export default function ReviewPage() {
   const { placeId } = useParams()
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版と気づきが出る
-  const { place, loading } = usePlace(placeId)
+  const { place, loading, reload } = usePlace(placeId)
 
   // 場ごとに、描く所を作り直す（別の場へ移ったら、前の場の、置く前の線は出さない）
-  return <ReviewView key={placeId ?? ''} placeId={placeId} place={place} loading={loading} />
+  return <ReviewView key={placeId ?? ''} placeId={placeId} place={place} loading={loading} onReload={reload} />
 }
 
 type ReviewViewProps = {
@@ -71,36 +72,50 @@ type ReviewViewProps = {
   place: Place | null
   /** 場を読んでいる間は true */
   loading: boolean
+  /** 場を読み直す（直した画面を足した後） */
+  onReload?: () => void
 }
 
+/** 印1つ。x と y は、版の画面（HTML の版では、中身の高さいっぱいの層）の左上からの割合（%） */
+type Mark = { noticeId: number; lit: boolean; bangs: number; x: number; y: number }
+
+/** HTML の版の時は、その幅（決まり「HTML の置き方」）。画像の版では undefined */
+const htmlWidthOf = (version: Version | undefined) => (version?.kind === 'html' ? (version.htmlWidth ?? 'phone') : undefined)
+
 /** 場を読んだ結果を受け取って、レビューの場を描く */
-export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
+export function ReviewView({ placeId, place, loading, onReload }: ReviewViewProps) {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
 
   const navigate = useNavigate()
-  // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
-  const firstVersion = place?.versions[0]
-  // HTML の版の時は、その幅（決まり「HTML の置き方」）。画像の版では undefined
-  const htmlWidth = firstVersion?.kind === 'html' ? (firstVersion.htmlWidth ?? 'phone') : undefined
+  // 全部の版（古い順）。気づきを置けるのは、いちばん新しい版だけ（決まり「直した画面」）
+  const versions = useMemo(() => place?.versions ?? [], [place])
+  const latest = versions.at(-1)
+  const htmlWidth = htmlWidthOf(latest)
 
   // 置いた気づき（決まり「気づきの置き方」）。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
-  // 線をなぞるたびに描き直すので、置いた気づきが変わった時だけ、作り直す
-  const { shownNotices, placedMarks } = useMemo(() => {
+  // 線をなぞるたびに描き直すので、置いた気づきが変わった時だけ、作り直す。気づきと印は、版ごとに分ける
+  const { allNotices, byVersion } = useMemo(() => {
     const notices = place ? added.reduce(addNotice, place.notices) : []
-    const shown = notices.filter((notice) => notice.versionNumber === firstVersion?.number)
-    // 印は、線のそばに1つ。明かりと「!」の数は、置いたばかりの見た目（決まり「明かり」「「!」を足す」で動かす）
-    const placed = shown.map((notice) => {
+    const grouped = new Map<number, { notices: Notice[]; marks: Mark[] }>()
+    for (const notice of notices) {
+      const group = grouped.get(notice.versionNumber) ?? { notices: [], marks: [] }
+      // 印は、線のそばに1つ。明かりと「!」の数は、置いたばかりの見た目（決まり「明かり」「「!」を足す」で動かす）
       const [x, y] = markPoint(notice.lines)
-      return { noticeId: notice.number, lit: false, bangs: 1, x, y }
-    })
-    return { shownNotices: shown, placedMarks: placed }
-  }, [place, added, firstVersion?.number])
+      group.notices.push(notice)
+      group.marks.push({ noticeId: notice.number, lit: false, bangs: 1, x, y })
+      grouped.set(notice.versionNumber, group)
+    }
+    return { allNotices: notices, byVersion: grouped }
+  }, [place, added])
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
-  const marks = loading ? [] : place ? placedMarks : sampleMarks
-  const litCount = marks.filter((mark) => mark.lit).length
+  const sample = !loading && !place
+  // 場の数は、その場の全部の版を合わせた数（決まり「数」）
+  const allMarks: Mark[] = loading ? [] : place ? [...byVersion.values()].flatMap((group) => group.marks) : sampleMarks
+  const noticeCount = place ? allNotices.length : allMarks.length
+  const litCount = allMarks.filter((mark) => mark.lit).length
 
   // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
   // 置く前の線は、この端末の中だけにある（ほかの端末には、出ない）。
@@ -132,7 +147,7 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
 
   // 版の画像が出るまでは、描けない
   const [shownImage, setShownImage] = useState('')
-  const canDraw = canDrawOn(loading, firstVersion?.fileUrl, shownImage)
+  const canDraw = canDrawOn(loading, latest?.fileUrl, shownImage)
 
   /** 起きた事を draw に渡して、状態を進める。変わったかを返す */
   function send(event: DrawEvent): boolean {
@@ -147,7 +162,7 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   const [message, setMessage] = useState('')
   const placing = useRef(false)
   async function putNotice() {
-    const step = beforePlace({ lines: drawing.current.lines, word, name: readName() ?? '', hasPlace: Boolean(firstVersion), placing: placing.current })
+    const step = beforePlace({ lines: drawing.current.lines, word, name: readName() ?? '', hasPlace: Boolean(latest), placing: placing.current })
     if (step.do === 'none' || !place) return
     if (step.do === 'go') {
       // 名前を入れたら、この場に戻る
@@ -197,40 +212,147 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
     }
   }
 
-  // 画面の上の線と印。HTML の版では、中身と一緒に動く層に置く（決まり「線と画面の位置」）
-  const overlay = (
-    <>
-      <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
-        {marks === sampleMarks && (
-          <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        )}
-        {shownNotices.flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
-        {lines.map((line, index) => (
-          <DrawnLine key={index} line={line} />
+  // 場を開いた時と、版が増えた時は、いちばん新しい版（いちばん右）が見える位置にする（決まり「直した画面」）
+  const board = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const element = board.current
+    if (element && versions.length > 0) element.scrollLeft = element.scrollWidth
+  }, [versions.length])
+
+  // 「直した画面を足す」（決まり「直した画面」）。選んだ時に何をするかの判断は、review-versions.ts にある
+  const versionInput = useRef<HTMLInputElement>(null)
+  const [adding, setAdding] = useState(false)
+  const [addMessage, setAddMessage] = useState('')
+  async function chooseVersion(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null
+    // 同じファイルをもう一度選んでも、選んだことになるように、空にしておく
+    event.target.value = ''
+    if (!file || !place || adding) return
+    const step = beforeAdd(file, readName() ?? '')
+    if (step.do === 'show') {
+      setAddMessage(step.message)
+      return
+    }
+    if (step.do === 'go') {
+      navigate(step.to, { state: { from: placePath } })
+      return
+    }
+    setAdding(true)
+    setAddMessage('')
+    try {
+      await addVersion(place.id, step.file, step.name, htmlWidthFor(versions))
+      // 置く前の線は、前の版の上に描いた物なので、消す
+      drawing.current = noDrawing
+      setShown(noDrawing)
+      onReload?.()
+    } catch (error) {
+      setAddMessage(afterAddFailed(error instanceof CreatePlaceError ? error.reason : 'failed'))
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  /** 版1つ分。いちばん新しい版の画面の上でだけ、線を描ける */
+  function versionCard(version: Version | undefined, isLatest: boolean) {
+    const width = htmlWidthOf(version)
+    const label = `版 ${version?.number ?? 1}`
+    const group = version ? byVersion.get(version.number) : undefined
+    const marks = sample ? sampleMarks : (group?.marks ?? [])
+    const lit = marks.filter((mark) => mark.lit).length
+    // 画面の上の線と印。HTML の版では、中身と一緒に動く層に置く（決まり「線と画面の位置」）
+    const overlay = (
+      <>
+        <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
+          {sample && <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />}
+          {(group?.notices ?? []).flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
+          {isLatest && lines.map((line, index) => <DrawnLine key={index} line={line} />)}
+          {isLatest && current && <DrawnLine line={current} />}
+        </svg>
+        {marks.map((mark) => (
+          <Link
+            key={mark.noticeId}
+            to={`${placePath}/detail/${mark.noticeId}`}
+            className={styles.mark}
+            style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
+            data-part="mark"
+            data-lit={mark.lit}
+            aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
+          >
+            <img src={mark.lit ? markOn : markOff} alt="" />
+            <span className={styles.markNumber} data-part="mark-number">
+              {mark.noticeId}
+            </span>
+            <span className={styles.markBangs} data-part="mark-bangs">
+              !{mark.bangs}
+            </span>
+          </Link>
         ))}
-        {current && <DrawnLine line={current} />}
-      </svg>
-      {marks.map((mark) => (
-        <Link
-          key={mark.noticeId}
-          to={`${placePath}/detail/${mark.noticeId}`}
-          className={styles.mark}
-          style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
-          data-part="mark"
-          data-lit={mark.lit}
-          aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
+      </>
+    )
+    // 前の版の画面では、線を描かない（指やマウスの動きを受け取らない）
+    const drawHandlers = isLatest
+      ? {
+          onPointerDown: startLine,
+          onPointerMove: (event: PointerEvent<HTMLDivElement>) => send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) }),
+          onPointerUp: (event: PointerEvent<HTMLDivElement>) => send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) }),
+          onPointerCancel: (event: PointerEvent<HTMLDivElement>) => send({ type: 'cancel', pointerId: event.pointerId }),
+          onPointerLeave: (event: PointerEvent<HTMLDivElement>) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) }),
+        }
+      : {}
+    return (
+      <article
+        key={version?.number ?? 0}
+        className={isLatest && width === 'phone' ? `${styles.version} ${styles.phoneVersion}` : styles.version}
+        data-part="version"
+        data-latest={isLatest}
+      >
+        <h2 className={styles.versionHeading} data-part="version-heading">
+          <span>{label}</span>
+          <span>{`気づき ${marks.length}`}</span>
+          <span>{`明かり ${lit}`}</span>
+        </h2>
+        <div
+          className={[styles.screen, version ? styles.hasImage : '', mode === 'touch' ? styles.touching : '', isLatest ? '' : styles.past].filter(Boolean).join(' ')}
+          data-mode={mode}
+          // HTML は、選んだ幅より大きくはしない（スマホの幅の HTML を、PC で大きく伸ばさない）
+          style={width ? { maxWidth: HTML_SIZES[width].width } : undefined}
+          data-part="version-screen"
+          role="group"
+          aria-label={`${label} の画面`}
+          {...drawHandlers}
         >
-          <img src={mark.lit ? markOn : markOff} alt="" />
-          <span className={styles.markNumber} data-part="mark-number">
-            {mark.noticeId}
-          </span>
-          <span className={styles.markBangs} data-part="mark-bangs">
-            !{mark.bangs}
-          </span>
-        </Link>
-      ))}
-    </>
-  )
+          {version && width && (
+            <VersionHtml
+              src={version.fileUrl}
+              width={width}
+              title={`${label} の画面（${version.fileName}）`}
+              touchable={mode === 'touch'}
+              resetKey={resetKey}
+              onLoad={() => {
+                if (isLatest) setShownImage(version.fileUrl)
+              }}
+              layerRef={isLatest ? layer : undefined}
+            >
+              {overlay}
+            </VersionHtml>
+          )}
+          {version && !width && (
+            <img
+              className={styles.image}
+              src={version.fileUrl}
+              alt={`${label} の画面（${version.fileName}）`}
+              data-part="version-image"
+              draggable={false}
+              onLoad={() => {
+                if (isLatest) setShownImage(version.fileUrl)
+              }}
+            />
+          )}
+          {!width && overlay}
+        </div>
+      </article>
+    )
+  }
 
   return (
     <main data-screen="review" className={styles.page}>
@@ -251,7 +373,7 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
         <dl className={styles.counts}>
           <div>
             <dt>気づきの数</dt>
-            <dd data-part="notice-count">{marks.length}</dd>
+            <dd data-part="notice-count">{noticeCount}</dd>
           </div>
           <div>
             <dt>明かりが点いた数</dt>
@@ -269,53 +391,19 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
           <Link to={`${placePath}/history`} className={styles.linkButton} data-part="history">
             変更の履歴
           </Link>
-          <button type="button" data-part="add-version">
+          <button type="button" data-part="add-version" onClick={() => versionInput.current?.click()} disabled={!place || adding}>
             直した画面を足す
           </button>
+          <input ref={versionInput} type="file" accept={`${IMAGE_TYPES.join(',')},${HTML_TYPE},.html,.htm`} hidden data-part="version-file" onChange={chooseVersion} />
         </div>
+        <p className={styles.addMessage} role="status" data-part="add-version-message">
+          {addMessage}
+        </p>
       </section>
 
-      {/* 版が、古い順に、左から横に並ぶ面。この Issue では、版1つ分の置き場所まで */}
-      <section className={styles.board} aria-label="版が並ぶ面" data-part="board">
-        <article className={htmlWidth === 'phone' ? `${styles.version} ${styles.phoneVersion}` : styles.version} data-part="version">
-          <h2 className={styles.versionHeading} data-part="version-heading">
-            <span>版 1</span>
-            <span>{`気づき ${marks.length}`}</span>
-            <span>{`明かり ${litCount}`}</span>
-          </h2>
-          <div
-            className={[styles.screen, firstVersion ? styles.hasImage : '', mode === 'touch' ? styles.touching : ''].filter(Boolean).join(' ')}
-            data-mode={mode}
-            // HTML は、選んだ幅より大きくはしない（スマホの幅の HTML を、PC で大きく伸ばさない）
-            style={htmlWidth ? { maxWidth: HTML_SIZES[htmlWidth].width } : undefined}
-            data-part="version-screen"
-            role="group"
-            aria-label="版 1 の画面"
-            onPointerDown={startLine}
-            onPointerMove={(event) => send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) })}
-            onPointerUp={(event) => send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) })}
-            onPointerCancel={(event) => send({ type: 'cancel', pointerId: event.pointerId })}
-            onPointerLeave={(event) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) })}
-          >
-            {firstVersion && htmlWidth && (
-              <VersionHtml
-                src={firstVersion.fileUrl}
-                width={htmlWidth}
-                title={`版 1 の画面（${firstVersion.fileName}）`}
-                touchable={mode === 'touch'}
-                resetKey={resetKey}
-                onLoad={() => setShownImage(firstVersion.fileUrl)}
-                layerRef={layer}
-              >
-                {overlay}
-              </VersionHtml>
-            )}
-            {firstVersion && !htmlWidth && (
-              <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
-            )}
-            {!htmlWidth && overlay}
-          </div>
-        </article>
+      {/* 版が、古い順に、左から横に並ぶ面（決まり「直した画面」）。新しい版は、いちばん右 */}
+      <section ref={board} className={styles.board} aria-label="版が並ぶ面" data-part="board">
+        {place ? versions.map((version, index) => versionCard(version, index === versions.length - 1)) : versionCard(undefined, true)}
       </section>
 
       {/* 道具の帯。絵のとおり、下の中央に置き、面を送っても見える */}

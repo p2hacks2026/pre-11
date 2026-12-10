@@ -22,8 +22,8 @@ type Props = {
   resetKey: number
   /** HTML が読めて、描けるようになった時（読み直した時も、そのたびに呼ぶ）。読めなかった時は呼ばない */
   onLoad: () => void
-  /** 中身の高さいっぱいの層。線と印の位置は、この層の中の割合で決める */
-  layerRef: Ref<HTMLDivElement>
+  /** 中身の高さいっぱいの層。線と印の位置は、この層の中の割合で決める（描ける版だけが渡す） */
+  layerRef?: Ref<HTMLDivElement>
   /** 層に置く物（線と印） */
   children: ReactNode
 }
