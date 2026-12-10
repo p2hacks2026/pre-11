@@ -9,7 +9,7 @@ import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
-// HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせを出す動きは、決まり「Discord への知らせ」の Issue で付ける。
+// HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせ先を入れて作ると、決まり「Discord への知らせ」で、知らせが出る。
 
 export default function NewPage() {
   const navigate = useNavigate()
@@ -20,6 +20,8 @@ export default function NewPage() {
   const [file, setFile] = useState<File | null>(null)
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
+  // Discord の知らせ先（決まり「Discord への知らせ」）。入れなくてもよい
+  const [discord, setDiscord] = useState('')
 
   // 送っている途中で、この画面を離れたら、送るのをやめる（後から、勝手にレビューの場へ飛ばないように）
   const sending = useRef<AbortController | null>(null)
@@ -42,7 +44,7 @@ export default function NewPage() {
 
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする
-    const step = beforeCreate(file, readName() ?? '')
+    const step = beforeCreate(file, readName() ?? '', discord)
     if (step.do === 'show') {
       setMessage(step.message)
       return
@@ -57,7 +59,7 @@ export default function NewPage() {
     setCreating(true)
     setMessage('')
     try {
-      const placeId = await createPlace(step.file, step.name, controller.signal, htmlWidth)
+      const placeId = await createPlace(step.file, step.name, controller.signal, htmlWidth, discord)
       if (controller.signal.aborted) return
       navigate(reviewPath(placeId))
     } catch (error) {
@@ -117,7 +119,16 @@ export default function NewPage() {
 
         <label className={styles.field}>
           Discord の知らせ先
-          <input type="text" name="discord" data-part="discord" />
+          <input
+            type="url"
+            name="discord"
+            data-part="discord"
+            placeholder="https://discord.com/api/webhooks/…"
+            autoComplete="off"
+            value={discord}
+            onChange={(event) => setDiscord(event.target.value)}
+            disabled={creating}
+          />
         </label>
 
         <p className={styles.message} role="alert" data-part="message">

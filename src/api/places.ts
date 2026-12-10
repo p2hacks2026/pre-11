@@ -74,7 +74,7 @@ export class CreatePlaceError extends Error {
 }
 
 /** 画面のファイルを送る時のヘッダー（場を作る時と、直した画面を足す時で同じ） */
-function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<string, string> {
+function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord = ''): Record<string, string> {
   return {
     // ブラウザが種類を付けなかった .html も、HTML として送る
     'Content-Type': fileTypeOf(file),
@@ -82,6 +82,8 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<s
     'X-File-Name': encodeURIComponent(file.name),
     'X-Name': encodeURIComponent(name),
     ...(fileTypeOf(file) === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
+    // Discord の知らせ先（場を作る時だけ。入れていない時は、送らない）
+    ...(discord.trim() ? { 'X-Discord-Webhook': encodeURIComponent(discord.trim()) } : {}),
   }
 }
 
@@ -89,8 +91,8 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth): Record<s
  * 送る本文。HTML の時は、端末の中で部品の地図を測り、本文の頭に付ける（決まり「気づきが付いてくる」）。
  * 地図の長さは X-Layout-Length で知らせる。測れなかった時と、地図が上限より大きい時は、ファイルだけを送る（地図の無い版になる）
  */
-async function uploadBody(file: File, name: string, htmlWidth: HtmlWidth): Promise<{ headers: Record<string, string>; body: Blob }> {
-  const headers = uploadHeaders(file, name, htmlWidth)
+async function uploadBody(file: File, name: string, htmlWidth: HtmlWidth, discord = ''): Promise<{ headers: Record<string, string>; body: Blob }> {
+  const headers = uploadHeaders(file, name, htmlWidth, discord)
   const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
@@ -98,9 +100,9 @@ async function uploadBody(file: File, name: string, htmlWidth: HtmlWidth): Promi
   return { headers: { ...headers, 'X-Layout-Length': String(head.byteLength) }, body: new Blob([head, file]) }
 }
 
-/** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅 */
-export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone'): Promise<string> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth)
+/** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい） */
+export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone', discord = ''): Promise<string> {
+  const { headers, body } = await uploadBody(file, name, htmlWidth, discord)
   const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')

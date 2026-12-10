@@ -2,6 +2,8 @@ import { HTML_HEAD_BYTES, HTML_SIZES, HTML_TYPE, IMAGE_HEAD_BYTES, IMAGE_TYPES, 
 import { type Layout, MAX_LAYOUT_BYTES, checkLayout } from '../shared/layout.ts'
 import { NOTICE_STATE_SQL, followStatements, listNotices } from './notices.ts'
 import { historyStatement, recordHistory } from './history.ts'
+import { isDiscordWebhook } from '../shared/discord.ts'
+import { notifyDiscord } from './discord.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
@@ -188,6 +190,9 @@ function versionValues(upload: Upload, key: string, now: string, layout: Layout 
 export async function createPlace(request: Request, env: Env): Promise<Response> {
   const upload = readUpload(request)
   if (upload instanceof Response) return upload
+  // Discord の知らせ先（決まり「Discord への知らせ」）。入れていない時は、空。形が違う時は、断る
+  const discord = readHeader(request, 'X-Discord-Webhook')
+  if (discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
 
   const layout = await takeLayout(upload)
   if (layout instanceof Response) return layout
@@ -201,7 +206,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   try {
     await env.DB.batch([
       // 合言葉は、場を作った時に決まる（決まり「場の URL と合言葉」）
-      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password) VALUES (?, ?, ?, ?)').bind(placeId, now, upload.createdBy, newPassword()),
+      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password, discord_webhook) VALUES (?, ?, ?, ?, ?)').bind(placeId, now, upload.createdBy, newPassword(), discord || null),
       env.DB.prepare(
         'INSERT INTO versions (place_id, number, kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).bind(placeId, ...versionValues(upload, key, now, layout)),
@@ -213,6 +218,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
     await env.FILES.delete(key)
     throw error
   }
+  await notifyDiscord(env, request, placeId, { kind: 'place_created', by: upload.createdBy })
   return Response.json({ placeId }, { status: 201 })
 }
 
@@ -279,6 +285,7 @@ export async function addVersion(placeId: string, request: Request, env: Env): P
   }
   // 変更の履歴に「直した画面を足した」を残す（決まり「変更の履歴」。版ができた後なので、ファイルは片付けない）
   await recordHistory(env, placeId, { kind: 'version_added', version: number, at: now, by: upload.createdBy })
+  await notifyDiscord(env, request, placeId, { kind: 'version_added', by: upload.createdBy, version: number })
   return Response.json({ number }, { status: 201 })
 }
 

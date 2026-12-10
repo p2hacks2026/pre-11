@@ -91,3 +91,18 @@ describe('場を作った後（決まり「場の作り方」）', () => {
     }
   })
 })
+
+describe('Discord の知らせ先（決まり「Discord への知らせ」）', () => {
+  const hook = 'https://discord.com/api/webhooks/123/test-token'
+
+  it('入れていない時と、Discord の Webhook の形の時は、そのまま場を作る', () => {
+    expect(beforeCreate(png, '見る人', '')).toEqual({ do: 'send', file: png, name: '見る人' })
+    expect(beforeCreate(png, '見る人', `  ${hook} `)).toEqual({ do: 'send', file: png, name: '見る人' })
+  })
+
+  it('形が違う時は、送らずに、文を出す。Worker に断られた時も、同じ文を出し、選んだ物は残す', () => {
+    const shown = beforeCreate(png, '見る人', 'https://example.com/hook')
+    expect(shown).toEqual({ do: 'show', message: expect.stringContaining('Webhook') })
+    expect(afterFailed('bad_discord')).toEqual({ message: expect.stringContaining('Webhook'), keepFile: true })
+  })
+})

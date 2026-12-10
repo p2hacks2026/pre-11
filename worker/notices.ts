@@ -1,6 +1,7 @@
 import { type Move, type VersionShape, composeMoves, followNotice, moveLines, stay } from '../shared/follow.ts'
 import { type Part, checkLayout } from '../shared/layout.ts'
 import { type Line, MAX_NOTICE_BYTES, checkAnswer, checkNotice } from '../shared/notices.ts'
+import { notifyDiscord } from './discord.ts'
 import { recordHistory } from './history.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
@@ -165,6 +166,7 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
   if (!row) return refuse(409, 'stale_version')
   // 変更の履歴に「気づきを置いた」を残す（決まり「変更の履歴」）
   await recordHistory(env, placeId, { kind: 'notice_placed', notice: row.number, at: row.created_at, by: row.created_by })
+  await notifyDiscord(env, request, placeId, { kind: 'notice_placed', by: createdBy, notice: row.number })
   return Response.json(toData(row), { status: 201 })
 }
 
@@ -326,6 +328,7 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   if (!row) return refuse(409, 'stale_version')
   // 変更の履歴に「答えを置いた」を残す（決まり「変更の履歴」）
   await recordHistory(env, placeId, { kind: 'answer_placed', notice: noticeNumber, at: now, by: createdBy })
+  await notifyDiscord(env, request, placeId, { kind: 'answer_placed', by: createdBy, notice: noticeNumber })
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
   return Response.json(notice, { status: 201 })
@@ -363,6 +366,8 @@ export async function setLight(placeId: string, noticeNumber: number, request: R
   if (changed) {
     // 変更の履歴に「明かりを点けた」か「明かりを消した」を残す（決まり「変更の履歴」）
     await recordHistory(env, placeId, { kind: lit ? 'light_on' : 'light_off', notice: noticeNumber, at: new Date().toISOString(), by: name })
+    // 点けた時だけ知らせる（消した時は、知らせない）
+    if (lit) await notifyDiscord(env, request, placeId, { kind: 'light_on', by: name, notice: noticeNumber })
   }
   // 「!」の数も入れて返す。気づきが無い時は、断る
   const notice = await readNotice(placeId, noticeNumber, env)
