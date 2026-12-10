@@ -97,23 +97,15 @@ describe('決まり「タブ」（受け口）', () => {
     expect((await tabsOf(env, placeId)).map((tab) => tab.placeId)).toEqual([a, b])
   })
 
-  it('タブには、その場の、解決していない気づきの数が出る（「直す!」が付いた気づきは、解決した物として数えない）', async () => {
-    const { env } = fakeEnv()
+  it('タブには、その場の、解決していない気づきの数が出る（解決した気づきは、数えない）', async () => {
+    const { env, DB } = fakeEnv()
     const a = await newPlace(env, 'a.html')
     const b = await newPlace(env, 'b.html', { 'X-From-Place': a })
     expect((await handle(notice(b), env)).status).toBe(201)
     expect((await handle(notice(b), env)).status).toBe(201)
     expect((await tabsOf(env, a)).map((tab) => tab.open)).toEqual([0, 2])
-    const text = JSON.stringify({ fixed: true })
-    const fixed = await handle(
-      new Request(`${base}/${b}/notices/1/fix`, {
-        method: 'PUT',
-        body: text,
-        headers: { 'Content-Type': 'application/json', 'Content-Length': String(text.length), 'X-Name': encodeURIComponent('直す人') },
-      }),
-      env,
-    )
-    expect(fixed.status).toBe(200)
+    // 解決した形にする（解決の受け口は solve.test.ts）
+    DB.run(`UPDATE notices SET lit = 1 WHERE place_id = '${b}' AND number = 1`)
     expect((await tabsOf(env, a)).map((tab) => tab.open)).toEqual([0, 1])
   })
 
