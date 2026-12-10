@@ -1,4 +1,4 @@
-import { type PointerEvent, memo, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type PointerEvent, memo, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { type Notice, type Place, placeNotice } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
@@ -112,6 +112,24 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   // 色と太さは、最初に選ばれている物。選べるようにするのは、決まり「ペン」
   const pen = { color: penColors[0].color, width: penWidths[0].width }
 
+  // 「描く」と「触る」（決まり「描くと触る」）。「触る」の時は、線は出ず、なぞると面が送られ、HTML の中を押せる。
+  // 「触る」から「描く」に切り替えると、HTML を最初の状態に戻す（読み直す）。送った位置は、そのまま残る
+  const [mode, setMode] = useState<'draw' | 'touch'>('draw')
+  const [resetKey, setResetKey] = useState(0)
+  function chooseMode(event: ChangeEvent<HTMLInputElement>) {
+    const next = event.target.value === 'touch' ? 'touch' : 'draw'
+    if (next === mode) return
+    // なぞっている途中の線は、そこでやめる（別の指で切り替えた時に、「触る」の間も線が伸びないように）
+    const stroke = drawing.current.stroke
+    if (stroke) send({ type: 'cancel', pointerId: stroke.pointerId })
+    if (next === 'draw') {
+      setResetKey((key) => key + 1)
+      // HTML は、読み直し終わるまで描けない（最初の状態に戻る前の画面に、線を置かないように）
+      if (htmlWidth) setShownImage('')
+    }
+    setMode(next)
+  }
+
   // 版の画像が出るまでは、描けない
   const [shownImage, setShownImage] = useState('')
   const canDraw = canDrawOn(loading, firstVersion?.fileUrl, shownImage)
@@ -153,9 +171,13 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
     }
   }
 
-  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
+  // HTML の版の、中身の高さいっぱいの層。線の位置は、この層の中の割合で決める（画像の版では、画面そのもの）
+  const layer = useRef<HTMLDivElement>(null)
+  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, (layer.current ?? event.currentTarget).getBoundingClientRect())
 
   function startLine(event: PointerEvent<HTMLDivElement>) {
+    // 「触る」の時は、線を出さない
+    if (mode === 'touch') return
     const started = send({
       type: 'down',
       pointerId: event.pointerId,
@@ -174,6 +196,41 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
       send({ type: 'captureFailed', pointerId: event.pointerId })
     }
   }
+
+  // 画面の上の線と印。HTML の版では、中身と一緒に動く層に置く（決まり「線と画面の位置」）
+  const overlay = (
+    <>
+      <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
+        {marks === sampleMarks && (
+          <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        )}
+        {shownNotices.flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
+        {lines.map((line, index) => (
+          <DrawnLine key={index} line={line} />
+        ))}
+        {current && <DrawnLine line={current} />}
+      </svg>
+      {marks.map((mark) => (
+        <Link
+          key={mark.noticeId}
+          to={`${placePath}/detail/${mark.noticeId}`}
+          className={styles.mark}
+          style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
+          data-part="mark"
+          data-lit={mark.lit}
+          aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
+        >
+          <img src={mark.lit ? markOn : markOff} alt="" />
+          <span className={styles.markNumber} data-part="mark-number">
+            {mark.noticeId}
+          </span>
+          <span className={styles.markBangs} data-part="mark-bangs">
+            !{mark.bangs}
+          </span>
+        </Link>
+      ))}
+    </>
+  )
 
   return (
     <main data-screen="review" className={styles.page}>
@@ -227,7 +284,8 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
             <span>{`明かり ${litCount}`}</span>
           </h2>
           <div
-            className={firstVersion ? `${styles.screen} ${styles.hasImage}` : styles.screen}
+            className={[styles.screen, firstVersion ? styles.hasImage : '', mode === 'touch' ? styles.touching : ''].filter(Boolean).join(' ')}
+            data-mode={mode}
             // HTML は、選んだ幅より大きくはしない（スマホの幅の HTML を、PC で大きく伸ばさない）
             style={htmlWidth ? { maxWidth: HTML_SIZES[htmlWidth].width } : undefined}
             data-part="version-screen"
@@ -240,40 +298,22 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
             onPointerLeave={(event) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) })}
           >
             {firstVersion && htmlWidth && (
-              <VersionHtml src={firstVersion.fileUrl} width={htmlWidth} title={`版 1 の画面（${firstVersion.fileName}）`} onLoad={() => setShownImage(firstVersion.fileUrl)} />
+              <VersionHtml
+                src={firstVersion.fileUrl}
+                width={htmlWidth}
+                title={`版 1 の画面（${firstVersion.fileName}）`}
+                touchable={mode === 'touch'}
+                resetKey={resetKey}
+                onLoad={() => setShownImage(firstVersion.fileUrl)}
+                layerRef={layer}
+              >
+                {overlay}
+              </VersionHtml>
             )}
             {firstVersion && !htmlWidth && (
               <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
             )}
-            <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
-              {marks === sampleMarks && (
-                <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
-              )}
-              {shownNotices.flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
-              {lines.map((line, index) => (
-                <DrawnLine key={index} line={line} />
-              ))}
-              {current && <DrawnLine line={current} />}
-            </svg>
-            {marks.map((mark) => (
-              <Link
-                key={mark.noticeId}
-                to={`${placePath}/detail/${mark.noticeId}`}
-                className={styles.mark}
-                style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
-                data-part="mark"
-                data-lit={mark.lit}
-                aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
-              >
-                <img src={mark.lit ? markOn : markOff} alt="" />
-                <span className={styles.markNumber} data-part="mark-number">
-                  {mark.noticeId}
-                </span>
-                <span className={styles.markBangs} data-part="mark-bangs">
-                  !{mark.bangs}
-                </span>
-              </Link>
-            ))}
+            {!htmlWidth && overlay}
           </div>
         </article>
       </section>
@@ -284,11 +324,11 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
           <fieldset className={styles.group} data-part="mode">
             <legend>描くと触る</legend>
             <label>
-              <input type="radio" name="mode" value="draw" defaultChecked />
+              <input type="radio" name="mode" value="draw" checked={mode === 'draw'} onChange={chooseMode} />
               描く
             </label>
             <label>
-              <input type="radio" name="mode" value="touch" />
+              <input type="radio" name="mode" value="touch" checked={mode === 'touch'} onChange={chooseMode} />
               触る
             </label>
           </fieldset>
