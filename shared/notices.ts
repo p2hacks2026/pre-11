@@ -1,0 +1,62 @@
+// 画面（src/）と Worker（worker/）の両方で使う、気づきの決まり（決まり「気づきの置き方」「一言」）。
+
+/** 点。版の画面の左上からの、幅と高さの割合（%）。どの端末でも、画面の中身の同じ所に重なる */
+export type Point = [x: number, y: number]
+
+/** 線1本。色と太さは、描いた時の物を持つ（後から色や太さを変えても、前の線は変わらない） */
+export type Line = {
+  color: string
+  /** 太さ（画面の上での px） */
+  width: number
+  points: Point[]
+}
+
+/** 一言は、100文字まで。無くてもよい */
+export const WORD_MAX_LENGTH = 100
+
+/** 気づき1つを置く時に送る物の大きさの上限（線の点が、とても多い時に断るため） */
+export const MAX_NOTICE_BYTES = 1_000_000
+
+/** 線の太さの上限（ペンの太さより、十分に大きい値） */
+const MAX_LINE_WIDTH = 50
+
+/** 置く気づき。置く前の線の全部と、一言 */
+export type NoticeInput = { lines: Line[]; word: string }
+
+/**
+ * 置く気づきを確かめる。通る時は、余分な物を除いた形を返す。
+ * 断る時の語: bad_notice（形が違う）、no_lines（線が1本も無い）、word_too_long（一言が長すぎる）
+ */
+export function checkNotice(value: unknown): { ok: true; notice: NoticeInput } | { ok: false; error: string } {
+  if (typeof value !== 'object' || value === null) return { ok: false, error: 'bad_notice' }
+  const { lines, word = '' } = value as { lines?: unknown; word?: unknown }
+  if (!Array.isArray(lines) || typeof word !== 'string') return { ok: false, error: 'bad_notice' }
+  const checked: Line[] = []
+  for (const line of lines) {
+    const one = checkLine(line)
+    if (!one) return { ok: false, error: 'bad_notice' }
+    checked.push(one)
+  }
+  if (checked.length === 0) return { ok: false, error: 'no_lines' }
+  const trimmed = word.trim()
+  // 文字の数は、見た目の1文字に近い数え方（絵文字を2と数えない）。一言の欄で入れられる一言は、必ず通る
+  if ([...trimmed].length > WORD_MAX_LENGTH) return { ok: false, error: 'word_too_long' }
+  return { ok: true, notice: { lines: checked, word: trimmed } }
+}
+
+const isPercent = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+
+function checkLine(value: unknown): Line | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { color, width, points } = value as { color?: unknown; width?: unknown; points?: unknown }
+  if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) return null
+  if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0 || width > MAX_LINE_WIDTH) return null
+  // なぞらずに、押しただけの物（点が1つ）は、線にしない（決まり「線の描き方」と同じ）
+  if (!Array.isArray(points) || points.length < 2) return null
+  const checked: Point[] = []
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length !== 2 || !isPercent(point[0]) || !isPercent(point[1])) return null
+    checked.push([point[0], point[1]])
+  }
+  return { color, width, points: checked }
+}

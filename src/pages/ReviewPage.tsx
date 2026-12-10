@@ -1,15 +1,18 @@
-import { type PointerEvent, memo, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { type Place, fetchPlace } from '../api/places.ts'
+import { type PointerEvent, memo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { type Notice, type Place, placeNotice } from '../api/places.ts'
 import markOff from '../../design/mark-off.png'
 import markOn from '../../design/mark-on.png'
+import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { type DrawEvent, type Drawing, type Line, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
+import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './review-notices.ts'
 import styles from './review-page.module.css'
+import { usePlace } from './use-place.ts'
 
 // 画面「レビューの場」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
-// 下の数と印と線は、置き場所が見えるようにするための見本。本物は、それぞれの決まりの Issue で出す。
+// 下の見本の数と印と線は、場が無い時に、置き場所が見えるようにするための物。本物の場では、置いた気づきを出す。
 
 // ペンの色は6つ、太さは3つ（色と名前は仮）
 const penColors = [
@@ -52,28 +55,8 @@ export const DrawnLine = memo(function DrawnLine({ line }: { line: Line }) {
 // 描く所は、受け取った物を出すだけなので、「何が出るか」をテストで確かめられる。
 export default function ReviewPage() {
   const { placeId } = useParams()
-
-  // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版が出る
-  const [loaded, setLoaded] = useState<{ placeId: string; place: Place | null } | null>(null)
-  useEffect(() => {
-    let current = true
-    if (placeId) {
-      fetchPlace(placeId)
-        .then((found) => {
-          if (current) setLoaded({ placeId, place: found })
-        })
-        .catch(() => {
-          // 読めなかった時は、場が無い時と同じ出し方
-          if (current) setLoaded({ placeId, place: null })
-        })
-    }
-    return () => {
-      current = false
-    }
-  }, [placeId])
-  // 別の場へ移った直後は、前の場の版を出さない
-  const place = loaded && loaded.placeId === placeId ? loaded.place : null
-  const loading = typeof window !== 'undefined' && Boolean(placeId) && loaded?.placeId !== placeId
+  // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版と気づきが出る
+  const { place, loading } = usePlace(placeId)
 
   // 場ごとに、描く所を作り直す（別の場へ移ったら、前の場の、置く前の線は出さない）
   return <ReviewView key={placeId ?? ''} placeId={placeId} place={place} loading={loading} />
@@ -94,10 +77,21 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
 
+  const navigate = useNavigate()
   // この Issue では、1つ目の版だけを出す（版が2つ以上の時の並びは、決まり「直した画面」）
   const firstVersion = place?.versions[0]
+
+  // 置いた気づき（決まり「気づきの置き方」）。開いた時に読んだ物に、この画面で置いた物を足す
+  const [added, setAdded] = useState<Notice[]>([])
+  const notices = place ? added.reduce(addNotice, place.notices) : []
+  const shownNotices = notices.filter((notice) => notice.versionNumber === firstVersion?.number)
+  // 印は、線のそばに1つ。明かりと「!」の数は、置いたばかりの見た目（決まり「明かり」「「!」を足す」で動かす）
+  const placedMarks = shownNotices.map((notice) => {
+    const [x, y] = markPoint(notice.lines)
+    return { noticeId: notice.number, lit: false, bangs: 1, x, y }
+  })
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
-  const marks = loading || place ? [] : sampleMarks
+  const marks = loading ? [] : place ? placedMarks : sampleMarks
   const litCount = marks.filter((mark) => mark.lit).length
 
   // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
@@ -122,6 +116,35 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
     setShown(next)
     return true
   }
+  // 「気づきとして置く」。押した時に何をするかの判断は、review-notices.ts にある
+  const [word, setWord] = useState('')
+  const [message, setMessage] = useState('')
+  const placing = useRef(false)
+  async function putNotice() {
+    const step = beforePlace({ lines: drawing.current.lines, word, name: readName() ?? '', hasPlace: Boolean(firstVersion), placing: placing.current })
+    if (step.do === 'none' || !place) return
+    if (step.do === 'go') {
+      // 名前を入れたら、この場に戻る
+      navigate(step.to, { state: { from: placePath } })
+      return
+    }
+    placing.current = true
+    setMessage('')
+    try {
+      const notice = await placeNotice(place.id, step.notice, step.name)
+      setAdded((list) => addNotice(list, notice))
+      // 置いた線は、置く前の線から除く。一言の欄は、送った時のままなら、空にする
+      drawing.current = afterPlaced(drawing.current, step.notice.lines)
+      setShown(drawing.current)
+      setWord((current) => (current.trim() === step.notice.word ? '' : current))
+    } catch {
+      // 置けなかった時は、線と一言を残して、もう一度押せるようにする
+      setMessage(messages.failed)
+    } finally {
+      placing.current = false
+    }
+  }
+
   const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
 
   function startLine(event: PointerEvent<HTMLDivElement>) {
@@ -236,9 +259,10 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
               <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
             )}
             <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
-              {marks.length > 0 && (
+              {marks === sampleMarks && (
                 <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
               )}
+              {shownNotices.flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
               {lines.map((line, index) => (
                 <DrawnLine key={index} line={line} />
               ))}
@@ -270,11 +294,14 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
       <section className={styles.actions} aria-label="気づきを置く">
         <label className={styles.word}>
           一言
-          <input type="text" name="word" data-part="word" maxLength={wordMaxLength} />
+          <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={word} onChange={(event) => setWord(event.target.value)} />
         </label>
-        <button type="button" data-part="place-notice">
+        <button type="button" data-part="place-notice" onClick={putNotice}>
           気づきとして置く
         </button>
+        <p className={styles.message} role="alert" data-part="notice-message">
+          {message}
+        </p>
         <button type="button" data-part="add-version">
           直した画面を足す
         </button>

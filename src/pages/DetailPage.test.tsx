@@ -1,7 +1,9 @@
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import type { Place } from '../api/places.ts'
 import App from '../App.tsx'
+import { DetailView } from './DetailPage.tsx'
 
 const render = (path: string) =>
   renderToString(
@@ -46,5 +48,62 @@ describe('画面「気づきの詳細」', () => {
 
   it('場の番号に # が入っていても、「閉じる」の行き先が壊れない', () => {
     expect(render('/review/a%23b/detail/1')).toContain('href="/review/a%23b"')
+  })
+})
+
+// 場を読んだ結果ごとに、何が出るか（決まり「気づきの置き方」）
+describe('気づきの詳細に出る物（場を読んだ結果ごと）', () => {
+  const place: Place = {
+    id: 'abc123',
+    createdAt: '2026-12-09T00:00:00.000Z',
+    createdBy: '作る人',
+    versions: [
+      { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '作る人' },
+    ],
+    notices: [
+      { number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '端が切れている', createdAt: '', createdBy: '見る人' },
+      { number: 2, versionNumber: 1, lines: [{ color: '#1e88e5', width: 5, points: [[50, 60], [70, 80]] }], word: '', createdAt: '', createdBy: '見る人' },
+    ],
+  }
+  const view = (props: { noticeId: string; place: Place | null; loading: boolean }) =>
+    renderToString(
+      <StaticRouter location={`/review/abc123/detail/${props.noticeId}`}>
+        <DetailView placeId="abc123" {...props} />
+      </StaticRouter>,
+    )
+  const countIn = (text: string, part: string) => text.split(`data-part="${part}"`).length - 1
+
+  it('置いた気づきの、版の画面（1つ）と、その上の線、番号、一言が出る', () => {
+    const shown = view({ noticeId: '1', place, loading: false })
+    expect(countIn(shown, 'version')).toBe(1)
+    expect(shown).toContain('版 1')
+    expect(shown).toContain('src="/api/places/abc123/versions/1/file"')
+    expect(countIn(shown, 'line')).toBe(1)
+    expect(shown).toContain('points="10,20 30,40"')
+    expect(shown).toContain('気づき 1')
+    expect(shown).toMatch(/data-part="notice-word"[^>]*>端が切れている</)
+    expect(shown).not.toContain('<ellipse')
+    expect(shown).not.toContain('（気づきの一言）')
+  })
+
+  it('一言が無い気づきは、一言の所が空', () => {
+    const shown = view({ noticeId: '2', place, loading: false })
+    expect(shown).toMatch(/data-part="notice-word"[^>]*><\/p>/)
+    expect(shown).toContain('points="50,60 70,80"')
+  })
+
+  it('#19 でやらない所（置いた人、「!」の数、明かり、答え）は、見本のまま出る', () => {
+    const shown = view({ noticeId: '1', place, loading: false })
+    for (const part of ['notice-author', 'bang-count', 'add-bang', 'answers', 'draw-answer', 'place-answer']) {
+      expect(countIn(shown, part), part).toBe(1)
+    }
+    expect(countIn(shown, 'light-on') + countIn(shown, 'light-off')).toBe(1)
+  })
+
+  it('無い気づきと、読んでいる間は、版も一言も出さない', () => {
+    for (const shown of [view({ noticeId: '9', place, loading: false }), view({ noticeId: '1', place: null, loading: true })]) {
+      expect(countIn(shown, 'version')).toBe(0)
+      expect(shown).toMatch(/data-part="notice-word"[^>]*><\/p>/)
+    }
   })
 })

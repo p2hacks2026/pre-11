@@ -1,15 +1,8 @@
+import type { Line, Point } from '../../shared/notices.ts'
+
 // レビューの場の、画面の上の線（決まり「線の描き方」）。
-
-/** 点。版の画面の左上からの、幅と高さの割合（%）。どの端末でも、画面の中身の同じ所に重なる */
-export type Point = [x: number, y: number]
-
-/** 線1本。色と太さは、描いた時の物を持つ（後から色や太さを変えても、前の線は変わらない） */
-export type Line = {
-  color: string
-  /** 太さ（画面の上での px） */
-  width: number
-  points: Point[]
-}
+// 点と線の形は、置いた気づきとして Worker にも送るので、shared/notices.ts にある。
+export type { Line, Point }
 
 type Box = { left: number; top: number; width: number; height: number }
 

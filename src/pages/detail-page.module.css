@@ -72,6 +72,17 @@
   background: #fff;
 }
 
+/* 版の画像がある時は、画像の形に合わせる */
+.hasImage {
+  aspect-ratio: auto;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .lines {
   position: absolute;
   inset: 0;
