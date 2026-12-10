@@ -3,7 +3,7 @@ import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { hasBanged, latestReplyLine, replyText } from './card-talk.ts'
 import styles from './card-talk.module.css'
-import Sketch from './Sketch.tsx'
+import { MemoPicture } from './MiniMemo.tsx'
 import type { CardTalk } from './use-card-talk.ts'
 
 // カードの「たしかに」「へんしん」「ひろげる」の部品（決まり「気づきのカード」）。
@@ -53,9 +53,11 @@ export function CardTalkBody({ notice, talk }: Props) {
   }
   return (
     <div className={styles.expanded} data-part="card-expanded" tabIndex={0} role="group" aria-label={`気づき ${notice.number} の絵と返信`}>
-      <div className={styles.sketch}>
-        <Sketch lines={notice.sketch ?? []} label={`気づき ${notice.number} の絵`} />
-      </div>
+      {(notice.sketch ?? []).length > 0 && (
+        <div className={styles.sketch}>
+          <MemoPicture lines={notice.sketch ?? []} label={`気づき ${notice.number} のミニメモの絵`} />
+        </div>
+      )}
       <ol className={styles.replies} data-part="card-replies">
         {notice.answers.map((answer) => (
           <li key={answer.number} data-part="card-reply-item">

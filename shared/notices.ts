@@ -23,6 +23,24 @@ const MAX_LINE_WIDTH = 50
 /** 置く気づき。置く前の線の全部と、一言と、ミニスペースの絵（決まり「ミニスペース」。点は、ミニスペースの左上からの割合。無い時は []） */
 export type NoticeInput = { lines: Line[]; word: string; sketch: Line[] }
 
+/** ミニメモの線の数の上限（決まり「ミニメモ」）。1つのミニメモに、200本まで */
+export const MEMO_MAX_LINES = 200
+
+/** ミニメモに描き足せる、気づき1行の大きさの上限（線・一言・絵の合計。線の点が、とても多い時に、表の1行に入りきらなくならないように） */
+export const MEMO_MAX_BYTES = 1_500_000
+
+/**
+ * ミニメモに足す線を確かめる（決まり「ミニメモ」）。本文は { lines }。点は、ミニメモの左上からの、幅と高さの割合（%）。
+ * 消しゴムも、紙の色の太い線として、同じ形で送る。断る時の語: bad_memo（形が違う）、no_lines（線が1本も無い）
+ */
+export function checkMemo(value: unknown): { ok: true; lines: Line[] } | { ok: false; error: string } {
+  if (typeof value !== 'object' || value === null) return { ok: false, error: 'bad_memo' }
+  const checked = checkLines((value as { lines?: unknown }).lines)
+  if (!checked) return { ok: false, error: 'bad_memo' }
+  if (checked.length === 0) return { ok: false, error: 'no_lines' }
+  return { ok: true, lines: checked }
+}
+
 /** 置く返信（決まり「返信」）。一言だけ（絵は付けられない） */
 export type AnswerInput = { word: string }
 

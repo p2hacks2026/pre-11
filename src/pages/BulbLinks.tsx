@@ -58,7 +58,7 @@ export default function BulbLinks({ work, hot }: { work: RefObject<HTMLElement |
     resized.observe(element)
     // 電球やカードが増えた時と、HTML の版の中身を送って、電球の層が動いた時（style が変わる）
     const changed = new MutationObserver(measure)
-    changed.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-notice'] })
+    changed.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-notice', 'hidden'] })
     // 画像が読めて、大きさが決まった時
     element.addEventListener('load', measure, true)
     return () => {

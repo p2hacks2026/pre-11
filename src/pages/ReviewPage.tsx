@@ -2,17 +2,20 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import guide from '../../design/guide.png'
 import { HTML_SIZES } from '../../shared/files.ts'
-import type { Point } from '../../shared/notices.ts'
-import { type Notice, type Place, type Version, placeNotice } from '../api/places.ts'
+import type { Line, Point } from '../../shared/notices.ts'
+import { type Notice, type Place, type Version, addMemo, placeNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
+import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
 import { type MoveReport, moveTarget } from './link-move.ts'
+import { withPostedSketches } from './mini-memo.ts'
+import MiniMemo from './MiniMemo.tsx'
 import { reviewPath } from './new-place.ts'
 import { addCarried } from './night-city.ts'
 import NightCity from './NightCity.tsx'
@@ -115,7 +118,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [added, setAdded] = useState<Notice[]>([])
   // カードの「たしかに」「へんしん」「ひろげる」（決まり「気づきのカード」）。この画面で足した分は、読んだ気づきに重ねる
   const talk = useCardTalk(place?.id, placePath)
-  const notices = useMemo(() => (place ? mergeTalk(added.reduce(addNotice, place.notices), talk.updates) : []), [place, added, talk.updates])
+  // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、「ひろげる」にも、詳細にも、これを重ねて出す）
+  const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
+  const notices = useMemo(
+    () => (place ? withPostedSketches(mergeTalk(added.reduce(addNotice, place.notices), talk.updates), postedSketches) : []),
+    [place, added, talk.updates, postedSketches],
+  )
   // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）
   const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
   const detailContext = useMemo<DetailContext>(() => ({ place: place ? { ...place, notices } : null, loading }), [place, notices, loading])
@@ -317,6 +325,31 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     reload()
   }
 
+  // ミニメモ（決まり「ミニメモ」）。openMemos は、一度「かく」を押したカード（true なら出ている）。
+  // 閉じても、部品は残して隠すだけにする（まだ「のせる」を押していない線が、消えないように）
+  const [openMemos, setOpenMemos] = useState<Record<number, boolean>>({})
+  function toggleMemo(number: number) {
+    setHot(number)
+    setOpenMemos((now) => ({ ...now, [number]: !now[number] }))
+    // 出した時は、ミニメモが見える所まで送る（下の方のカードでは、列の外に出るため）
+    if (!openMemos[number]) {
+      requestAnimationFrame(() =>
+        work.current?.querySelector(`[data-part="card"][data-notice="${number}"] [data-part="mini-memo"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }),
+      )
+    }
+  }
+  async function postMemo(number: number, lines: Line[]) {
+    if (!place) throw new Error('failed')
+    const name = readName()
+    if (!name) {
+      // 名前を入れたら、この場に戻る
+      navigate('/name', { state: { from: placePath } })
+      throw new Error('no_name')
+    }
+    const notice = await addMemo(place.id, number, lines, name)
+    setPostedSketches((now) => ({ ...now, [number]: notice.sketch ?? [] }))
+  }
+
   // カードの並び。置く途中のカードも、電球の所の順に入れる
   type Row = { kind: 'card'; bulb: BulbOnScreen } | { kind: 'draft'; draft: Draft }
   const rows: Row[] = bulbs.map((bulb) => ({ kind: 'card', bulb }))
@@ -350,12 +383,21 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         <div className={styles.cardTools} data-part="card-tools">
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />
           <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
+          <button type="button" className={talkStyles.tool} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
+            かく
+          </button>
           <OpenButton notice={notice} talk={talk} disabled={!place || putting} />
           <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
             解決
           </button>
         </div>
         <CardReplyForm notice={notice} talk={talk} />
+        {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度押すと、隠れる */}
+        {openMemos[notice.number] !== undefined && (
+          <div className={styles.cardMemo} hidden={!openMemos[notice.number]}>
+            <MiniMemo number={notice.number} sketch={notice.sketch ?? []} onPost={(lines) => postMemo(notice.number, lines)} />
+          </div>
+        )}
       </li>
     )
   }

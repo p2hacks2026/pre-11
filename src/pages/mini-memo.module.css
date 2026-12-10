@@ -1,0 +1,78 @@
+/* 決まり「ミニメモ」の見た目。カードの下に出る、紙の色の、横4・縦3の四角。下に、主の色の道具の帯（色5つと消しゴム）。
+   色は、決まり「見た目」の4つ（夜 #343857・紙 #EFE9DC・主 #6268CE・明かり #FFE933）。 */
+
+.memo {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 4px;
+  background: #efe9dc;
+  color: #343857;
+}
+
+.paper {
+  /* なぞる間に、ページが動かないように */
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1.5px dashed #b9b2a2;
+  border-radius: 4px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: #6268ce;
+}
+
+.color {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 60%);
+  border-radius: 50%;
+}
+
+.color[aria-pressed='true'],
+.eraser[aria-pressed='true'] {
+  outline: 3px solid #ffe933;
+  outline-offset: 1px;
+}
+
+.eraser,
+.post {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #efe9dc;
+  color: #343857;
+  font: inherit;
+}
+
+.post {
+  margin-left: auto;
+  background: #ffe933;
+  font-weight: 700;
+}
+
+.post:disabled {
+  opacity: 0.5;
+}
+
+.message {
+  min-height: 1.2em;
+  margin: 0;
+  color: #b3261e;
+  font-size: 0.85rem;
+}

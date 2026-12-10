@@ -233,6 +233,27 @@ export async function addBang(placeId: string, noticeNumber: number, name: strin
   return data as Notice
 }
 
+/** ミニメモが上限（200本）に達していて、足せなかった時の文（決まり「ミニメモ」） */
+export const MEMO_FULL_MESSAGE = 'これ以上は、描けません'
+
+/**
+ * ミニメモに描き足す（決まり「ミニメモ」）。lines は、「のせる」までに描いた線の全部（点は、ミニメモの左上からの割合。消しゴムも線）。
+ * 足した後の気づきを返す（ミニメモの絵は sketch）。断られた時は、理由（error の語）を持ったエラーを投げる（200本を超える時は memo_full）
+ */
+export async function addMemo(placeId: string, noticeNumber: number, lines: Line[], name: string): Promise<Notice> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/memo`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Name': encodeURIComponent(name),
+    },
+    body: JSON.stringify({ lines }),
+  })
+  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
+  if (!response.ok || !Array.isArray(data.sketch)) throw new Error(data.error ?? 'failed')
+  return data as Notice
+}
+
 /** 返信を置く（決まり「返信」）。返信を足した後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
 export async function placeAnswer(placeId: string, noticeNumber: number, answer: AnswerInput, name: string): Promise<Notice> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/answers`, {

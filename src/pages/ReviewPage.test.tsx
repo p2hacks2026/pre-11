@@ -144,6 +144,12 @@ describe('気づきのカード（決まり「気づきのカード」「レビ�
     expect(card).toContain('data-part="card-tags"')
   })
 
+  it('カードには「かく」ボタンが出る。押す前は、ミニメモは出ない（決まり「ミニメモ」）', () => {
+    const [card] = cardsOf(view(placeWith([notice(1, [bulbLine([30, 40])])])))
+    expect(card).toMatch(/data-part="card-memo" aria-expanded="false"[^>]*>かく</)
+    expect(card).not.toContain('data-part="mini-memo"')
+  })
+
   it('カードは、電球が上にある気づきから順に並ぶ', () => {
     const shown = view(placeWith([notice(1, [bulbLine([10, 90])]), notice(2, [bulbLine([50, 10])]), notice(3, [bulbLine([80, 50])])]))
     expect(cardsOf(shown).map((card) => /data-notice="(\d+)"/.exec(card)?.[1])).toEqual(['2', '3', '1'])

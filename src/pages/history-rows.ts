@@ -12,6 +12,7 @@ const whatOf: Record<HistoryKind, string> = {
   version_added: '直した画面を足した',
   latest_imported: '最新を取り込んだ',
   solved: '解決した',
+  memo_drawn: 'ミニメモに描いた',
 }
 
 /** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 解決した（気づき 2）） */

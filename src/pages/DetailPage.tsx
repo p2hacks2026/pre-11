@@ -5,6 +5,7 @@ import Bulb from './Bulb.tsx'
 import type { DetailContext } from './detail-context.ts'
 import styles from './detail-page.module.css'
 import { detailMessages, solvedViews } from './detail-solved.ts'
+import { MemoPicture } from './MiniMemo.tsx'
 import { isSolved } from './review-bulbs.ts'
 import Sketch from './Sketch.tsx'
 import SolveScreen from './SolveScreen.tsx'
@@ -136,7 +137,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
               </dl>
               {(notice.sketch ?? []).length > 0 && (
                 <div className={styles.sketch}>
-                  <Sketch lines={notice.sketch ?? []} label={`気づき ${notice.number} のミニメモの絵`} />
+                  <MemoPicture lines={notice.sketch ?? []} label={`気づき ${notice.number} のミニメモの絵`} />
                 </div>
               )}
             </section>
