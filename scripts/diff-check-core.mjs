@@ -15,6 +15,7 @@
 //   6. 判定できなかった画素（見ていない所）も、かたまりにして四角で返す（#103）
 //   7. 頼んだ所（前の絵の上の四角）があれば、後の絵の画素ごとに、その画素で採ったずれ（3・3b で差を決めたずれ）の分だけ
 //      戻した先が四角に入るかで、中か外かを決める。頼んだ所が後の絵で動いた先の四角も返す（#124）
+//   8. pixelMap を頼まれた時は、画素ごとの、採ったずれと、残したかたまりの番号も返す（#133。解決の候補が、電球の所を見るため）
 //
 // ずれの向き: 後の絵の (x, y) が、前の絵の (x - dx, y - dy) と同じ。右へ動いたら dx > 0、下へ動いたら dy > 0。
 
@@ -527,6 +528,7 @@ function regionToPixels(region, width, height) {
  * @param {number} height
  * @param {{ region?: { x: number, y: number, width: number, height: number }, color?: { before: ArrayLike<number>, after: ArrayLike<number> }, settings?: Partial<typeof DEFAULTS> }} [options]
  *   region: 頼んだ所（左上からの割合、0〜1）。color: 色（1画素 3 つ、R・G・B の順、0〜255）。ずれは明るさで測り、差は色で取る
+ *   pixelMap: true の時は、結果に pixelMap（後の絵の画素ごとの、採ったずれと、残したかたまりの番号）を付ける（#133）
  */
 export function measureChanges(before, after, width, height, options = {}) {
   checkInput(before, after, width, height);
@@ -601,7 +603,7 @@ export function measureChanges(before, after, width, height, options = {}) {
   // 場所を渡さない時は、持たない（大きな絵で、使わない配列を作らないため）
   const shiftList = [];
   const shiftIds = new Map();
-  const shiftOf = regionPx ? new Int32Array(width * height).fill(-1) : null;
+  const shiftOf = regionPx || options.pixelMap ? new Int32Array(width * height).fill(-1) : null;
   const shiftId = (dx, dy) => {
     const key = `${dx},${dy}`;
     if (!shiftIds.has(key)) {
@@ -772,6 +774,16 @@ export function measureChanges(before, after, width, height, options = {}) {
     region.unseenOutsidePixels = unseenOutsidePixels;
   }
 
+  // 8. 画素ごとの地図（#133）。shiftOf: 採ったずれ（shifts の番号。-1 は見ていない画素）。
+  // blobOf: 残したかたまり（changes の番号。-1 は、変わった画素でないか、捨てたかたまりの画素）
+  let pixelMap = null;
+  if (options.pixelMap) {
+    const index = new Map(kept.map((b, k) => [b.id, k]));
+    const blobOf = new Int32Array(width * height).fill(-1);
+    for (let i = 0; i < width * height; i++) if (mask[i]) blobOf[i] = index.get(labels[i]) ?? -1;
+    pixelMap = { shiftOf, shifts: shiftList, blobOf };
+  }
+
   return {
     width,
     height,
@@ -797,6 +809,7 @@ export function measureChanges(before, after, width, height, options = {}) {
       .map(({ id: _id, ...rest }) => rest)
       .sort((a, b) => b.pixels - a.pixels),
     region,
+    ...(pixelMap ? { pixelMap } : {}),
   };
 }
 
