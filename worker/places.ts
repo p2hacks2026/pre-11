@@ -205,13 +205,34 @@ function versionValues(upload: Upload, key: string, now: string, layout: Layout 
   ] as const
 }
 
-/** 場を作る。POST /api/places（送り方は readUpload） */
+/** 「＋」から作る時の、元の場 */
+type FromPlace = { id: string; group_id: string | null; discord_webhook: string | null }
+
+/**
+ * レビューの場の「＋」から作る時の、元の場（決まり「タブ」）。X-From-Place に、元の場の番号を入れる。
+ * 入れていない時は null（つながらない場）。その場が無い時は、400 と bad_from
+ */
+async function readFromPlace(request: Request, env: Env): Promise<FromPlace | null | Response> {
+  const fromId = request.headers.get('X-From-Place')
+  if (fromId === null) return null
+  if (!/^[a-z0-9]{16}$/.test(fromId)) return refuse(400, 'bad_from')
+  const from = await env.DB.prepare('SELECT id, group_id, discord_webhook FROM places WHERE id = ?').bind(fromId).first<FromPlace>()
+  return from ?? refuse(400, 'bad_from')
+}
+
+/**
+ * 場を作る。POST /api/places（送り方は readUpload）。
+ * X-From-Place（「＋」から作る時の、元の場の番号）を入れると、元の場とつながり、元の場の Discord の知らせ先を使う（X-Discord-Webhook は使わない）
+ */
 export async function createPlace(request: Request, env: Env): Promise<Response> {
   const upload = readUpload(request)
   if (upload instanceof Response) return upload
   // Discord の知らせ先（決まり「Discord への知らせ」）。入れていない時は、空。形が違う時は、断る
-  const discord = readHeader(request, 'X-Discord-Webhook')
-  if (discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
+  // レビューの場の「＋」から作る時は、元の場（決まり「タブ」）。元の場とつなぎ、元の場の知らせ先を、そのまま使う
+  const from = await readFromPlace(request, env)
+  if (from instanceof Response) return from
+  const discord = from ? (from.discord_webhook ?? '') : readHeader(request, 'X-Discord-Webhook')
+  if (!from && discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
 
   // GitHub から取り込んだ時は、出どころを確かめる（決まり「ファイルを選ぶ」）。端末のファイルの時は null
   const source = await checkSource(request, env, upload)
@@ -236,7 +257,14 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   try {
     await env.DB.batch([
       // 合言葉は、場を作った時に決まる（決まり「場の URL と合言葉」）
-      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password, discord_webhook) VALUES (?, ?, ?, ?, ?)').bind(placeId, now, upload.createdBy, newPassword(), discord || null),
+      env.DB.prepare('INSERT INTO places (id, created_at, created_by, password, discord_webhook, group_id) VALUES (?, ?, ?, ?, ?, ?)').bind(
+        placeId,
+        now,
+        upload.createdBy,
+        newPassword(),
+        discord || null,
+        from ? (from.group_id ?? from.id) : null,
+      ),
       env.DB.prepare(`INSERT INTO versions (place_id, number, ${VERSION_COLUMNS}) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
         placeId,
         ...versionValues(upload, key, now, layout, source),
@@ -390,9 +418,9 @@ export async function openPlace(request: Request, env: Env): Promise<Response> {
 }
 
 export async function getPlace(placeId: string, env: Env): Promise<Response> {
-  const place = await env.DB.prepare('SELECT id, created_at, created_by, password FROM places WHERE id = ?')
+  const place = await env.DB.prepare('SELECT id, created_at, created_by, password, COALESCE(group_id, id) AS root FROM places WHERE id = ?')
     .bind(placeId)
-    .first<{ id: string; created_at: string; created_by: string; password: string | null }>()
+    .first<{ id: string; created_at: string; created_by: string; password: string | null; root: string }>()
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
@@ -401,6 +429,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
     .bind(placeId)
     .all<VersionRow>()
   const notices = await listNotices(placeId, env)
+  const tabs = await listTabs(place.root, env)
 
   return Response.json({
     id: place.id,
@@ -423,7 +452,31 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
         : {}),
     })),
     notices,
+    // つながった場ごとのタブ（決まり「タブ」）。作った順。「＋」を使っていない場では、その場の1つだけ
+    tabs,
   })
+}
+
+/**
+ * 解決していない気づきの式（notices の行に対して）。7版の仮の答えで、「直す!」が付いた気づき（列 lit が 1）を、解決した物として扱う
+ * （仕様書「まだ決めていないこと」の「7版より前に作った場の気づき」）
+ */
+export const UNRESOLVED_NOTICE_SQL = 'lit = 0'
+
+/**
+ * つながった場の、タブの並び（決まり「タブ」）。root は、つながりの最初の場。どの場から読んでも、同じ並び（作った順）。
+ * 名前は、その場の1つ目の版のファイルの名前。open は、解決していない気づきの数
+ */
+async function listTabs(root: string, env: Env): Promise<{ placeId: string; fileName: string; open: number }[]> {
+  const rows = await env.DB.prepare(
+    `SELECT p.id, v.file_name, (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.${UNRESOLVED_NOTICE_SQL}) AS open
+     FROM places p JOIN versions v ON v.place_id = p.id AND v.number = 1
+     WHERE p.id = ?1 OR p.group_id = ?1
+     ORDER BY p.created_at, p.rowid`,
+  )
+    .bind(root)
+    .all<{ id: string; file_name: string; open: number }>()
+  return rows.results.map((row) => ({ placeId: row.id, fileName: row.file_name, open: row.open }))
 }
 
 /** 版のファイルを返す。GET /api/places/:placeId/versions/:number/file */

@@ -69,7 +69,12 @@ export type Place = {
   versions: Version[]
   /** 置いた気づき（番号の順） */
   notices: Notice[]
+  /** つながった場ごとのタブ（決まり「タブ」。作った順）。テストの見本では、無くてもよい */
+  tabs?: PlaceTab[]
 }
+
+/** タブ1つ（場1つ）。名前は、その場の1つ目の版のファイルの名前。open は、解決していない気づきの数 */
+export type PlaceTab = { placeId: string; fileName: string; open: number }
 
 /** 場を作れなかった時の理由。too_large は、ファイルが上限より大きい */
 export class CreatePlaceError extends Error {
@@ -81,7 +86,14 @@ export class CreatePlaceError extends Error {
 }
 
 /** 画面のファイルを送る時のヘッダー（場を作る時と、直した画面を足す時で同じ） */
-function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord = '', github: GithubSource | null = null): Record<string, string> {
+function uploadHeaders(
+  file: File,
+  name: string,
+  htmlWidth: HtmlWidth,
+  discord = '',
+  github: GithubSource | null = null,
+  from: string | null = null,
+): Record<string, string> {
   return {
     // ブラウザが種類を付けなかった .html も、HTML として送る
     'Content-Type': fileTypeOf(file),
@@ -99,6 +111,8 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord =
           'X-Github-Path': encodeURIComponent(github.path),
         }
       : {}),
+    // レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。場を作る時だけ）
+    ...(from ? { 'X-From-Place': from } : {}),
   }
 }
 
@@ -112,8 +126,9 @@ async function uploadBody(
   htmlWidth: HtmlWidth,
   discord = '',
   github: GithubSource | null = null,
+  from: string | null = null,
 ): Promise<{ headers: Record<string, string>; body: Blob }> {
-  const headers = uploadHeaders(file, name, htmlWidth, discord, github)
+  const headers = uploadHeaders(file, name, htmlWidth, discord, github, from)
   const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
@@ -123,7 +138,8 @@ async function uploadBody(
 
 /**
  * 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい）。
- * github は、GitHub から取り込んだファイルの出どころ（端末のファイルの時は null）
+ * github は、GitHub から取り込んだファイルの出どころ（端末のファイルの時は null）。
+ * from は、レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。できた場が元の場とつながり、元の場の知らせ先を使う）
  */
 export async function createPlace(
   file: File,
@@ -132,8 +148,9 @@ export async function createPlace(
   htmlWidth: HtmlWidth = 'phone',
   discord = '',
   github: GithubSource | null = null,
+  from: string | null = null,
 ): Promise<string> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github)
+  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github, from)
   const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')
