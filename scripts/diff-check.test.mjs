@@ -547,7 +547,7 @@ test('コマンド: 2枚の PNG を測り、JSON とまとめを出して 0 で�
 // ================================================================ #103 判定できなかった所を出し、試し直す
 
 // AT-1 の絵での、試し直しで採ったずれ: [dx, dy, 測れた窓の数, 採った区画の数]（記録）
-const RETRY_SHIFTS_AT1 = [[0, 0, 0, 13], [0, 40, 49, 26]];
+const RETRY_SHIFTS_AT1 = [[0, 0, 0, 16], [0, 40, 49, 39]];
 
 /**
  * 390×844 の画面らしい絵（色）。上に動かない頭（高さ 56、(50,60,110)。右上に白い 5×5 の点が3つ）、
@@ -762,4 +762,17 @@ test('#103 点検の指摘: 場所の外の見ていない画素は、外の分�
   assert.equal(shifted.windowCounts.unsure, 0);
   assert.deepEqual([shifted.retry.performed, shifted.retry.blocksTried, shifted.retry.skipped], [false, 0, null]);
   assert.ok(summaryLines(shifted).includes('試し直し: しない（試し直す区画が無い）'));
+});
+
+test('#103 点検の指摘（2回目）: 比べられる画素が無いずれは、合う割合を 0 にする。全部判定できた時は、見ていない所は空', () => {
+  const { before, after } = HEAD;
+  const result = measureColor(before, after, 390, 844, { settings: { retryMinValid: 0 } });
+  const blocks = result.windows.flatMap((w) => w.retry?.blocks ?? []);
+  assert.ok(blocks.length > 0);
+  assert.ok(blocks.every((b) => Number.isFinite(b.match) && Number.isFinite(b.margin)), '割合が NaN にならない');
+
+  const img = texture(256, 256, 2);
+  const same = measureChanges(img, Float32Array.from(img), 256, 256, { region: { x: 0, y: 0, width: 0.5, height: 0.5 } });
+  assert.deepEqual(same.unseen, []);
+  assert.deepEqual([same.region.unseenOutsideCount, same.region.unseenOutsidePixels], [0, 0]);
 });

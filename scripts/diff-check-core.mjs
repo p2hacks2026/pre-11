@@ -640,9 +640,11 @@ export function measureChanges(before, after, width, height, options = {}) {
   const dropped = blobs.length - kept.length;
 
   // 6. 見ていない所（判定できなかった画素）を、縦横斜めのつながりでまとめて、四角にする
-  const unjudgedMask = new Uint8Array(width * height);
-  for (let i = 0; i < width * height; i++) if (minDiff[i] === Infinity) unjudgedMask[i] = 1;
-  const unseen = labelBlobs(unjudgedMask, width, height, 1);
+  // 全部の画素を判定できた時は、番号付けをしない（大きな絵で、要らない配列を作らないため）
+  const allJudged = judged === width * height;
+  const unjudgedMask = allJudged ? null : new Uint8Array(width * height);
+  if (unjudgedMask) for (let i = 0; i < width * height; i++) if (minDiff[i] === Infinity) unjudgedMask[i] = 1;
+  const unseen = unjudgedMask ? labelBlobs(unjudgedMask, width, height, 1) : { labels: null, blobs: [] };
 
   let region = null;
   if (regionPx) {
@@ -678,7 +680,7 @@ export function measureChanges(before, after, width, height, options = {}) {
     // 場所の外にある、見ていない所（画素が1つでも外にある物）
     const unseenOutside = new Set();
     let unseenOutsidePixels = 0;
-    for (let y = 0; y < height; y++) {
+    for (let y = 0; unjudgedMask && y < height; y++) {
       const rowIn = y >= regionPx.y && y < regionPx.y + regionPx.height;
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
@@ -763,6 +765,10 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
     return summary;
   }
   const size = Math.min(settings.retryBlockSize, n);
+  // 試し直しの前に、判定できていなかった画素（区画の試し方と結果が、試す順番で変わらないよう、ここで固定する）
+  const wasUnjudged = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) if (minDiff[i] === Infinity) wasUnjudged[i] = 1;
+  const adoptedBlocks = [];
   const tol = settings.retryPixelTolerance;
   // 重なった窓が同じ区画を持つ時は、1回だけ試す（結果を使い回す）
   const tried = new Map();
@@ -774,7 +780,7 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
         const bw = Math.min(size, win.x + n - bx);
         const bh = Math.min(size, win.y + n - by);
         let open = 0;
-        for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) if (minDiff[y * width + x] === Infinity) open++;
+        for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) if (wasUnjudged[y * width + x]) open++;
         const key = `${bx},${by},${bw},${bh}`;
         if (tried.has(key)) {
           blocks.push(tried.get(key));
@@ -795,7 +801,7 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
               if (pixelDiff(y * width + x, sy * width + sx) <= tol) match++;
             }
           }
-          const enough = valid >= settings.retryMinValid * bw * bh;
+          const enough = valid > 0 && valid >= settings.retryMinValid * bw * bh;
           return { dx: c.dx, dy: c.dy, match: enough ? match / valid : 0 };
         });
         scores.sort((a, b) => b.match - a.match);
@@ -811,22 +817,29 @@ function retryUnsure({ windows, minDiff, pixelDiff, width, height, n, settings, 
           block.dy = best.dy;
           summary.blocksAdopted++;
           byKey.get(`${best.dx},${best.dy}`).blocksAdopted++;
-          for (let y = by; y < by + bh; y++) {
-            const sy = y - best.dy;
-            if (sy < 0 || sy >= height) continue;
-            for (let x = bx; x < bx + bw; x++) {
-              const sx = x - best.dx;
-              if (sx < 0 || sx >= width) continue;
-              const i = y * width + x;
-              if (minDiff[i] === Infinity) minDiff[i] = pixelDiff(i, sy * width + sx);
-            }
-          }
+          adoptedBlocks.push(block);
         }
         tried.set(key, block);
         blocks.push(block);
       }
     }
     win.retry = { blocks, adopted: blocks.filter((b) => b.dx !== null).length };
+  }
+  // 採った区画のずれで、判定できていなかった画素の差を入れる。区画が重なる所（端に揃えた窓の区画など）では、
+  // 窓の重なりと同じく、差のいちばん小さい物を使う（先に試した区画が勝つ、という順番の影響を無くす）
+  for (const block of adoptedBlocks) {
+    for (let y = block.y; y < block.y + block.height; y++) {
+      const sy = y - block.dy;
+      if (sy < 0 || sy >= height) continue;
+      for (let x = block.x; x < block.x + block.width; x++) {
+        const sx = x - block.dx;
+        if (sx < 0 || sx >= width) continue;
+        const i = y * width + x;
+        if (!wasUnjudged[i]) continue;
+        const d = pixelDiff(i, sy * width + sx);
+        if (d < minDiff[i]) minDiff[i] = d;
+      }
+    }
   }
   // 試し直しを実際にしたのは、区画を1つでも試した時（判定できない窓が無ければ、しない）
   summary.performed = summary.blocksTried > 0;
