@@ -2,7 +2,7 @@
 
 <!-- 「当日」と書いた所は、テーマと技術が決まってから埋める -->
 
-**何を作るか**: アプリの画面について気づいた所を、画面に描き込んで、仲間に、見てすぐ分かる形で伝え合う Web のページ（仮の名前「びっくりレビュー」。くわしくは `docs/spec.md`）。Vite＋TypeScript＋React で作り、Cloudflare Workers＋D1＋R2 に置く。線は、SVG で持つ。<!-- 既存の物との違いを1文（まだ書いていない） -->
+**何を作るか**: アプリの画面について気づいた所を、画面の上に電球を置いて、仲間に、見てすぐ分かる形で伝え合う Web のページ（仮の名前「びっくりレビュー」。くわしくは `docs/spec.md`）。気づきを解決にすると、電球に明かりが灯って、夜の街の窓になる。Vite＋TypeScript＋React で作り、Cloudflare Workers＋D1＋R2 に置く。<!-- 既存の物との違いを1文（まだ書いていない） -->
 
 **期間**: P2HACKS2026。2026-12-05 〜 12-13。<!-- 当日: 提出の締切を公式の発表から写す -->
 
@@ -51,7 +51,7 @@
 
 ## 6. 技術とフォルダ
 <!-- 当日: 使う技術と、フォルダの役割を書く -->
-- 技術: Vite＋TypeScript＋React（画面）、React Router（行き先）、Cloudflare Workers＋D1＋R2（置き場所とデータ）。線は、SVG で持つ
+- 技術: Vite＋TypeScript＋React（画面）、React Router（行き先）、Cloudflare Workers＋D1＋R2（置き場所とデータ）。電球とミニメモの絵は、SVG で描く
 - `src/`: 画面。`src/pages/` に、画面ごとのファイル。行き先は `src/App.tsx`
 - `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
 - `migrations/`: D1 の表
@@ -88,7 +88,7 @@
 | 場を作る | `POST /api/places`（本文は、画面のファイルそのもの。作る人の名前は `X-Name`、ファイルの名前は `X-File-Name`。どちらも `encodeURIComponent` した物。HTML の時は、本文の頭に部品の地図（JSON）を付けてよい。その時は、地図の長さ（バイト）を `X-Layout-Length` に入れる。地図が決めた形でない時は、400 と `bad_layout`。Discord の知らせ先は `X-Discord-Webhook`（無くてもよい。Discord の Webhook の URL の形でない時は、400 と `bad_discord`。知らせ先は、場を読む受け口では返さない）。レビューの場の「＋」から作る時は、元の場の番号を `X-From-Place` に入れる（元の場とつながり、元の場の知らせ先を使う。`X-Discord-Webhook` は使わない。元の場が無い時は、400 と `bad_from`）） | `worker/places.ts` |
 | 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` と、場の合言葉 `password`（英数字8文字。場を作った時に決まる。合言葉を足す前に作った場は `null`）が返る。気づきの `appearances` は、その気づきが出ている版と、その版の上での線の動かし方。気づきの `lit` は明かり（「!」の数 `bangs` が 2 以上で `true`）、`fixed` は「直す!」が付いているか。GitHub から取り込んだ版だけに、出どころ `github`（`{ repo, branch, path }`。取り込んだ時刻は、版の `createdAt`）が付く。つながった場のタブ `tabs`（`[{ placeId, fileName, open }]`。作った順。`fileName` は1つ目の版のファイルの名前、`open` は解決していない気づきの数）） | `worker/places.ts` |
 | 合言葉で場を開く | `POST /api/places/open`（本文は JSON の `{ password }`。前後の空白と英字の大文字は気にしない。その合言葉の場の番号 `{ placeId }` が返る。その合言葉の場が無い時と、合言葉の形でない時は、どちらも 404 と `not_found`。本文の形が違う時は、400 と `bad_password`） | `worker/places.ts` |
-| 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word, sketch, versionNumber }`。`sketch` はミニスペースの絵（線と同じ形。点は、ミニスペースの左上からの割合）で、無くてもよい。置いた気づきと、場を読む受け口の気づきにも `sketch` が付く（無い時は `[]`）。`versionNumber` は描いた版で、無くてもよい。いちばん新しい版でない時は、409 と `stale_version`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
+| 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word, sketch, versionNumber }`。7版の画面は、電球を、押した所の点を2つ並べた線1本（`lines: [{ color, width, points: [[x, y], [x, y]] }]`）として送り、画面に出す電球の所は、線の全部を囲む四角の真ん中にする（7版より前の、線を描いた気づきも同じ）。`sketch` はミニスペースの絵（線と同じ形。点は、ミニスペースの左上からの割合）で、無くてもよい。置いた気づきと、場を読む受け口の気づきにも `sketch` が付く（無い時は `[]`）。`versionNumber` は描いた版で、無くてもよい。いちばん新しい版でない時は、409 と `stale_version`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
 | 「直す!」を付ける・外す | `PUT /api/places/:placeId/notices/:number/fix`（本文は JSON の `{ fixed }`。`true` で付け、`false` で外す。名前は `X-Name`（`encodeURIComponent` した物）。誰でも変えられる。明かりは変わらない。変えた後の気づきが返る。表は、6版より前の明かりの列 `lit` を、そのまま「直す!」として使う。明かりを手で変える受け口は無い） | `worker/notices.ts` |
 | 「!」を足す | `POST /api/places/:placeId/notices/:number/bangs`（本文は要らない。足す人の名前は `X-Name`（`encodeURIComponent` した物）。同じ名前の2回目は、数を変えない。足した後の気づき（`bangs` は「!」の数。2 以上で明かりが点く）が返る） | `worker/notices.ts` |
 | 答えを置く | `POST /api/places/:placeId/notices/:number/answers`（本文は JSON の `{ lines, word, versionNumber }`。`versionNumber` は描いた版で、無くてもよい。その気づきが出ている、いちばん新しい版でない時は、409 と `stale_version`。線か一言のどちらかがあれば置ける。どちらも無い時は、400 と `empty_answer`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。答えを足した後の気づき（`answers` は答えの全部）が返る） | `worker/notices.ts` |

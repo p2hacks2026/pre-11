@@ -48,17 +48,21 @@ describe('レビューの場の、版の出どころ', () => {
       <ReviewView placeId="abc123" place={place} loading={false} />
     </StaticRouter>,
   )
-  const cards = shown.split('data-part="version"').slice(1)
 
-  it('GitHub から取り込んだ版の見出しの下に、リポジトリの名前、ブランチ、ファイルの場所、取り込んだ時刻が出る（AT-1）', () => {
-    expect(cards[1]).toContain('data-part="version-source"')
-    expect(/data-part="version-source-repo"[^>]*>([^<]*)</.exec(cards[1])?.[1]).toBe('me/secret-app')
-    expect(/data-part="version-source-branch"[^>]*>([^<]*)</.exec(cards[1])?.[1]).toBe('ブランチ feature/top')
-    expect(/data-part="version-source-path"[^>]*>([^<]*)</.exec(cards[1])?.[1]).toBe('pages/index.html')
-    expect(/data-part="version-source-when"[^>]*>([^<]*)</.exec(cards[1])?.[1]).toBe('12月10日 15:20 に取り込み')
+  it('いちばん新しい版が GitHub から取り込んだ版の時は、画面の下に、リポジトリの名前、ブランチ、ファイルの場所、取り込んだ時刻が出る（AT-1）', () => {
+    expect(shown).toContain('data-part="version-source"')
+    expect(/data-part="version-source-repo"[^>]*>([^<]*)</.exec(shown)?.[1]).toBe('me/secret-app')
+    expect(/data-part="version-source-branch"[^>]*>([^<]*)</.exec(shown)?.[1]).toBe('ブランチ feature/top')
+    expect(/data-part="version-source-path"[^>]*>([^<]*)</.exec(shown)?.[1]).toBe('pages/index.html')
+    expect(/data-part="version-source-when"[^>]*>([^<]*)</.exec(shown)?.[1]).toBe('12月10日 15:20 に取り込み')
   })
 
-  it('端末のファイルの版には、出どころが出ない（AT-2）', () => {
-    expect(cards[0]).not.toContain('version-source')
+  it('いちばん新しい版が端末のファイルの版の時は、出どころが出ない（AT-2）', () => {
+    const local = renderToString(
+      <StaticRouter location="/review/abc123">
+        <ReviewView placeId="abc123" place={{ ...place, versions: [version(1, { github }), version(2)] }} loading={false} />
+      </StaticRouter>,
+    )
+    expect(local).not.toContain('version-source')
   })
 })
