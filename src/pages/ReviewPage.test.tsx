@@ -190,6 +190,26 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
     expect(marks[1]).toContain('data-lit="true"')
     expect(marks[1]).toContain('mark-on.png')
   })
+
+  it('場の数は、全部の版を合わせた、気づきの数と、明かりが点いた数（決まり「数」）', () => {
+    const lineAt = (x: number) => [{ color: '#e53935', width: 2, points: [[x, 20], [x + 5, 40]] as [number, number][] }]
+    const shown = view({
+      place: {
+        ...place,
+        versions: [...place.versions, { ...place.versions[0], number: 2, fileName: '画面 2.png', fileUrl: '/api/places/abc123/versions/2/file' }],
+        notices: [
+          { number: 1, versionNumber: 1, lines: lineAt(10), word: '', createdAt: '', createdBy: '見る人', lit: false },
+          { number: 2, versionNumber: 2, lines: lineAt(50), word: '', createdAt: '', createdBy: '見る人', lit: true },
+        ],
+      },
+      loading: false,
+    })
+    expect(numberIn(shown, 'notice-count')).toBe('2')
+    expect(numberIn(shown, 'lit-count')).toBe('1')
+    // 版の見出しの数は、その版の分だけ（版ごとの数は、決まり「直した画面」）
+    expect(shown).toContain('気づき 1')
+    expect(shown).toContain('明かり 0')
+  })
 })
 
 describe('線の見た目（決まり「線の描き方」）', () => {
