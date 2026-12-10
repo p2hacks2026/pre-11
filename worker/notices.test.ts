@@ -217,91 +217,6 @@ describe('気づきを置く（POST /api/places/:placeId/notices）', () => {
   })
 })
 
-describe('「直す!」を付ける・外す（PUT /api/places/:placeId/notices/:number/fix）', () => {
-  const fixRequest = (placeId: string, number: number | string, body: unknown, name = '別の人') => {
-    const text = typeof body === 'string' ? body : JSON.stringify(body)
-    return new Request(`https://example.test/api/places/${placeId}/notices/${number}/fix`, {
-      method: 'PUT',
-      body: text,
-      headers: { 'Content-Type': 'application/json', ...(name ? { 'X-Name': encodeURIComponent(name) } : {}) },
-    })
-  }
-  const placeWithNotice = async () => {
-    const { env } = fakeEnv()
-    const placeId = await newPlace(env)
-    await handle(placeRequest(placeId, { lines: [line] }), env)
-    return { env, placeId }
-  }
-
-  it('置いたばかりの気づきは、「直す!」が付いていない', async () => {
-    const { env, placeId } = await placeWithNotice()
-    expect((await readPlace(env, placeId)).notices).toMatchObject([{ number: 1, fixed: false }])
-  })
-
-  it('付けると付き、外すと外れる。場を読み直しても、そのまま', async () => {
-    const { env, placeId } = await placeWithNotice()
-    const on = await handle(fixRequest(placeId, 1, { fixed: true }), env)
-    expect(on.status).toBe(200)
-    expect(await on.json()).toMatchObject({ number: 1, fixed: true })
-    expect((await readPlace(env, placeId)).notices).toMatchObject([{ number: 1, fixed: true }])
-
-    const off = await handle(fixRequest(placeId, 1, { fixed: false }), env)
-    expect(await off.json()).toMatchObject({ number: 1, fixed: false })
-    expect((await readPlace(env, placeId)).notices).toMatchObject([{ number: 1, fixed: false }])
-  })
-
-  it('明かりが消えている気づきに付けても、明かりは点かない（AT-5）。外しても、点いた明かりは消えない', async () => {
-    const { env, placeId } = await placeWithNotice()
-    expect(await (await handle(fixRequest(placeId, 1, { fixed: true }), env)).json()).toMatchObject({ fixed: true, lit: false })
-    await handle(new Request(`https://example.test/api/places/${placeId}/notices/1/bangs`, { method: 'POST', headers: { 'X-Name': encodeURIComponent('足す人') } }), env)
-    expect(await (await handle(fixRequest(placeId, 1, { fixed: false }), env)).json()).toMatchObject({ fixed: false, lit: true })
-  })
-
-  it('気づきを置いた人とは別の名前の人も、付けられる。答えが無くても、確かめずに付く', async () => {
-    const { env, placeId } = await placeWithNotice()
-    const response = await handle(fixRequest(placeId, 1, { fixed: true }, 'まったく別の人'), env)
-    expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ fixed: true, createdBy: '見る人' })
-  })
-
-  it('名前が無い時、形が違う時、無い気づきの時は、断る', async () => {
-    const { env, placeId } = await placeWithNotice()
-    const cases: [Request, number, string][] = [
-      [fixRequest(placeId, 1, { fixed: true }, ''), 400, 'no_name'],
-      [fixRequest(placeId, 1, { fixed: 'yes' }), 400, 'bad_fix'],
-      [fixRequest(placeId, 1, { lit: true }), 400, 'bad_fix'],
-      [fixRequest(placeId, 1, 'not json'), 400, 'bad_fix'],
-      [fixRequest(placeId, 2, { fixed: true }), 404, 'not_found'],
-      [fixRequest('no-such-place', 1, { fixed: true }), 404, 'not_found'],
-    ]
-    for (const [request, status, error] of cases) {
-      const response = await handle(request, env)
-      expect(response.status, error).toBe(status)
-      expect(await response.json()).toEqual({ error })
-    }
-    expect((await readPlace(env, placeId)).notices).toMatchObject([{ fixed: false }])
-  })
-
-  it('PUT のほかの送り方と、番号でない所は、受け付けない。明かりを手で変える受け口（/light）は無い', async () => {
-    const { env, placeId } = await placeWithNotice()
-    const get = await handle(new Request(`https://example.test/api/places/${placeId}/notices/1/fix`), env)
-    expect(get.status).toBe(404)
-    const bad = await handle(fixRequest(placeId, 'abc', { fixed: true }), env)
-    expect(bad.status).toBe(404)
-    const light = await handle(
-      new Request(`https://example.test/api/places/${placeId}/notices/1/light`, { method: 'PUT', body: JSON.stringify({ lit: true }), headers: { 'X-Name': 'a' } }),
-      env,
-    )
-    expect(light.status).toBe(404)
-  })
-
-  it('6版より前に、明かりを点けた気づき（表の lit が 1）は、「直す!」が付いた物として出る。明かりは「!」の数から決め直す（AT-10）', async () => {
-    const { env, placeId } = await placeWithNotice()
-    await env.DB.prepare('UPDATE notices SET lit = 1 WHERE place_id = ?').bind(placeId).run()
-    expect((await readPlace(env, placeId)).notices).toMatchObject([{ number: 1, fixed: true, lit: false, bangs: 1 }])
-  })
-})
-
 describe('明かり（決まり「明かり」）', () => {
   it('置いたばかりの気づきは消えていて（「!」の数 1）、「!」が足されて 2 以上になると点く。点いた明かりは、消えない', async () => {
     const { env } = fakeEnv()
@@ -357,20 +272,6 @@ describe('「!」を足す（POST /api/places/:placeId/notices/:number/bangs）'
     const { env, placeId } = await placeWithNotice()
     const response = await handle(bangRequest(placeId, 1, '見る人'), env)
     expect(await response.json()).toMatchObject({ createdBy: '見る人', bangs: 2 })
-  })
-
-  it('「直す!」を変えた時の返事にも、「!」の数が入る', async () => {
-    const { env, placeId } = await placeWithNotice()
-    await handle(bangRequest(placeId, 1), env)
-    const light = await handle(
-      new Request(`https://example.test/api/places/${placeId}/notices/1/fix`, {
-        method: 'PUT',
-        body: JSON.stringify({ fixed: true }),
-        headers: { 'Content-Type': 'application/json', 'X-Name': encodeURIComponent('別の人') },
-      }),
-      env,
-    )
-    expect(await light.json()).toMatchObject({ fixed: true, lit: true, bangs: 2 })
   })
 
   it('名前が無い時、無い気づきの時は、断る。POST のほかの送り方と、番号でない所は、受け付けない', async () => {

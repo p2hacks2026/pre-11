@@ -42,6 +42,15 @@ async function newPlace(count = 3, headers: Record<string, string> = {}) {
 }
 
 describe('解決にする（POST /api/places/:placeId/versions と X-Solve）', () => {
+  it('解決を取り消す受け口は、無い', async () => {
+    const { env, base, read, solve } = await newPlace(1)
+    await solve('1')
+    for (const method of ['PUT', 'POST', 'DELETE']) {
+      expect((await handle(send(method, `${base}/notices/1/fix`, { fixed: false }, '別の人'), env)).status, method).toBe(404)
+    }
+    expect((await read()).notices[0].fixed).toBe(true)
+  })
+
   it('修正後の画面が新しい版になり、選んだ気づきだけが解決になる。解決した版と人が残る', async () => {
     const { read, solve } = await newPlace()
     const response = await solve('1,3')
@@ -129,9 +138,10 @@ describe('解決にする（POST /api/places/:placeId/versions と X-Solve）', 
   })
 
   it('7版より前に「直す!」を付けた気づきの「解決した人」は、変更の履歴から出る', async () => {
-    const { env, base, DB, read } = await newPlace(1)
-    await handle(send('PUT', `${base}/notices/1/fix`, { fixed: true }, '前の人'), env)
-    DB.run('UPDATE notices SET solved_version = NULL, solved_by = NULL')
+    const { DB, read } = await newPlace(1)
+    // 6版の「直す!」を付けた後の形
+    DB.run('UPDATE notices SET lit = 1, solved_version = NULL, solved_by = NULL')
+    DB.run(`INSERT INTO history (place_id, kind, notice_number, created_at, created_by) SELECT place_id, 'fix_added', 1, '2026-12-09T00:00:00.000Z', '前の人' FROM notices`)
     expect((await read()).notices[0]).toMatchObject({ fixed: true, solvedVersion: null, solvedBy: '前の人' })
   })
 

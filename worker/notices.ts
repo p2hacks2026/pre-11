@@ -398,48 +398,6 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   return Response.json(notice, { status: 201 })
 }
 
-/** 「直す!」を変える時に送る物の大きさの上限（{ "fixed": true } だけなので、小さくてよい） */
-const MAX_FIX_BYTES = 1_000
-
-/**
- * 「直す!」を付ける・外す（決まり「「直す!」」）。PUT /api/places/:placeId/notices/:number/fix
- * 本文は JSON（{ fixed: true か false }）。X-Name は、付ける・外す人の名前（encodeURIComponent した物）。
- * その場を開ける人なら、誰でも、付けることも外すこともできる（気づきを置いた人でなくてよい）。
- * 道具は、解決したかどうかを確かめない（答えが無くても付く）。明かりは変わらない。変えた後の気づきが返る。
- * 表は、6版より前の「明かり」の列（lit）を、そのまま使う（置き場所の表を作り直さない）
- */
-export async function setFixed(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
-  const name = readHeader(request, 'X-Name')
-  if (!name) return refuse(400, 'no_name')
-  if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
-
-  const body = await request.arrayBuffer()
-  if (body.byteLength > MAX_FIX_BYTES) return refuse(413, 'too_large')
-  let value: unknown
-  try {
-    value = JSON.parse(new TextDecoder().decode(body))
-  } catch {
-    return refuse(400, 'bad_fix')
-  }
-  const fixed = typeof value === 'object' && value !== null ? (value as { fixed?: unknown }).fixed : undefined
-  if (typeof fixed !== 'boolean') return refuse(400, 'bad_fix')
-
-  // 変わった時だけ書く（今と同じ物を送られた時は、変えず、変更の履歴にも残さない）
-  const changed = await env.DB.prepare('UPDATE notices SET lit = ? WHERE place_id = ? AND number = ? AND lit != ? RETURNING number')
-    .bind(fixed ? 1 : 0, placeId, noticeNumber, fixed ? 1 : 0)
-    .first<{ number: number }>()
-  if (changed) {
-    // 変更の履歴に「「直す!」を付けた」か「「直す!」を外した」を残す（決まり「変更の履歴」）
-    await recordHistory(env, placeId, { kind: fixed ? 'fix_added' : 'fix_removed', notice: noticeNumber, at: new Date().toISOString(), by: name })
-    // 付けた時だけ知らせる（外した時は、知らせない）
-    if (fixed) await notifyDiscord(env, request, placeId, { kind: 'fix_added', by: name, notice: noticeNumber })
-  }
-  // 「!」の数も入れて返す。気づきが無い時は、断る
-  const notice = await readNotice(placeId, noticeNumber, env)
-  if (!notice) return refuse(404, 'not_found')
-  return Response.json(notice)
-}
-
 /**
  * 「!」を足す（決まり「「!」を足す」）。POST /api/places/:placeId/notices/:number/bangs
  * X-Name は、足す人の名前（encodeURIComponent した物）。本文は要らない。

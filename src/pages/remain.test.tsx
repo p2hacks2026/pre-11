@@ -73,7 +73,7 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
 
   it('置いた気づきと答えがあるレビューの場と、気づきの詳細にも、消す・変える操作が無い', () => {
     const place = placeWith([notice(1), notice(2, { fixed: true, lit: true, bangs: 2 })])
-    for (const html of [review(place), detail(place, '1'), detail(place, '2')]) {
+    for (const html of [review(place), detail(place, '2')]) {
       const controls = controlsOf(html)
       expect(controls.length).toBeGreaterThan(0)
       for (const word of forbidden) expect(controls.filter((text) => text.includes(word)), word).toEqual([])
@@ -91,30 +91,24 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
 
     // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」（カードのボタンは、後の Issue が足す）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-solve', 'add-notice', 'tab', 'tab-plus']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
     expect(cards).toHaveLength(1)
     for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-select', 'card-solve'])
 
-    // 気づきの詳細: 閉じる・「!」を足す・「直す!」を付ける／外す・答えを描いて置く。置いた答えの所には、押せる物が無い
-    for (const id of ['1', '2']) {
-      const detailHtml = detail(place, id)
-      const detailAllowed = ['close', 'add-bang', 'fix-on', 'fix-off', 'draw-answer', 'word', 'place-answer']
-      expect(partsOf(detailHtml).filter((part) => !detailAllowed.includes(part))).toEqual([])
-      const answers = /data-part="answers"[\s\S]*?<\/ol>/.exec(detailHtml)?.[0] ?? ''
-      expect(answers).toContain('直します')
-      expect(partsOf(answers)).toEqual([])
-    }
+    // 気づきの詳細: 閉じる、だけ。返信の所には、押せる物が無い
+    const detailHtml = detail(place, '2')
+    expect(partsOf(detailHtml)).toEqual(['close'])
+    const answers = /data-part="answers"[\s\S]*?<\/ol>/.exec(detailHtml)?.[0] ?? ''
+    expect(answers).toContain('直します')
+    expect(partsOf(answers)).toEqual([])
   })
 
-  it('気づきの詳細で、置いた気づきの一言と線と絵は、文字と絵として出るだけ。書き込める欄は、答えの一言の1つだけ', () => {
-    const html = detail(placeWith([notice(1)]), '1')
+  it('気づきの詳細で、置いた気づきの一言と絵は、文字と絵として出るだけ。書き込める欄は無い', () => {
+    const html = detail(placeWith([notice(1, { fixed: true })]), '1')
     expect(html).toMatch(/data-part="notice-word"[^>]*>一言 1</)
-    // 書き込める欄（input と textarea）は、答えの一言（data-part="word"）だけ
-    const fields = html.match(/<(input|textarea)\b[^>]*>/g) ?? []
-    expect(fields).toHaveLength(1)
-    expect(fields[0]).toContain('data-part="word"')
+    expect(html.match(/<(input|textarea)\b[^>]*>/g)).toBeNull()
     // 置いた絵を、なぞって描き足す所（置く前のミニスペース）は出ない
     expect(html).not.toContain('data-part="sketch-area"')
   })

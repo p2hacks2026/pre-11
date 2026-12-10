@@ -36,7 +36,7 @@ const send = (method: string, path: string, body?: unknown) => {
 }
 const json = async (response: Response) => (await response.json()) as Record<string, unknown>
 
-/** 場を作り、気づき（線・一言・ミニスペースの絵）を置き、版を足し、答えを置き、「!」を足して、「直す!」を付けた場。番号 2 は、版を足す時に解決にする気づき */
+/** 場を作り、気づき（線・一言・ミニスペースの絵）を置き、版を足し、答えを置き、「!」を足した場。番号 2 は、版を足す時に解決にする気づき */
 async function filledPlace(env: Env) {
   const { placeId } = (await json(await handle(upload('/api/places', png), env))) as { placeId: string }
   const base = `/api/places/${placeId}`
@@ -45,7 +45,6 @@ async function filledPlace(env: Env) {
   expect((await handle(send('POST', `${base}/notices/1/answers`, { lines: [answerLine], word: '直します' }), env)).status).toBe(201)
   const bang = await handle(new Request(url(`${base}/notices/1/bangs`), { method: 'POST', headers: { 'X-Name': encodeURIComponent('足す人') } }), env)
   expect(bang.status).toBe(200)
-  expect((await handle(send('PUT', `${base}/notices/1/fix`, { fixed: true }), env)).status).toBe(200)
   return { placeId, base }
 }
 
@@ -97,8 +96,6 @@ describe('置いた物は、消せない・変えられない（決まり「残�
     const change = { lines: [], word: '書き換えた', sketch: [], fixed: false }
     for (const path of paths) {
       for (const method of ['DELETE', 'PUT', 'PATCH']) {
-        // 「直す!」を変える PUT だけは、受け口がある（下の試験で、線・絵・一言が変わらない事を見る）
-        if (method === 'PUT' && path.endsWith('/fix')) continue
         const response = await handle(send(method, path, method === 'DELETE' ? undefined : change), env)
         expect({ method, path, status: response.status, body: await response.json() }).toEqual({ method, path, status: 404, body: { error: 'not_found' } })
       }
@@ -111,17 +108,6 @@ describe('置いた物は、消せない・変えられない（決まり「残�
 
     expect(await snapshot(env, placeId)).toEqual(before)
     expect(FILES.files).toEqual(filesBefore)
-  })
-
-  it('「直す!」を変える受け口に、線・一言・ミニスペースの絵を混ぜて送っても、それらは変わらない', async () => {
-    const { env } = fakeEnv()
-    const { placeId, base } = await filledPlace(env)
-    const response = await handle(send('PUT', `${base}/notices/1/fix`, { fixed: false, lines: [], word: '書き換えた', sketch: [], versionNumber: 1, number: 9 }), env)
-    expect(response.status).toBe(200)
-    const changed = (await json(response)) as { number: number; lines: unknown; word: string; sketch: unknown; fixed: boolean }
-    expect(changed).toMatchObject({ number: 1, lines: [line], word: '端が切れている', sketch: [sketch], fixed: false })
-    const { place } = await snapshot(env, placeId)
-    expect((place.notices as unknown[])[0]).toMatchObject({ number: 1, lines: [line], word: '端が切れている', sketch: [sketch], versionNumber: 1 })
   })
 
   it('答えは足せるが、前の答えは、そのまま残る。気づきを置き足しても、前の気づきは、そのまま残る', async () => {
@@ -137,9 +123,10 @@ describe('置いた物は、消せない・変えられない（決まり「残�
     expect({ ...after[0], answers: [] }).toEqual({ ...before[0], answers: [] })
   })
 
-  it('「直す!」が付いた後も、気づきは、場を読むと、線・印の場所（出ている版）・一言・絵と一緒に返る', async () => {
+  it('解決した後も、気づきは、場を読むと、線・印の場所（出ている版）・一言・絵と一緒に返る', async () => {
     const { env } = fakeEnv()
-    const { placeId } = await filledPlace(env)
+    const { placeId, base } = await filledPlace(env)
+    expect((await handle(upload(`${base}/versions`, png, { 'X-Solve': '1', 'X-Base-Version': '2' }), env)).status).toBe(201)
     const { place } = await snapshot(env, placeId)
     expect(place.notices).toHaveLength(2)
     expect((place.notices as unknown[])[0]).toMatchObject({
@@ -170,7 +157,7 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
       const now = await snapshot(env, placeId)
       expect(now).toEqual(before)
       expect((now.place.versions as unknown[]).length).toBe(2)
-      expect((now.history.rows as unknown[]).length).toBe(7)
+      expect((now.history.rows as unknown[]).length).toBe(6)
     }
   })
 

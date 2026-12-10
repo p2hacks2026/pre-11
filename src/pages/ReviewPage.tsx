@@ -1,4 +1,4 @@
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import guide from '../../design/guide.png'
 import { HTML_SIZES } from '../../shared/files.ts'
@@ -7,8 +7,11 @@ import { type Notice, type Place, type Version, placeNotice } from '../api/place
 import { readName } from '../name.ts'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
+import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
+import { addCarried } from './night-city.ts'
+import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice } from './review-notices.ts'
@@ -26,6 +29,7 @@ import VersionHtml from './VersionHtml.tsx'
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
 // 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所（card-tools）と、札の置き場所（card-tags）は、後の Issue が中身を足す。
 // カードの「解決」を押すと、SolveFlow.tsx が上に重ねて出る。解決にできたら、SolveShow.tsx の演出が出る。
+// 下には夜の街（NightCity.tsx）。演出の後、案内役が解決した電球を運んで（CityCarry.tsx）、窓が灯る。
 // 計算（電球の所、カードの順、数、置く時の判断）は、review-bulbs.ts にある。
 
 // 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
@@ -100,24 +104,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   // 置いた気づき。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
-  // 上に重ねた気づきの詳細で変えた気づき。変えた時の場（base）と組で持ち、場を読み直したら、読み直した物を使う
-  const [changed, setChanged] = useState<{ base: Place | null; notices: Notice[] }>({ base: null, notices: [] })
-  const notices = useMemo(() => {
-    const placed = place ? added.reduce(addNotice, place.notices) : []
-    const overrides = changed.base === place ? changed.notices : []
-    return placed.map((notice) => overrides.find((one) => one.number === notice.number) ?? notice)
-  }, [place, added, changed])
-  const applyChanged = useCallback(
-    (notice: Notice) =>
-      setChanged((now) => {
-        const kept = now.base === place ? now.notices.filter((one) => one.number !== notice.number) : []
-        return { base: place, notices: [...kept, notice] }
-      }),
-    [place],
-  )
+  const notices = useMemo(() => (place ? added.reduce(addNotice, place.notices) : []), [place, added])
   // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）
   const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
-  const detailContext = useMemo<DetailContext>(() => ({ place: place ? { ...place, notices } : null, loading, onChanged: applyChanged }), [place, notices, loading, applyChanged])
+  const detailContext = useMemo<DetailContext>(() => ({ place: place ? { ...place, notices } : null, loading }), [place, notices, loading])
 
   // 見本（電球とカード）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
   const sample = !loading && !place
@@ -276,6 +266,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [solving, setSolving] = useState<number | null>(null)
   const [done, setDone] = useState<Solved | null>(null)
   const [solveNotice, setSolveNotice] = useState('')
+  // 案内役が、夜の街へ運ぶ電球。運び終えるまで、その窓は灯らない
+  const [delivery, setDelivery] = useState<CarriedBulb[] | null>(null)
+  // 読み直した場に、解決が出てから、運び始める
+  const delivering = delivery?.every((bulb) => notices.find((notice) => notice.number === bulb.number)?.fixed) ? delivery : null
   function startSolve(number: number) {
     if (!place || !latest || putting) return
     stopAdding()
@@ -285,7 +279,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }
   // 場を読み直す（解決の演出が消えた後と、ほかの人が先に画面を新しくしていた時）
   function reload() {
-    onReload?.().catch(() => setSolveNotice(solveMessages.notShown))
+    onReload?.().catch(() => {
+      setDelivery(null)
+      setSolveNotice(solveMessages.notShown)
+    })
   }
   function cancelSolve(stale: boolean) {
     setSolving(null)
@@ -298,6 +295,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }
   // 画面を修正後に差し替えて、解決した電球とカードを無くすのは、演出が消えた後（決まり「解決した後」）
   function closeShow() {
+    // 差し替わる前に、解決した電球があった所を覚える
+    const carried = (done?.solved ?? []).flatMap(({ notice }) => {
+      const box = work.current?.querySelector(`[data-part="bulb"][data-notice="${notice.number}"]`)?.getBoundingClientRect()
+      return box ? [{ number: notice.number, x: box.left + box.width / 2, y: box.top + box.height / 2 }] : []
+    })
+    setDelivery((now) => addCarried(now, carried))
     setDone(null)
     reload()
   }
@@ -501,6 +504,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <BulbLinks work={work} hot={hot} />
         </section>
 
+        {/* 夜の街（決まり「夜の街」）。灯った窓の数は、解決した気づきの数 */}
+        <NightCity notices={notices} placePath={placePath} waiting={delivery?.map((bulb) => bulb.number)} />
+
         {/* 「気づきを追加」。大きく、右下に置く */}
         <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting}>
           <Bulb lit size={40} />
@@ -517,6 +523,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       </main>
       {solving !== null && place && <SolveFlow place={place} pressed={solving} bulbs={bulbs} onCancel={cancelSolve} onSolved={solved} />}
       {done && <SolveShow done={done} onClose={closeShow} />}
+      {delivering && <CityCarry bulbs={delivering} onDone={() => setDelivery(null)} />}
       {/* 気づきの詳細（行き先が detail/:noticeId の時だけ）。場の上に重ねて出る */}
       <Outlet context={detailContext} />
     </>
