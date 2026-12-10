@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handle } from './index.ts'
-import { fakeEnv } from './testing/fakes.ts'
+import { fakeEnv, solving } from './testing/fakes.ts'
 
 // 決まり「残る」（6版）。置いた気づき、ミニスペースの絵、答え、一言、足した版は、消せない。
 // 置いた気づきの線と、ミニスペースの絵と、一言は、置いた後に、変えることも足すこともできない。
@@ -17,11 +17,11 @@ type Env = ReturnType<typeof fakeEnv>['env']
 
 const url = (path: string) => `https://example.test${path}`
 const get = (path: string) => new Request(url(path))
-const upload = (path: string, body: Uint8Array) =>
+const upload = (path: string, body: Uint8Array, headers: Record<string, string> = {}) =>
   new Request(url(path), {
     method: 'POST',
     body,
-    headers: { 'Content-Type': 'image/png', 'Content-Length': String(body.byteLength), 'X-File-Name': 'a.png', 'X-Name': encodeURIComponent('作る人') },
+    headers: { 'Content-Type': 'image/png', 'Content-Length': String(body.byteLength), 'X-File-Name': 'a.png', 'X-Name': encodeURIComponent('作る人'), ...headers },
   })
 const send = (method: string, path: string, body?: unknown) => {
   const text = body === undefined ? undefined : JSON.stringify(body)
@@ -36,16 +36,15 @@ const send = (method: string, path: string, body?: unknown) => {
 }
 const json = async (response: Response) => (await response.json()) as Record<string, unknown>
 
-/** 場を作り、版を足し、気づき（線・一言・ミニスペースの絵）と答えを置き、「!」を足して、「直す!」を付けた場 */
+/** 場を作り、気づき（線・一言・ミニスペースの絵）を置き、版を足し、答えを置き、「!」を足した場。番号 2 は、版を足す時に解決にする気づき */
 async function filledPlace(env: Env) {
   const { placeId } = (await json(await handle(upload('/api/places', png), env))) as { placeId: string }
-  expect((await handle(upload(`/api/places/${placeId}/versions`, png2), env)).status).toBe(201)
   const base = `/api/places/${placeId}`
   expect((await handle(send('POST', `${base}/notices`, { lines: [line], word: '端が切れている', sketch: [sketch] }), env)).status).toBe(201)
+  expect((await handle(upload(`${base}/versions`, png2, solving(env, placeId)), env)).status).toBe(201)
   expect((await handle(send('POST', `${base}/notices/1/answers`, { lines: [answerLine], word: '直します' }), env)).status).toBe(201)
   const bang = await handle(new Request(url(`${base}/notices/1/bangs`), { method: 'POST', headers: { 'X-Name': encodeURIComponent('足す人') } }), env)
   expect(bang.status).toBe(200)
-  expect((await handle(send('PUT', `${base}/notices/1/fix`, { fixed: true }), env)).status).toBe(200)
   return { placeId, base }
 }
 
@@ -97,8 +96,6 @@ describe('置いた物は、消せない・変えられない（決まり「残�
     const change = { lines: [], word: '書き換えた', sketch: [], fixed: false }
     for (const path of paths) {
       for (const method of ['DELETE', 'PUT', 'PATCH']) {
-        // 「直す!」を変える PUT だけは、受け口がある（下の試験で、線・絵・一言が変わらない事を見る）
-        if (method === 'PUT' && path.endsWith('/fix')) continue
         const response = await handle(send(method, path, method === 'DELETE' ? undefined : change), env)
         expect({ method, path, status: response.status, body: await response.json() }).toEqual({ method, path, status: 404, body: { error: 'not_found' } })
       }
@@ -113,17 +110,6 @@ describe('置いた物は、消せない・変えられない（決まり「残�
     expect(FILES.files).toEqual(filesBefore)
   })
 
-  it('「直す!」を変える受け口に、線・一言・ミニスペースの絵を混ぜて送っても、それらは変わらない', async () => {
-    const { env } = fakeEnv()
-    const { placeId, base } = await filledPlace(env)
-    const response = await handle(send('PUT', `${base}/notices/1/fix`, { fixed: false, lines: [], word: '書き換えた', sketch: [], versionNumber: 1, number: 9 }), env)
-    expect(response.status).toBe(200)
-    const changed = (await json(response)) as { number: number; lines: unknown; word: string; sketch: unknown; fixed: boolean }
-    expect(changed).toMatchObject({ number: 1, lines: [line], word: '端が切れている', sketch: [sketch], fixed: false })
-    const { place } = await snapshot(env, placeId)
-    expect((place.notices as unknown[])[0]).toMatchObject({ number: 1, lines: [line], word: '端が切れている', sketch: [sketch], versionNumber: 2 })
-  })
-
   it('答えは足せるが、前の答えは、そのまま残る。気づきを置き足しても、前の気づきは、そのまま残る', async () => {
     const { env } = fakeEnv()
     const { placeId, base } = await filledPlace(env)
@@ -131,23 +117,24 @@ describe('置いた物は、消せない・変えられない（決まり「残�
     expect((await handle(send('POST', `${base}/notices/1/answers`, { lines: [], word: '二つ目' }), env)).status).toBe(201)
     expect((await handle(send('POST', `${base}/notices`, { lines: [line], word: '別の気づき' }), env)).status).toBe(201)
     const after = (await snapshot(env, placeId)).place.notices as { number: number; answers: unknown[] }[]
-    expect(after.map((notice) => notice.number)).toEqual([1, 2])
+    expect(after.map((notice) => notice.number)).toEqual([1, 2, 3])
     expect(after[0].answers.slice(0, 1)).toEqual(before[0].answers)
     expect(after[0].answers).toHaveLength(2)
     expect({ ...after[0], answers: [] }).toEqual({ ...before[0], answers: [] })
   })
 
-  it('「直す!」が付いた後も、気づきは、場を読むと、線・印の場所（出ている版）・一言・絵と一緒に返る', async () => {
+  it('解決した後も、気づきは、場を読むと、線・印の場所（出ている版）・一言・絵と一緒に返る', async () => {
     const { env } = fakeEnv()
-    const { placeId } = await filledPlace(env)
+    const { placeId, base } = await filledPlace(env)
+    expect((await handle(upload(`${base}/versions`, png, { 'X-Solve': '1', 'X-Base-Version': '2' }), env)).status).toBe(201)
     const { place } = await snapshot(env, placeId)
-    expect(place.notices).toHaveLength(1)
+    expect(place.notices).toHaveLength(2)
     expect((place.notices as unknown[])[0]).toMatchObject({
       fixed: true,
       lines: [line],
       word: '端が切れている',
       sketch: [sketch],
-      appearances: [{ versionNumber: 2 }],
+      appearances: [{ versionNumber: 1 }, { versionNumber: 2 }],
     })
   })
 })
@@ -174,7 +161,7 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
     }
   })
 
-  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは「直す!」の列だけ', () => {
+  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは、解決の列（「直す!」の列と、解決した版と人）だけ', () => {
     const migrations = readdirSync('migrations')
       .filter((name) => name.endsWith('.sql'))
       .map((name) => readFileSync(`migrations/${name}`, 'utf8').replace(/--.*$/gm, ''))
@@ -204,14 +191,13 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
       expect([...text.matchAll(/ON\s+CONFLICT[^;'`]*DO\s+UPDATE/gi)].map(([found]) => `${where}: ${found}`)).toEqual([])
     }
     expect([...migrations.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET`, 'gi'))].map(([found]) => found)).toEqual([])
-    // Worker が書き換えるのは、「直す!」の列（表の名前は lit）だけ。SET から WHERE の手前までの、全部の列を見る
-    const updated = [...sources.matchAll(new RegExp(`UPDATE\\s+(${keptPattern})\\s+SET\\s+([\\s\\S]*?)\\s+WHERE\\b`, 'gi'))].flatMap(([, table, set]) =>
-      [...set.matchAll(/(\w+)\s*=/g)].map(([, column]) => `${table}.${column}`),
-    )
-    expect([...new Set(updated)]).toEqual(['notices.lit'])
+    // Worker が書き換えるのは、解決の列（lit は6版の「直す!」の列）だけ。SET から WHERE の手前までの、全部の列を見る
+    const statements = [...sources.matchAll(new RegExp(`UPDATE\\s+(${keptPattern})\\s+SET\\s+([\\s\\S]*?)\\s+WHERE\\b`, 'gi'))]
+    const updated = statements.flatMap(([, table, set]) => [...set.matchAll(/(\w+)\s*=/g)].map(([, column]) => `${table}.${column}`))
+    expect([...new Set(updated)].sort()).toEqual(['notices.lit', 'notices.solved_by', 'notices.solved_version'])
     // WHERE の無い UPDATE（上で拾えない形）も、置いた物の表には無い
     const allUpdates = [...sources.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET\\b`, 'gi'))].length
-    expect(allUpdates).toBe(updated.length)
+    expect(allUpdates).toBe(statements.length)
   })
 
   it('R2 に置く時に、消える期限を付けない。版を足して、断られた時と、途中で失敗した時は、その時のファイルだけを片付け、前の版のファイルは残る', async () => {
@@ -219,16 +205,17 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
     const { env, DB, FILES } = fakeEnv()
     const put = vi.spyOn(FILES, 'put')
     const { placeId, base } = await filledPlace(env)
+    const solve = solving(env, placeId)
     const before = await snapshot(env, placeId)
     expect(FILES.files.size).toBe(2)
     for (const [, , options] of put.mock.calls) expect(Object.keys(options ?? {}).filter((key) => /expir|ttl|lifecycle/i.test(key))).toEqual([])
 
     // 中身が名乗った種類と違う（PNG と言って PNG でない）時は、断られる
     const notPng = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])
-    expect((await handle(upload(`${base}/versions`, notPng), env)).status).toBe(415)
+    expect((await handle(upload(`${base}/versions`, notPng, solve), env)).status).toBe(415)
     // 版を表に入れる所で失敗した時は、500
     vi.spyOn(DB, 'batch').mockRejectedValueOnce(new Error('表に入れられなかった'))
-    expect((await handle(upload(`${base}/versions`, png), env)).status).toBe(500)
+    expect((await handle(upload(`${base}/versions`, png, solve), env)).status).toBe(500)
 
     // どちらも、R2 に置いたその時のファイルだけが片付き、前の 2 つの版のファイルは、読める
     expect(put).toHaveBeenCalledTimes(4)

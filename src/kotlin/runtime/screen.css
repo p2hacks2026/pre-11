@@ -1,0 +1,20 @@
+/* まとめた HTML の見た目。Compose の部品の見た目は、compose.js が決める */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; background: #fffbfe; color: #1c1b1f; }
+#kroot { display: flex; flex-direction: column; height: 100vh; font-size: 14px; }
+#kroot > * { flex-shrink: 0; }
+/* 最初の画面が出た後のエラーは、上の赤い帯（決まり「Kotlin の取り込み」） */
+#kerror { position: fixed; left: 0; right: 0; top: 0; z-index: 200; padding: 10px 12px; background: #c62828; color: #fff; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#kerror[hidden] { display: none; }
+#ktoast { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 120; max-width: 80%; padding: 8px 16px; border-radius: 20px; background: #323232; color: #fff; font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+#ktoast.show { opacity: 1; }
+.k-btn:active, .k-click:active { filter: brightness(.92); }
+.k-spin { animation: spin 1s linear infinite; }
+.k-indet { animation: indet 1.4s ease-in-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes indet { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+.k-switch { appearance: none; -webkit-appearance: none; background: #e7e0ec; border: 2px solid #79747e; border-radius: 16px; position: relative; transition: background .2s; }
+.k-switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: #79747e; transition: all .2s; }
+.k-switch:checked { background: #6750A4; border-color: #6750A4; }
+.k-switch:checked::after { left: 24px; top: 2px; width: 24px; height: 24px; background: #fff; }

@@ -41,10 +41,28 @@ export function fakeD1() {
       }
       return changes.map((count) => ({ success: true, meta: { changes: count } }))
     },
+    /**
+     * 版を足す（解決にする）テストのために、解決にする気づきを1つ、直に入れる。送る時に添えるヘッダーを返す。
+     * 版が増えるのは解決の時だけなので（決まり「版」）、版を足すテストは、これを添える
+     */
+    solving: (placeId: string): Record<string, string> => {
+      const { number, version } = db
+        .prepare('SELECT (SELECT COALESCE(MAX(number), 0) + 1 FROM notices WHERE place_id = ?) AS number, (SELECT MAX(number) FROM versions WHERE place_id = ?) AS version')
+        .get(placeId, placeId) as { number: number; version: number }
+      db.prepare("INSERT INTO notices (place_id, number, version_number, lines, word, created_at, created_by) VALUES (?, ?, ?, '[]', '解決にする気づき', '', '見る人')").run(placeId, number, version)
+      return { 'X-Solve': String(number), 'X-Base-Version': String(version) }
+    },
+    /** テストから、表の中身を直に変える */
+    run: (sql: string) => {
+      db.prepare(sql).run()
+    },
     /** テストから、表の中身を見る */
     rows: (sql: string) => db.prepare(sql).all(),
   }
 }
+
+/** env の D1 のまねで、解決のヘッダーを作る（上の solving） */
+export const solving = (env: { DB: unknown }, placeId: string) => (env.DB as ReturnType<typeof fakeD1>).solving(placeId)
 
 export function fakeR2() {
   const files = new Map<string, { bytes: Uint8Array; contentType?: string }>()

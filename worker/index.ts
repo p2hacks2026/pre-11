@@ -1,6 +1,6 @@
 import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
-import { addBang, placeAnswer, placeNotice, setFixed } from './notices.ts'
+import { addBang, placeAnswer, placeNotice } from './notices.ts'
 import { addVersion, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
@@ -11,16 +11,16 @@ function notFound(): Response {
 }
 
 /** /api/ の受け口。思っていない失敗（D1 や R2 が使えない時など）も、決めた形（{ error }）で返す */
-export async function handle(request: Request, env: Env): Promise<Response> {
+export async function handle(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'waitUntil'>): Promise<Response> {
   try {
-    return await route(request, env)
+    return await route(request, env, ctx)
   } catch (error) {
     console.error(error)
     return Response.json({ error: 'failed' }, { status: 500 })
   }
 }
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'waitUntil'>): Promise<Response> {
   let parts: string[]
   try {
     parts = new URL(request.url).pathname.split('/').filter(Boolean).map(decodeURIComponent)
@@ -47,11 +47,6 @@ async function route(request: Request, env: Env): Promise<Response> {
     return request.method === 'POST' ? placeNotice(placeId, request, env) : notFound()
   }
 
-  // /api/places/:placeId/notices/:number/fix（決まり「「直す!」」）
-  if (sub === 'notices' && leaf === 'fix' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
-    return request.method === 'PUT' ? setFixed(placeId, Number(number), request, env) : notFound()
-  }
-
   // /api/places/:placeId/notices/:number/bangs（決まり「「!」を足す」）
   if (sub === 'notices' && leaf === 'bangs' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
     return request.method === 'POST' ? addBang(placeId, Number(number), request, env) : notFound()
@@ -62,9 +57,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     return request.method === 'POST' ? placeAnswer(placeId, Number(number), request, env) : notFound()
   }
 
-  // /api/places/:placeId/versions（直した画面を足す）
+  // /api/places/:placeId/versions（解決にする。修正後の画面を、新しい版にする）
   if (sub === 'versions' && number === undefined) {
-    return request.method === 'POST' ? addVersion(placeId, request, env) : notFound()
+    return request.method === 'POST' ? addVersion(placeId, request, env, ctx && ((work) => ctx.waitUntil(work))) : notFound()
   }
   if (request.method !== 'GET') return notFound()
 

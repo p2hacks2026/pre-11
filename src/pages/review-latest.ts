@@ -2,8 +2,8 @@ import type { GithubSource } from '../../shared/github.ts'
 import type { Version } from '../api/places.ts'
 import { messages as placeMessages } from './new-place.ts'
 
-// レビューの場の「最新を取り込む」で、何をするかの判断（決まり「最新を取り込む」）。
-// 判断は、画面の部品（ReviewPage.tsx）の外に置く。計算だけなので、テストで確かめられる。
+// 解決の「GitHub の最新を取り込む」で、何をするかの判断（決まり「最新を取り込む」）。
+// 判断は、画面の部品（SolveFlow.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 export const messages = {
   unchanged: '変わっていません',

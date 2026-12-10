@@ -124,7 +124,7 @@ describe('答えの分かっている試験（部品を決めた分だけ動か�
     }
   })
 
-  it('結び付いた部品を消した地図では、必ず「付いてこなかった」になる', () => {
+  it('結び付いた部品を消した地図では、必ず、前と同じ割合の所に出る', () => {
     const random = randomFrom(4242)
     for (let trial = 0; trial < trials; trial++) {
       const prev = gridLayout(random, 375, 3, 3 + Math.floor(random() * 10))
@@ -132,17 +132,17 @@ describe('答えの分かっている試験（部品を決めた分だけ動か�
       const lines = trial % 2 === 0 ? circleAround(target, prev, random) : strokeOn(target, prev, random)
       const { next } = movedLayout(random, prev, 375)
       const removed = { ...next, parts: next.parts.filter((part) => part.text !== target.text) }
-      expect(followNotice(html(prev), html(removed), { lines, fixed: false }), `試験 ${trial}`).toEqual({ followed: false })
+      expect(followNotice(html(prev), html(removed), { lines, fixed: false }), `試験 ${trial}`).toEqual({ followed: true, move: stay })
     }
   })
 
-  it('部品の文字が変わった時も、別の部品なので、付いてこない', () => {
+  it('部品の文字が変わった時も、別の部品なので、動かさず、前と同じ割合の所に出る', () => {
     const random = randomFrom(7)
     for (let trial = 0; trial < 50; trial++) {
       const prev = gridLayout(random, 375, 3, 5)
       const target = prev.parts[Math.floor(random() * prev.parts.length)]
       const next = { ...prev, parts: prev.parts.map((part) => (part === target ? { ...part, text: `${part.text}（直した）` } : part)) }
-      expect(followNotice(html(prev), html(next), { lines: circleAround(target, prev, random), fixed: false })).toEqual({ followed: false })
+      expect(followNotice(html(prev), html(next), { lines: circleAround(target, prev, random), fixed: false })).toEqual({ followed: true, move: stay })
     }
   })
 })

@@ -24,6 +24,10 @@ export type Notice = {
   fixed?: boolean
   /** 「!」の数（決まり「「!」を足す」）。置いたばかりの気づきは 1 */
   bangs: number
+  /** 解決した時にできた版の番号（決まり「解決」）。解決していない時と、7版より前の「直す!」の気づきは null */
+  solvedVersion?: number | null
+  /** 解決した人が入れた名前（決まり「名前の出方」） */
+  solvedBy?: string | null
   /** その気づきに付いた答え（決まり「答え」）。置いた順 */
   answers: Answer[]
   /**
@@ -69,7 +73,12 @@ export type Place = {
   versions: Version[]
   /** 置いた気づき（番号の順） */
   notices: Notice[]
+  /** つながった場ごとのタブ（決まり「タブ」。作った順）。テストの見本では、無くてもよい */
+  tabs?: PlaceTab[]
 }
+
+/** タブ1つ（場1つ）。名前は、その場の1つ目の版のファイルの名前。open は、解決していない気づきの数 */
+export type PlaceTab = { placeId: string; fileName: string; open: number }
 
 /** 場を作れなかった時の理由。too_large は、ファイルが上限より大きい */
 export class CreatePlaceError extends Error {
@@ -81,7 +90,14 @@ export class CreatePlaceError extends Error {
 }
 
 /** 画面のファイルを送る時のヘッダー（場を作る時と、直した画面を足す時で同じ） */
-function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord = '', github: GithubSource | null = null): Record<string, string> {
+function uploadHeaders(
+  file: File,
+  name: string,
+  htmlWidth: HtmlWidth,
+  discord = '',
+  github: GithubSource | null = null,
+  from: string | null = null,
+): Record<string, string> {
   return {
     // ブラウザが種類を付けなかった .html も、HTML として送る
     'Content-Type': fileTypeOf(file),
@@ -99,6 +115,8 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord =
           'X-Github-Path': encodeURIComponent(github.path),
         }
       : {}),
+    // レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。場を作る時だけ）
+    ...(from ? { 'X-From-Place': from } : {}),
   }
 }
 
@@ -112,8 +130,9 @@ async function uploadBody(
   htmlWidth: HtmlWidth,
   discord = '',
   github: GithubSource | null = null,
+  from: string | null = null,
 ): Promise<{ headers: Record<string, string>; body: Blob }> {
-  const headers = uploadHeaders(file, name, htmlWidth, discord, github)
+  const headers = uploadHeaders(file, name, htmlWidth, discord, github, from)
   const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
@@ -123,7 +142,8 @@ async function uploadBody(
 
 /**
  * 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい）。
- * github は、GitHub から取り込んだファイルの出どころ（端末のファイルの時は null）
+ * github は、GitHub から取り込んだファイルの出どころ（端末のファイルの時は null）。
+ * from は、レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。できた場が元の場とつながり、元の場の知らせ先を使う）
  */
 export async function createPlace(
   file: File,
@@ -132,8 +152,9 @@ export async function createPlace(
   htmlWidth: HtmlWidth = 'phone',
   discord = '',
   github: GithubSource | null = null,
+  from: string | null = null,
 ): Promise<string> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github)
+  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github, from)
   const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')
@@ -141,13 +162,22 @@ export async function createPlace(
 }
 
 /**
- * 直した画面を、新しい版として足す（決まり「直した画面」）。できた版の番号を返す。
+ * 解決にする（決まり「解決」）。修正後の画面を新しい版にして、numbers の気づきを解決にする。できた版の番号を返す。
+ * base は、前の画面にした版の番号（その間にほかの人が版を足していたら、断られる）。
  * github は、「最新を取り込む」の時の出どころ（決まり「最新を取り込む」）。HTML の時は、端末のファイルと同じく、部品の地図を測ってから送る。
  * 断られた時は、理由（error の語）を持ったエラー（CreatePlaceError）を投げる
  */
-export async function addVersion(placeId: string, file: File, name: string, htmlWidth: HtmlWidth, github: GithubSource | null = null): Promise<number> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth, '', github)
-  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body })
+export async function addVersion(
+  placeId: string,
+  file: File,
+  name: string,
+  htmlWidth: HtmlWidth,
+  solve: { numbers: number[]; base: number },
+  github: GithubSource | null = null,
+): Promise<number> {
+  const upload = await uploadBody(file, name, htmlWidth, '', github)
+  const headers = { ...upload.headers, 'X-Solve': solve.numbers.join(','), 'X-Base-Version': String(solve.base) }
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body: upload.body })
   const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new CreatePlaceError(data.error ?? 'failed')
   return data.number
@@ -187,21 +217,6 @@ export async function placeNotice(placeId: string, notice: NoticeInput, name: st
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || typeof data.number !== 'number') throw new Error(data.error ?? 'failed')
-  return data as Notice
-}
-
-/** 「直す!」を付ける（fixed が true）・外す（false）。変えた後の気づきを返す。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function setFixed(placeId: string, noticeNumber: number, fixed: boolean, name: string): Promise<Notice> {
-  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/fix`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Name': encodeURIComponent(name),
-    },
-    body: JSON.stringify({ fixed }),
-  })
-  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
-  if (!response.ok || typeof data.fixed !== 'boolean') throw new Error(data.error ?? 'failed')
   return data as Notice
 }
 
