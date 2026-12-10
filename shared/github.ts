@@ -1,0 +1,64 @@
+import { HTML_TYPE } from './files.ts'
+
+// 画面と Worker の両方で使う、GitHub から取り込む物の決まり（決まり「ファイルを選ぶ」）。
+// リポジトリの名前、ブランチ、ファイルの場所は、外から来る値なので、形を確かめてから GitHub への URL に入れる。
+
+/** GitHub から取り込むファイルの出どころ。repo は「持ち主/名前」 */
+export type GithubSource = { repo: string; branch: string; path: string }
+
+/** 「持ち主/名前」の形か（GitHub の名前に使える文字だけ。.. のような、別の所を指す名前は通さない） */
+export function isRepoName(value: string): boolean {
+  const match = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})$/.exec(value)
+  return Boolean(match) && match?.[2] !== '.' && match?.[2] !== '..'
+}
+
+/** ブランチの名前として通すか（git の名前の決まりのうち、URL を書き換えられる物を通さない） */
+export function isBranchName(value: string): boolean {
+  if (value.length < 1 || value.length > 255) return false
+  // 制御文字と空白は、名前に使えない（わざと制御文字を探す）
+  // oxlint-disable-next-line no-control-regex
+  if (/[\x00-\x20\x7f~^:?*[\\]/.test(value)) return false
+  if (value.startsWith('/') || value.endsWith('/') || value.startsWith('-') || value.endsWith('.')) return false
+  return !value.includes('..') && !value.includes('//') && !value.includes('@{')
+}
+
+/** 取り込めるファイルの種類を、ファイルの場所の終わりから決める。PNG、JPEG、HTML でない時は null */
+export function fileTypeOfPath(path: string): string | null {
+  if (/\.png$/i.test(path)) return 'image/png'
+  if (/\.jpe?g$/i.test(path)) return 'image/jpeg'
+  if (/\.html?$/i.test(path)) return HTML_TYPE
+  return null
+}
+
+/** リポジトリの中のファイルの場所として通すか（.. で外を指す物と、取り込めない種類は通さない） */
+export function isFilePath(value: string): boolean {
+  // 制御文字は、場所に使えない（わざと制御文字を探す）
+  // oxlint-disable-next-line no-control-regex
+  if (value.length < 1 || value.length > 1024 || /[\x00-\x1f\x7f]/.test(value)) return false
+  const parts = value.split('/')
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) return false
+  return fileTypeOfPath(value) !== null
+}
+
+/** 出どころ全部が、決めた形か */
+export function isGithubSource(value: unknown): value is GithubSource {
+  const source = value as Partial<GithubSource> | null
+  return (
+    typeof source?.repo === 'string' &&
+    typeof source.branch === 'string' &&
+    typeof source.path === 'string' &&
+    isRepoName(source.repo) &&
+    isBranchName(source.branch) &&
+    isFilePath(source.path)
+  )
+}
+
+/** ファイルの場所の、いちばん後ろ（ファイルの名前） */
+export function fileNameOfPath(path: string): string {
+  return path.split('/').at(-1) ?? path
+}
+
+/** ファイルの場所を、URL に入れる形にする（区切りの / は残し、それぞれを encodeURIComponent する） */
+export function encodePath(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/')
+}

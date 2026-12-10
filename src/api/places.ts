@@ -1,5 +1,6 @@
 import { HTML_TYPE, type HtmlWidth, fileTypeOf } from '../../shared/files.ts'
 import type { Move } from '../../shared/follow.ts'
+import type { GithubSource } from '../../shared/github.ts'
 import { MAX_LAYOUT_BYTES } from '../../shared/layout.ts'
 import type { AnswerInput, Line, NoticeInput } from '../../shared/notices.ts'
 import type { HistoryRow } from '../../shared/history.ts'
@@ -74,7 +75,7 @@ export class CreatePlaceError extends Error {
 }
 
 /** 画面のファイルを送る時のヘッダー（場を作る時と、直した画面を足す時で同じ） */
-function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord = ''): Record<string, string> {
+function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord = '', github: GithubSource | null = null): Record<string, string> {
   return {
     // ブラウザが種類を付けなかった .html も、HTML として送る
     'Content-Type': fileTypeOf(file),
@@ -84,6 +85,14 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord =
     ...(fileTypeOf(file) === HTML_TYPE ? { 'X-Html-Width': htmlWidth } : {}),
     // Discord の知らせ先（場を作る時だけ。入れていない時は、送らない）
     ...(discord.trim() ? { 'X-Discord-Webhook': encodeURIComponent(discord.trim()) } : {}),
+    // GitHub から取り込んだファイルの出どころ（決まり「ファイルを選ぶ」）。Worker が、GitHub で見られるかを確かめて、版に残す
+    ...(github
+      ? {
+          'X-Github-Repo': encodeURIComponent(github.repo),
+          'X-Github-Branch': encodeURIComponent(github.branch),
+          'X-Github-Path': encodeURIComponent(github.path),
+        }
+      : {}),
   }
 }
 
@@ -91,8 +100,14 @@ function uploadHeaders(file: File, name: string, htmlWidth: HtmlWidth, discord =
  * 送る本文。HTML の時は、端末の中で部品の地図を測り、本文の頭に付ける（決まり「気づきが付いてくる」）。
  * 地図の長さは X-Layout-Length で知らせる。測れなかった時と、地図が上限より大きい時は、ファイルだけを送る（地図の無い版になる）
  */
-async function uploadBody(file: File, name: string, htmlWidth: HtmlWidth, discord = ''): Promise<{ headers: Record<string, string>; body: Blob }> {
-  const headers = uploadHeaders(file, name, htmlWidth, discord)
+async function uploadBody(
+  file: File,
+  name: string,
+  htmlWidth: HtmlWidth,
+  discord = '',
+  github: GithubSource | null = null,
+): Promise<{ headers: Record<string, string>; body: Blob }> {
+  const headers = uploadHeaders(file, name, htmlWidth, discord, github)
   const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
@@ -100,9 +115,19 @@ async function uploadBody(file: File, name: string, htmlWidth: HtmlWidth, discor
   return { headers: { ...headers, 'X-Layout-Length': String(head.byteLength) }, body: new Blob([head, file]) }
 }
 
-/** 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい） */
-export async function createPlace(file: File, name: string, signal?: AbortSignal, htmlWidth: HtmlWidth = 'phone', discord = ''): Promise<string> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth, discord)
+/**
+ * 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい）。
+ * github は、GitHub から取り込んだファイルの出どころ（端末のファイルの時は null）
+ */
+export async function createPlace(
+  file: File,
+  name: string,
+  signal?: AbortSignal,
+  htmlWidth: HtmlWidth = 'phone',
+  discord = '',
+  github: GithubSource | null = null,
+): Promise<string> {
+  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github)
   const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')

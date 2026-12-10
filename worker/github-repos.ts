@@ -1,3 +1,4 @@
+import { GithubUnauthorized, readAllPages } from './github-api.ts'
 import { githubToken } from './github.ts'
 import { refuse } from './requests.ts'
 
@@ -8,40 +9,6 @@ type GithubEnv = Env & { GITHUB_APP_SLUG?: string }
 
 /** 画面に返す、リポジトリ1つ。private は、非公開のリポジトリか */
 export type GithubRepo = { id: number; fullName: string; private: boolean }
-
-// 1回で読む数（GitHub の上限）と、入れた所1つあたり読む回数の上限（100 × 10 で、1000 まで）
-const PER_PAGE = 100
-const MAX_PAGES = 10
-
-/** GitHub がトークンを受け付けなかった時（取り消された時など） */
-class GithubUnauthorized extends Error {}
-
-async function readGithub(path: string, token: string): Promise<unknown> {
-  const response = await fetch(`https://api.github.com${path}`, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'X-GitHub-Api-Version': '2022-11-28',
-      // GitHub は、User-Agent の無い問い合わせを断る
-      'User-Agent': 'pre-11',
-    },
-  })
-  if (response.status === 401) throw new GithubUnauthorized()
-  if (!response.ok) throw new Error(`github ${path} ${response.status}`)
-  return response.json()
-}
-
-/** list の名前の配列を、page を進めながら全部読む（上限まで） */
-async function readAllPages(path: string, list: string, token: string): Promise<unknown[]> {
-  const all: unknown[] = []
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const body = (await readGithub(`${path}?per_page=${PER_PAGE}&page=${page}`, token)) as Record<string, unknown>
-    const items = Array.isArray(body[list]) ? (body[list] as unknown[]) : []
-    all.push(...items)
-    if (items.length < PER_PAGE) break
-  }
-  return all
-}
 
 function toRepo(item: unknown): GithubRepo | null {
   const repo = item as { id?: unknown; full_name?: unknown; private?: unknown }

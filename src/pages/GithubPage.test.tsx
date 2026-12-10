@@ -3,7 +3,8 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGithubRepos, fetchGithubSession } from '../api/github.ts'
 import App from '../App.tsx'
-import { GithubView, NO_REPOS, PRIVATE_NOTE } from './GithubPage.tsx'
+import { GithubView, NO_FILES, NO_REPOS, PRIVATE_NOTE } from './GithubPage.tsx'
+import type { GithubLoad } from './use-github-load.ts'
 import type { GithubLogin } from './use-github-login.ts'
 import type { GithubRepos } from './use-github-repos.ts'
 
@@ -16,10 +17,29 @@ const sampleList: GithubRepos = {
   installUrl: 'https://github.com/apps/test-app/installations/new',
 }
 
-const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, selectedRepoId: number | null = null) =>
+type Extra = {
+  branches?: GithubLoad<{ defaultBranch: string | null; branches: string[] }>
+  branch?: string | null
+  files?: GithubLoad<string[]>
+  selectedPath?: string | null
+}
+
+const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, selectedRepoId: number | null = null, extra: Extra = {}) =>
   renderToString(
     <StaticRouter location="/github">
-      <GithubView login={login} repos={repos} selectedRepoId={selectedRepoId} onSelectRepo={() => {}} />
+      <GithubView
+        login={login}
+        repos={repos}
+        selectedRepoId={selectedRepoId}
+        onSelectRepo={() => {}}
+        branches={extra.branches ?? { status: 'idle' }}
+        branch={extra.branch ?? null}
+        onSelectBranch={() => {}}
+        files={extra.files ?? { status: 'idle' }}
+        selectedPath={extra.selectedPath ?? null}
+        onSelectPath={() => {}}
+        onImport={() => {}}
+      />
     </StaticRouter>,
   )
 const count = (html: string, part: string) => html.split(`data-part="${part}"`).length - 1
@@ -65,7 +85,7 @@ describe('画面「GitHub から選ぶ」', () => {
     expect(count(html, 'repo')).toBe(2)
     expect(html).toContain('me/public-app')
     expect(html).toContain('me/secret-app')
-    // リポジトリは選べる。ブランチとファイルは、まだ見本（押せない）
+    // リポジトリは選べる。ブランチとファイルを選ぶ所も出る
     expect(html).not.toMatch(/<fieldset[^>]*data-part="repos"[^>]*disabled/)
     expect(html).not.toMatch(/<input[^>]*name="repo"[^>]*disabled/)
     for (const part of ['branch', 'files']) expect(count(html, part), part).toBe(1)
@@ -124,11 +144,43 @@ describe('画面「GitHub から選ぶ」', () => {
     )
   })
 
-  it('動きがまだ無い見本は、押せない', () => {
-    const html = render('in', sampleList)
-    for (const part of ['branch', 'files', 'import']) {
-      expect(html, part).toMatch(new RegExp(`<[a-z]+\\b[^>]*data-part="${part}"[^>]*\\bdisabled=""`))
-    }
+  it('リポジトリを選ぶと、ブランチが選べて、最初は既定のブランチが選ばれている', () => {
+    const html = render('in', sampleList, 1, {
+      branches: { status: 'ready', value: { defaultBranch: 'main', branches: ['dev', 'main'] } },
+      branch: 'main',
+    })
+    expect(html).toMatch(/<select[^>]*data-part="branch"/)
+    expect(html).not.toMatch(/<select[^>]*data-part="branch"[^>]*disabled/)
+    expect(html).toMatch(/<option value="main" selected="">main<\/option>/)
+    expect(html).toContain('<option value="dev">dev</option>')
+  })
+
+  it('ブランチを読んでいる間と、リポジトリを選ぶ前は、ブランチを選べない', () => {
+    expect(render('in', sampleList, null)).toMatch(/<select[^>]*data-part="branch"[^>]*disabled=""/)
+    expect(render('in', sampleList, 1, { branches: { status: 'loading' } })).toMatch(/<select[^>]*data-part="branch"[^>]*disabled=""/)
+  })
+
+  it('ブランチを選ぶと、その中の PNG、JPEG、HTML のファイルから1つを選べる。選ぶと「取り込む」を押せる', () => {
+    const branches: Extra['branches'] = { status: 'ready', value: { defaultBranch: 'main', branches: ['main'] } }
+    const files: Extra['files'] = { status: 'ready', value: ['img/top.png', 'index.html'] }
+    const before = render('in', sampleList, 1, { branches, branch: 'main', files })
+    expect(count(before, 'file')).toBe(2)
+    expect(before).toContain('index.html')
+    expect(before).toMatch(/<button[^>]*data-part="import"[^>]*disabled=""/)
+    const after = render('in', sampleList, 1, { branches, branch: 'main', files, selectedPath: 'index.html' })
+    expect(after).toMatch(/<input[^>]*checked=""[^>]*value="index.html"/)
+    expect(after).not.toMatch(/<button[^>]*data-part="import"[^>]*disabled/)
+  })
+
+  it('取り込めるファイルが無いブランチは、文が出る。読めなかった時も、文が出る', () => {
+    const branches: Extra['branches'] = { status: 'ready', value: { defaultBranch: 'main', branches: ['main'] } }
+    expect(render('in', sampleList, 1, { branches, branch: 'main', files: { status: 'ready', value: [] } })).toContain(NO_FILES)
+    expect(render('in', sampleList, 1, { branches, branch: 'main', files: { status: 'failed', reason: 'failed' } })).toContain('ファイルを読めませんでした')
+    expect(render('in', sampleList, 1, { branches: { status: 'failed', reason: 'not_found' } })).toContain('ブランチを読めませんでした')
+  })
+
+  it('ログインしていない時は、「取り込む」を押せない', () => {
+    expect(render('out')).toMatch(/<button[^>]*data-part="import"[^>]*disabled=""/)
   })
 })
 

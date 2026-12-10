@@ -1,23 +1,30 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, isHtmlWidth } from '../../shared/files.ts'
+import { fileNameOfPath } from '../../shared/github.ts'
+import { GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, beforeCreate, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, beforeCreate, githubChoiceOf, githubPlaceholder, messages, refuseReason, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
 // HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせ先を入れて作ると、決まり「Discord への知らせ」で、知らせが出る。
+// GitHub から選んだファイルは、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、ファイルの場所）を持って戻ってくる。
+// 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
 
 export default function NewPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const imageInput = useRef<HTMLInputElement>(null)
   const htmlInput = useRef<HTMLInputElement>(null)
   // HTML の出る幅（決まり「HTML の置き方」）。最初は、スマホの幅
   const [htmlWidth, setHtmlWidth] = useState<HtmlWidth>('phone')
   const [file, setFile] = useState<File | null>(null)
+  // GitHub から選んだファイルの出どころ。端末のファイルを選ぶと、消える
+  const [github, setGithub] = useState(() => githubChoiceOf(location.state))
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
   // Discord の知らせ先（決まり「Discord への知らせ」）。入れなくてもよい
@@ -35,6 +42,7 @@ export default function NewPage() {
     if (!chosen) return
     const next = afterChoose(chosen)
     setFile(next.file)
+    setGithub(null)
     setMessage(next.message)
   }
 
@@ -43,8 +51,9 @@ export default function NewPage() {
   }
 
   async function create() {
-    // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする
-    const step = beforeCreate(file, readName() ?? '', discord)
+    // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
+    // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
+    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', discord)
     if (step.do === 'show') {
       setMessage(step.message)
       return
@@ -59,13 +68,25 @@ export default function NewPage() {
     setCreating(true)
     setMessage('')
     try {
-      const placeId = await createPlace(step.file, step.name, controller.signal, htmlWidth, discord)
+      let sendFile = file
+      if (github) {
+        // GitHub のファイルの、今の中身を読む（ログインした人のトークンで、Worker が読む）
+        sendFile = await fetchGithubFile(github, controller.signal)
+        const reason = refuseReason(sendFile)
+        if (reason) throw new CreatePlaceError(reason === messages.tooLarge ? 'too_large' : 'unsupported_type')
+      }
+      if (!sendFile) throw new CreatePlaceError('failed')
+      const placeId = await createPlace(sendFile, step.name, controller.signal, htmlWidth, discord, github)
       if (controller.signal.aborted) return
       navigate(reviewPath(placeId))
     } catch (error) {
       if (controller.signal.aborted) return
-      const failed = afterFailed(error instanceof CreatePlaceError ? error.reason : '')
-      if (!failed.keepFile) setFile(null)
+      const reason = error instanceof CreatePlaceError || error instanceof GithubError ? error.reason : ''
+      const failed = afterFailed(reason)
+      if (!failed.keepFile) {
+        setFile(null)
+        setGithub(null)
+      }
       setMessage(failed.message)
       setCreating(false)
     }
@@ -98,7 +119,7 @@ export default function NewPage() {
 
         <dl className={styles.chosen}>
           <dt>選んだ物の名前</dt>
-          <dd data-part="chosen-name">{file?.name}</dd>
+          <dd data-part="chosen-name">{github ? fileNameOfPath(github.path) : file?.name}</dd>
         </dl>
 
         <p className={styles.note} data-part="html-note">
