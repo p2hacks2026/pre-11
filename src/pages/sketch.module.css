@@ -1,0 +1,9 @@
+/* 置いた気づきの、ミニスペースの絵（決まり「ミニスペース」）。横4・縦3 */
+.sketch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid #d8d2c4;
+  border-radius: 6px;
+  background: #fff;
+}

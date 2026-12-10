@@ -170,6 +170,9 @@
 
 /* いちばん新しい版（いちばん右）を大きく、前の版を小さく出す */
 .version {
+  /* 版の画面の幅。いちばん新しい版は 720px まで（前の版とスマホの幅の HTML は、下で変える） */
+  --screen-width: calc(min(100cqw, 720px) - 16px);
+
   flex: 0 0 auto;
   padding: 8px;
   border-radius: 12px;
@@ -186,25 +189,71 @@
 }
 
 /* 版の画面の幅。いちばん新しい版は 720px まで、前の版は 280px まで（面の幅より大きくしない） */
-.screenColumn {
-  flex: 0 0 auto;
-  width: calc(min(100cqw, 720px) - 16px);
+/* 面の最後には光る線の層があるので、:last-child ではなく、いちばん新しい版の印（data-latest）で分ける */
+.version[data-latest='false'] {
+  --screen-width: calc(min(100cqw, 280px) - 16px);
 }
 
-.version:not(:last-child) .screenColumn {
-  width: calc(min(100cqw, 280px) - 16px);
+.screenColumn {
+  flex: 0 0 auto;
+  width: var(--screen-width);
+}
+
+/* 画面の横の列。ミニスペースとカードの幅は、版の画面の幅の半分（「まだ決めていないこと」の仮の答え） */
+.side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  width: calc(var(--screen-width) / 2);
 }
 
 /* カードの列。同じ側のカードは、線の位置が上の物から、縦に並ぶ */
 .cards {
   display: flex;
-  flex: 0 0 176px;
   flex-direction: column;
   gap: 8px;
-  width: 176px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* ミニスペース（決まり「ミニスペース」）。絵を描く所（横4・縦3）と、その下の一言の欄 */
+.miniSpace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+}
+
+.sketchArea {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border: 1px dashed #888;
+  border-radius: 6px;
+  background: #fff;
+  cursor: crosshair;
+  /* 画面の上と同じく、1本の指でなぞると絵を描き、2本の指で広げるのはブラウザに任せる */
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.sketchArea.touching {
+  cursor: auto;
+  touch-action: auto;
+}
+
+.miniSpace .word {
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  max-width: none;
 }
 
 .card {
@@ -569,12 +618,6 @@
     padding: 16px 8px;
   }
 
-  /* スマホの幅では、カードを少し細くする（並び方は同じ） */
-  .cards {
-    flex-basis: 140px;
-    width: 140px;
-  }
-
   .toolbar {
     grid-area: toolbar;
     position: static;
@@ -604,8 +647,8 @@
 }
 
 /* スマホの幅の HTML の版は、カードもその幅にする */
-.version.phoneVersion .screenColumn {
-  width: calc(min(100cqw, 391px) - 16px);
+.version.phoneVersion {
+  --screen-width: calc(min(100cqw, 391px) - 16px);
 }
 
 /* 「触る」の時（決まり「描くと触る」）。なぞると、面が送られる。HTML の中のボタンやリンクを押せる */

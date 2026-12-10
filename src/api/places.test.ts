@@ -63,7 +63,7 @@ describe('場を作る（createPlace）', () => {
 })
 
 describe('気づきを置く（placeNotice）', () => {
-  const notice = { lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] as [number, number][] }], word: '一言' }
+  const notice = { lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] as [number, number][] }], word: '一言', sketch: [] }
   const placed = { number: 1, versionNumber: 1, ...notice, createdAt: '2026-12-10T00:00:00.000Z', createdBy: '見る 人' }
 
   it('線と一言を JSON にして、POST /api/places/:placeId/notices に送り、置いた気づきを返す', async () => {

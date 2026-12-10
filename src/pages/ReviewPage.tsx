@@ -10,11 +10,12 @@ import { bangMessages, beforeBang } from './detail-bang.ts'
 import { guideShowMs, showsGuide } from './detail-guide.ts'
 import { type CardSide, cardsByVersion } from './review-cards.ts'
 import { wordMaxLength } from '../word.ts'
-import { type DrawEvent, type Drawing, type Line, type Pen, canDrawOn, draw, noDrawing, pointsAttr, toPoint } from './review-lines.ts'
-import { addNotice, afterPlaced, beforePlace, messages } from './review-notices.ts'
+import { type DrawEvent, type Line, type Pen, canDrawOn, draw, pointsAttr, toPoint } from './review-lines.ts'
+import { addNotice, beforePlace, messages } from './review-notices.ts'
+import { type Pending, afterDraw, afterPlacedPending, noPending, sketchSide, undoPending } from './review-sketch.ts'
+import Sketch, { SketchLine } from './Sketch.tsx'
 import { firstPen, penColors, penWidths, withColor, withWidth } from './review-pen.ts'
 import styles from './review-page.module.css'
-import { undoLast } from './review-undo.ts'
 import { usePlace } from './use-place.ts'
 import { useRefresh } from './use-refresh.ts'
 import GlowLines from './GlowLines.tsx'
@@ -93,12 +94,12 @@ type ReviewViewProps = {
 
 // 見本のカード（場が無い時に、置き場所が見えるように出す。左に1つ、右に1つ）
 const sampleCards: { side: CardSide; card: CardData }[] = [
-  { side: 'left', card: { number: 1, word: '（気づきの一言）', createdBy: '（置いた人の名前）', lit: false, fixed: false, bangs: 1, notice: null } },
-  { side: 'right', card: { number: 2, word: '（気づきの一言）', createdBy: '（置いた人の名前）', lit: true, fixed: true, bangs: 2, notice: null } },
+  { side: 'left', card: { number: 1, word: '（気づきの一言）', createdBy: '（置いた人の名前）', lit: false, fixed: false, bangs: 1, sketch: [], notice: null } },
+  { side: 'right', card: { number: 2, word: '（気づきの一言）', createdBy: '（置いた人の名前）', lit: true, fixed: true, bangs: 2, sketch: [], notice: null } },
 ]
 
 /** カード1枚に出す物（決まり「気づきのカード」）。notice は、本物の気づき（見本の時は null） */
-type CardData = { number: number; word: string; createdBy: string; lit: boolean; fixed: boolean; bangs: number; notice: Notice | null }
+type CardData = { number: number; word: string; createdBy: string; lit: boolean; fixed: boolean; bangs: number; sketch: Line[]; notice: Notice | null }
 
 /** 印1つ。x と y は、版の画面（HTML の版では、中身の高さいっぱいの層）の左上からの割合（%） */
 type Mark = { noticeId: number; lit: boolean; fixed: boolean; bangs: number; x: number; y: number }
@@ -222,10 +223,19 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 線を描く（決まり「線の描き方」）。なぞった時に何が起きるかの判断は、review-lines.ts の draw にある。
   // 置く前の線は、この端末の中だけにある（ほかの端末には、出ない）。
   // 続けて届く指の動きを、取りこぼさないように、今の状態は ref に持ち、描くための写しを state に持つ。
-  const drawing = useRef<Drawing>(noDrawing)
-  const [shown, setShown] = useState<Drawing>(noDrawing)
-  const lines = shown.lines
-  const current = shown.stroke?.line ?? null
+  // ミニスペースの絵も、置く前は、この端末の中だけにある（決まり「ミニスペース」。判断は review-sketch.ts）
+  const pending = useRef<Pending>(noPending)
+  const [shown, setShown] = useState<Pending>(noPending)
+  const lines = shown.screen.lines
+  const current = shown.screen.stroke?.line ?? null
+  const sketchLines = shown.sketch.lines
+  const sketchCurrent = shown.sketch.stroke?.line ?? null
+  // ミニスペースが出る側。画面の上に描き終えた線が無い時は、出ない
+  const miniSide = sketchSide(shown.screen)
+  function setPending(next: Pending) {
+    pending.current = next
+    setShown(next)
+  }
   // 選んでいるペン（決まり「ペン」）。線は、描き始めた時のペンの色と太さを持つので、変えても前の線は変わらない
   const [pen, setPen] = useState<Pen>(firstPen)
 
@@ -237,8 +247,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const next = event.target.value === 'touch' ? 'touch' : 'draw'
     if (next === mode) return
     // なぞっている途中の線は、そこでやめる（別の指で切り替えた時に、「触る」の間も線が伸びないように）
-    const stroke = drawing.current.stroke
-    if (stroke) send({ type: 'cancel', pointerId: stroke.pointerId })
+    for (const where of ['screen', 'sketch'] as const) {
+      const stroke = pending.current[where].stroke
+      if (stroke) send({ type: 'cancel', pointerId: stroke.pointerId }, where)
+    }
     if (next === 'draw') {
       setResetKey((key) => key + 1)
       // HTML は、読み直し終わるまで描けない（最初の状態に戻る前の画面に、線を置かないように）
@@ -253,27 +265,32 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [waitingFor, setWaitingFor] = useState(0)
   const canDraw = canDrawOn(loading, latest?.fileUrl, shownImage) && (latest?.number ?? 0) >= waitingFor
 
-  /** 起きた事を draw に渡して、状態を進める。変わったかを返す */
-  function send(event: DrawEvent): boolean {
-    const next = draw(drawing.current, event)
-    if (next === drawing.current) return false
-    drawing.current = next
-    setShown(next)
+  /** 起きた事を draw に渡して、状態を進める。where は、画面の上（screen）か、ミニスペースの中（sketch）か。変わったかを返す */
+  function send(event: DrawEvent, where: 'screen' | 'sketch' = 'screen'): boolean {
+    const next = draw(pending.current[where], event)
+    if (next === pending.current[where]) return false
+    setPending(afterDraw(pending.current, where, next))
     return true
   }
-  // 「1つ戻す」（決まり「描き直し」）。置く前の線のうち、最後に描いた1本を消す。置いた気づきの線は、消えない
+  // 「1つ戻す」（決まり「描き直し」「ミニスペース」）。画面の上の線とミニスペースの絵のうち、最後に描いた1本を消す。
+  // 画面の上の線が全部消えると、ミニスペースも消える。置いた気づきの線は、消えない
   function undo() {
-    const next = undoLast(drawing.current)
-    if (next === drawing.current) return
-    drawing.current = next
-    setShown(next)
+    const next = undoPending(pending.current)
+    if (next !== pending.current) setPending(next)
   }
   // 「気づきとして置く」。押した時に何をするかの判断は、review-notices.ts にある
   const [word, setWord] = useState('')
   const [message, setMessage] = useState('')
   const placing = useRef(false)
   async function putNotice() {
-    const step = beforePlace({ lines: drawing.current.lines, word, name: readName() ?? '', hasPlace: Boolean(latest), placing: placing.current })
+    const step = beforePlace({
+      lines: pending.current.screen.lines,
+      sketch: pending.current.sketch.lines,
+      word,
+      name: readName() ?? '',
+      hasPlace: Boolean(latest),
+      placing: placing.current,
+    })
     if (step.do === 'none' || !place) return
     if (step.do === 'go') {
       // 名前を入れたら、この場に戻る
@@ -285,9 +302,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     try {
       const notice = await placeNotice(place.id, step.notice, step.name, latest?.number)
       setAdded((list) => addNotice(list, notice))
-      // 置いた線は、置く前の線から除く。一言の欄は、送った時のままなら、空にする
-      drawing.current = afterPlaced(drawing.current, step.notice.lines)
-      setShown(drawing.current)
+      // 置いた線と絵は、置く前の物から除く。一言の欄は、送った時のままなら、空にする
+      setPending(afterPlacedPending(pending.current, step.notice))
       setWord((current) => (current.trim() === step.notice.word ? '' : current))
     } catch (error) {
       // 置けなかった時は、線と一言を残して、もう一度押せるようにする。描いた後に版が足された時は、そう出す
@@ -300,6 +316,29 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // HTML の版の、中身の高さいっぱいの層。線の位置は、この層の中の割合で決める（画像の版では、画面そのもの）
   const layer = useRef<HTMLDivElement>(null)
   const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, (layer.current ?? event.currentTarget).getBoundingClientRect())
+
+  // ミニスペースの中をなぞる（決まり「ミニスペース」）。点は、ミニスペースの左上からの割合。画面の上と同じく、「描く」の時だけ
+  const sketchPointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
+  function startSketch(event: PointerEvent<HTMLDivElement>) {
+    if (mode === 'touch') return
+    const started = send(
+      { type: 'down', pointerId: event.pointerId, point: sketchPointOf(event), pen, canDraw: true, mainButton: event.button === 0, onMark: false },
+      'sketch',
+    )
+    if (!started) return
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      send({ type: 'captureFailed', pointerId: event.pointerId }, 'sketch')
+    }
+  }
+  const sketchHandlers = {
+    onPointerDown: startSketch,
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => send({ type: 'move', pointerId: event.pointerId, point: sketchPointOf(event) }, 'sketch'),
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => send({ type: 'up', pointerId: event.pointerId, point: sketchPointOf(event) }, 'sketch'),
+    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => send({ type: 'cancel', pointerId: event.pointerId }, 'sketch'),
+    onPointerLeave: (event: PointerEvent<HTMLDivElement>) => send({ type: 'leave', pointerId: event.pointerId, point: sketchPointOf(event) }, 'sketch'),
+  }
 
   function startLine(event: PointerEvent<HTMLDivElement>) {
     // 「触る」の時は、線を出さない
@@ -411,8 +450,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     // 足した版が出るまでは描けない。置く前の線は、前の版の上に描いた物なので、消す
     setWaitingFor(number)
     setJustAdded(number)
-    drawing.current = noDrawing
-    setShown(noDrawing)
+    setPending(noPending)
     try {
       await onReload?.()
     } catch {
@@ -449,6 +487,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             </span>
           )}
         </div>
+        {/* ミニスペースの絵（決まり「ミニスペース」）。付いてきた気づきでも、形を変えずに出る */}
+        <Sketch lines={card.sketch} label={`気づき ${card.number} のミニスペースの絵`} />
         {card.word && (
           <p className={styles.cardWord} data-part="card-word">
             {card.word}
@@ -475,13 +515,47 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }
 
   /** 版の片側のカードの列。カードが無い側は、出さない */
-  function cardColumn(list: { side: CardSide; card: CardData }[], side: CardSide) {
-    const here = list.filter((one) => one.side === side)
-    if (here.length === 0) return null
+  /** ミニスペース（決まり「ミニスペース」）。絵を描く所と、その下の一言の欄 */
+  function miniSpace() {
     return (
-      <ol className={styles.cards} data-part="cards" data-side={side} aria-label={side === 'left' ? '左のカード' : '右のカード'}>
-        {here.map(({ card }) => cardItem(card, side))}
-      </ol>
+      <div className={styles.miniSpace} data-part="mini-space">
+        <div
+          className={mode === 'touch' ? `${styles.sketchArea} ${styles.touching}` : styles.sketchArea}
+          data-part="sketch-area"
+          role="group"
+          aria-label="ミニスペース（絵を描く所）"
+          {...sketchHandlers}
+        >
+          <svg className={styles.lines} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            {sketchLines.map((line, index) => (
+              <SketchLine key={index} line={line} />
+            ))}
+            {sketchCurrent && <SketchLine line={sketchCurrent} />}
+          </svg>
+        </div>
+        <label className={styles.word}>
+          一言
+          <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={word} onChange={(event) => setWord(event.target.value)} />
+        </label>
+      </div>
+    )
+  }
+
+  /** 版の片側の列。ミニスペース（いちばん新しい版の、出る側だけ）と、カード。どちらも無い側は、出さない */
+  function sideColumn(list: { side: CardSide; card: CardData }[], side: CardSide, isLatest: boolean) {
+    const here = list.filter((one) => one.side === side)
+    // 見本では、置き場所が見えるように、左に出す
+    const showsMini = isLatest && (sample ? side === 'left' : miniSide === side)
+    if (here.length === 0 && !showsMini) return null
+    return (
+      <div className={styles.side} data-part="side" data-side={side}>
+        {showsMini && miniSpace()}
+        {here.length > 0 && (
+          <ol className={styles.cards} data-part="cards" data-side={side} aria-label={side === 'left' ? '左のカード' : '右のカード'}>
+            {here.map(({ card }) => cardItem(card, side))}
+          </ol>
+        )}
+      </div>
     )
   }
 
@@ -503,6 +577,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       lit: notice.lit,
       fixed: notice.fixed === true,
       bangs: notice.bangs,
+      sketch: notice.sketch ?? [],
       notice,
     })
     const cardList: { side: CardSide; card: CardData }[] = sample
@@ -580,7 +655,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         )}
         {/* 画面と、その横のカード。版が並んだ面を送ると、カードも画面と一緒に動く */}
         <div className={styles.versionBody}>
-          {cardColumn(cardList, 'left')}
+          {sideColumn(cardList, 'left', isLatest)}
           <div className={styles.screenColumn}>
             <div
               className={[styles.screen, version ? styles.hasImage : '', mode === 'touch' ? styles.touching : '', isLatest ? '' : styles.past].filter(Boolean).join(' ')}
@@ -625,7 +700,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
               {!width && overlay}
             </div>
           </div>
-          {cardColumn(cardList, 'right')}
+          {sideColumn(cardList, 'right', isLatest)}
         </div>
       </article>
     )
@@ -751,10 +826,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             </button>
           </div>
           <div className={styles.actions}>
-            <label className={styles.word}>
-              一言
-              <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={word} onChange={(event) => setWord(event.target.value)} />
-            </label>
+            {/* 一言の欄は、ミニスペースの下にある（決まり「一言」） */}
             <button type="button" className={styles.placeNotice} data-part="place-notice" onClick={putNotice}>
               気づきとして置く
             </button>

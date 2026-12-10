@@ -45,6 +45,21 @@ describe('気づきのカード', () => {
     expect(card).not.toContain('data-part="card-fix"')
   })
 
+  it('ミニスペースの絵がある気づきは、カードに絵が出る。無い気づきは、出ない（決まり「ミニスペース」）', () => {
+    const sketch = [{ color: '#1e88e5', width: 4, points: [[0, 0], [50, 75]] as [number, number][] }]
+    const [withSketch, without] = cardsOf(review(placeWith([notice(1, 10, { sketch }), notice(2, 12)])))
+    expect(withSketch).toMatch(/<svg[^>]*data-part="sketch"/)
+    expect(withSketch).toContain('points="0,0 50,75"')
+    expect(without).not.toContain('data-part="sketch"')
+  })
+
+  it('置いた絵を、足したり変えたりする所は無い（カードの絵は、なぞっても何も起きない形）（AT-7）', () => {
+    const sketch = [{ color: '#1e88e5', width: 4, points: [[0, 0], [50, 75]] as [number, number][] }]
+    const html = review(placeWith([notice(1, 10, { sketch })]))
+    // なぞって描けるのは、置く前のミニスペース（sketch-area）だけ。線を描く前は、出ていない
+    expect(html).not.toContain('data-part="sketch-area"')
+  })
+
   it('一言が無い気づきは、一言の欄を出さない', () => {
     const [card] = cardsOf(review(placeWith([notice(1, 10)])))
     expect(card).not.toContain('data-part="card-word"')
@@ -84,6 +99,13 @@ describe('気づきのカード', () => {
     const [first, second] = versionsOf(review(placeWith([followed, fixed], [version(1), version(2)])))
     expect(cardsOf(first).map(numberOf)).toEqual(['2'])
     expect(cardsOf(second).map(numberOf)).toEqual(['1'])
+  })
+
+  it('場が無い時は、置き場所が見えるように、見本のミニスペース（一言の欄つき）が左に出る', () => {
+    const html = review(null)
+    const left = html.slice(html.indexOf('data-part="side" data-side="left"'), html.indexOf('data-part="version-screen"'))
+    expect(left).toContain('data-part="mini-space"')
+    expect(left).toContain('name="word"')
   })
 
   it('場が無い時は、置き場所が見えるように、見本のカードが左右に1つずつ出る。見本の「!」を足すボタンは押せない', () => {
