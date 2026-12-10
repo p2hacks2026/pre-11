@@ -164,7 +164,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   // カードの「!」を足す（決まり「「!」を足す」）。押した時に何をするかの判断は、detail-bang.ts にある（詳細と同じ）
   const banging = useRef(false)
-  const [cardMessage, setCardMessage] = useState<{ number: number; text: string } | null>(null)
+  // 足せなかった時の文。出した時の場（base）と組で持ち、場を読み直したら消す
+  const [cardMessage, setCardMessage] = useState<{ number: number; text: string; base: Place | null } | null>(null)
   async function pressCardBang(notice: Notice) {
     const step = beforeBang({ name: readName() ?? '', hasNotice: Boolean(place), sending: banging.current })
     if (step.do === 'none' || !place) return
@@ -181,7 +182,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       // 足して明かりが点いた時だけ、足した人の画面に、案内役を出す（決まり「案内役」）
       if (showsGuide(notice.lit, after.lit)) showGuide()
     } catch {
-      setCardMessage({ number: notice.number, text: bangMessages.failed })
+      setCardMessage({ number: notice.number, text: bangMessages.failed, base: place })
     } finally {
       banging.current = false
     }
@@ -189,13 +190,22 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 案内役（決まり「案内役」）。点いた時に出し、3秒で消す。続けて点いた時は、そこから3秒
   const [guideShown, setGuideShown] = useState(false)
   const guideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const alive = useRef(true)
   function showGuide() {
+    // 送っている間に画面を離れた時は、出さない（離れた後に時計を作らない）
+    if (!alive.current) return
     setGuideShown(true)
     clearTimeout(guideTimer.current)
     guideTimer.current = setTimeout(() => setGuideShown(false), guideShowMs)
   }
   // 画面を離れる時は、消す時計を止める
-  useEffect(() => () => clearTimeout(guideTimer.current), [])
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      clearTimeout(guideTimer.current)
+    }
+  }, [])
   // 付いてこなかった気づきの数（決まり「気づきが付いてくる」）
   const leftBehind = place ? leftBehindCount(allNotices, latest?.number) : 0
   // 見本（数と印と線）は、本物の場には出さない。読んでいる間も出さない（一瞬だけ見えるのを避ける）
@@ -413,7 +423,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   /** カード1枚（決まり「気づきのカード」）。電球を押すと、気づきの詳細が、重ねて出る */
   function cardItem(card: CardData, side: CardSide) {
-    const message = cardMessage?.number === card.number ? cardMessage.text : ''
+    const message = cardMessage?.number === card.number && cardMessage.base === place ? cardMessage.text : ''
     return (
       <li key={card.number} className={styles.card} data-part="card" data-side={side} data-notice={card.number}>
         <div className={styles.cardHead}>
@@ -446,7 +456,14 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         <span className={styles.cardAuthor} data-part="card-author">
           {card.createdBy}
         </span>
-        <button type="button" className={styles.cardBang} data-part="card-add-bang" onClick={() => card.notice && pressCardBang(card.notice)}>
+        {/* 見本のカード（場が無い時）は、押せない */}
+        <button
+          type="button"
+          className={styles.cardBang}
+          data-part="card-add-bang"
+          disabled={!card.notice}
+          onClick={() => card.notice && pressCardBang(card.notice)}
+        >
           「!」を足す
         </button>
         <p className={styles.cardMessage} role="alert" data-part="card-message">

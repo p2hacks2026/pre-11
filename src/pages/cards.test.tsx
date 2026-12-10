@@ -86,8 +86,14 @@ describe('気づきのカード', () => {
     expect(cardsOf(second).map(numberOf)).toEqual(['1'])
   })
 
-  it('場が無い時は、置き場所が見えるように、見本のカードが左右に1つずつ出る', () => {
+  it('場が無い時は、置き場所が見えるように、見本のカードが左右に1つずつ出る。見本の「!」を足すボタンは押せない', () => {
     const cards = cardsOf(review(null))
     expect(cards.map(sideOf)).toEqual(['left', 'right'])
+    for (const card of cards) expect(card).toMatch(/<button[^>]*disabled=""[^>]*data-part="card-add-bang"|<button[^>]*data-part="card-add-bang"[^>]*disabled=""/)
+  })
+
+  it('本物の気づきのカードの「!」を足すボタンは、押せる', () => {
+    const [card] = cardsOf(review(placeWith([notice(1, 10)])))
+    expect((card ?? '').match(/<button[^>]*data-part="card-add-bang"[^>]*>/)?.[0]).not.toContain('disabled')
   })
 })
