@@ -119,7 +119,14 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
   function chooseMode(event: ChangeEvent<HTMLInputElement>) {
     const next = event.target.value === 'touch' ? 'touch' : 'draw'
     if (next === mode) return
-    if (next === 'draw') setResetKey((key) => key + 1)
+    // なぞっている途中の線は、そこでやめる（別の指で切り替えた時に、「触る」の間も線が伸びないように）
+    const stroke = drawing.current.stroke
+    if (stroke) send({ type: 'cancel', pointerId: stroke.pointerId })
+    if (next === 'draw') {
+      setResetKey((key) => key + 1)
+      // HTML は、読み直し終わるまで描けない（最初の状態に戻る前の画面に、線を置かないように）
+      if (htmlWidth) setShownImage('')
+    }
     setMode(next)
   }
 
@@ -164,7 +171,9 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
     }
   }
 
-  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
+  // HTML の版の、中身の高さいっぱいの層。線の位置は、この層の中の割合で決める（画像の版では、画面そのもの）
+  const layer = useRef<HTMLDivElement>(null)
+  const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, (layer.current ?? event.currentTarget).getBoundingClientRect())
 
   function startLine(event: PointerEvent<HTMLDivElement>) {
     // 「触る」の時は、線を出さない
@@ -187,6 +196,41 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
       send({ type: 'captureFailed', pointerId: event.pointerId })
     }
   }
+
+  // 画面の上の線と印。HTML の版では、中身と一緒に動く層に置く（決まり「線と画面の位置」）
+  const overlay = (
+    <>
+      <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
+        {marks === sampleMarks && (
+          <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        )}
+        {shownNotices.flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
+        {lines.map((line, index) => (
+          <DrawnLine key={index} line={line} />
+        ))}
+        {current && <DrawnLine line={current} />}
+      </svg>
+      {marks.map((mark) => (
+        <Link
+          key={mark.noticeId}
+          to={`${placePath}/detail/${mark.noticeId}`}
+          className={styles.mark}
+          style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
+          data-part="mark"
+          data-lit={mark.lit}
+          aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
+        >
+          <img src={mark.lit ? markOn : markOff} alt="" />
+          <span className={styles.markNumber} data-part="mark-number">
+            {mark.noticeId}
+          </span>
+          <span className={styles.markBangs} data-part="mark-bangs">
+            !{mark.bangs}
+          </span>
+        </Link>
+      ))}
+    </>
+  )
 
   return (
     <main data-screen="review" className={styles.page}>
@@ -261,40 +305,15 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
                 touchable={mode === 'touch'}
                 resetKey={resetKey}
                 onLoad={() => setShownImage(firstVersion.fileUrl)}
-              />
+                layerRef={layer}
+              >
+                {overlay}
+              </VersionHtml>
             )}
             {firstVersion && !htmlWidth && (
               <img className={styles.image} src={firstVersion.fileUrl} alt={`版 1 の画面（${firstVersion.fileName}）`} data-part="version-image" draggable={false} onLoad={() => setShownImage(firstVersion.fileUrl)} />
             )}
-            <svg className={styles.lines} data-part="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="画面の上の線">
-              {marks === sampleMarks && (
-                <ellipse cx="22" cy="30" rx="9" ry="12" fill="none" stroke={penColors[0].color} strokeWidth="1" vectorEffect="non-scaling-stroke" />
-              )}
-              {shownNotices.flatMap((notice) => notice.lines.map((line, index) => <DrawnLine key={`${notice.number}-${index}`} line={line} />))}
-              {lines.map((line, index) => (
-                <DrawnLine key={index} line={line} />
-              ))}
-              {current && <DrawnLine line={current} />}
-            </svg>
-            {marks.map((mark) => (
-              <Link
-                key={mark.noticeId}
-                to={`${placePath}/detail/${mark.noticeId}`}
-                className={styles.mark}
-                style={{ left: `${mark.x}%`, top: `${mark.y}%` }}
-                data-part="mark"
-                data-lit={mark.lit}
-                aria-label={`気づき ${mark.noticeId}（${mark.lit ? '明かりが点いている' : '明かりが消えている'}、「!」の数 ${mark.bangs}）`}
-              >
-                <img src={mark.lit ? markOn : markOff} alt="" />
-                <span className={styles.markNumber} data-part="mark-number">
-                  {mark.noticeId}
-                </span>
-                <span className={styles.markBangs} data-part="mark-bangs">
-                  !{mark.bangs}
-                </span>
-              </Link>
-            ))}
+            {!htmlWidth && overlay}
           </div>
         </article>
       </section>

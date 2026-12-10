@@ -429,3 +429,16 @@
 .html.touchable {
   pointer-events: auto;
 }
+
+/* HTML の版の、中身の高さいっぱいの層。線と印を置き、中身を送った分だけ一緒に動かす。枠の外は見せない */
+.htmlLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.htmlLayer > a {
+  pointer-events: auto;
+}
