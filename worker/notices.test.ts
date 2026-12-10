@@ -282,3 +282,79 @@ describe('明かりを点ける・消す（PUT /api/places/:placeId/notices/:num
     expect(bad.status).toBe(404)
   })
 })
+
+describe('「!」を足す（POST /api/places/:placeId/notices/:number/bangs）', () => {
+  const bangRequest = (placeId: string, number: number | string, name = '別の人') =>
+    new Request(`https://example.test/api/places/${placeId}/notices/${number}/bangs`, {
+      method: 'POST',
+      headers: name ? { 'X-Name': encodeURIComponent(name) } : {},
+    })
+  const placeWithNotice = async () => {
+    const { env } = fakeEnv()
+    const placeId = await newPlace(env)
+    const placed = await handle(placeRequest(placeId, { lines: [line] }), env)
+    return { env, placeId, placed: (await placed.json()) as { bangs: number } }
+  }
+
+  it('置いたばかりの気づきの「!」の数は 1（置いた時の返事も、場を読んだ時も）', async () => {
+    const { env, placeId, placed } = await placeWithNotice()
+    expect(placed.bangs).toBe(1)
+    expect((await readPlace(env, placeId)).notices).toMatchObject([{ number: 1, bangs: 1 }])
+  })
+
+  it('ほかの人が足すと、1増える。場を読み直しても、そのまま', async () => {
+    const { env, placeId } = await placeWithNotice()
+    const response = await handle(bangRequest(placeId, 1), env)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ number: 1, bangs: 2 })
+    expect((await readPlace(env, placeId)).notices).toMatchObject([{ number: 1, bangs: 2 }])
+  })
+
+  it('同じ名前の人が、もう一度押しても、増えない。別の名前の人なら、増える', async () => {
+    const { env, placeId } = await placeWithNotice()
+    await handle(bangRequest(placeId, 1, 'Aさん'), env)
+    const again = await handle(bangRequest(placeId, 1, 'Aさん'), env)
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ bangs: 2 })
+    const other = await handle(bangRequest(placeId, 1, 'Bさん'), env)
+    expect(await other.json()).toMatchObject({ bangs: 3 })
+  })
+
+  it('気づきを置いた人も、1つ足せる（2 になる）', async () => {
+    const { env, placeId } = await placeWithNotice()
+    const response = await handle(bangRequest(placeId, 1, '見る人'), env)
+    expect(await response.json()).toMatchObject({ createdBy: '見る人', bangs: 2 })
+  })
+
+  it('明かりを変えた時の返事にも、「!」の数が入る', async () => {
+    const { env, placeId } = await placeWithNotice()
+    await handle(bangRequest(placeId, 1), env)
+    const light = await handle(
+      new Request(`https://example.test/api/places/${placeId}/notices/1/light`, {
+        method: 'PUT',
+        body: JSON.stringify({ lit: true }),
+        headers: { 'Content-Type': 'application/json', 'X-Name': encodeURIComponent('別の人') },
+      }),
+      env,
+    )
+    expect(await light.json()).toMatchObject({ lit: true, bangs: 2 })
+  })
+
+  it('名前が無い時、無い気づきの時は、断る。POST のほかの送り方と、番号でない所は、受け付けない', async () => {
+    const { env, placeId } = await placeWithNotice()
+    const cases: [Request, number, string][] = [
+      [bangRequest(placeId, 1, ''), 400, 'no_name'],
+      [bangRequest(placeId, 1, 'あ'.repeat(21)), 400, 'name_too_long'],
+      [bangRequest(placeId, 2), 404, 'not_found'],
+      [bangRequest('no-such-place', 1), 404, 'not_found'],
+      [bangRequest(placeId, 'abc'), 404, 'not_found'],
+      [new Request(`https://example.test/api/places/${placeId}/notices/1/bangs`), 404, 'not_found'],
+    ]
+    for (const [request, status, error] of cases) {
+      const response = await handle(request, env)
+      expect(response.status, error).toBe(status)
+      expect(await response.json()).toEqual({ error })
+    }
+    expect((await readPlace(env, placeId)).notices).toMatchObject([{ bangs: 1 }])
+  })
+})

@@ -87,4 +87,5 @@
 | 場を読む | `GET /api/places/:placeId`（版と、置いた気づき `notices` が返る） | `worker/places.ts` |
 | 気づきを置く | `POST /api/places/:placeId/notices`（本文は JSON の `{ lines, word }`。置く人の名前は `X-Name`（`encodeURIComponent` した物）。置いた気づきが返る） | `worker/notices.ts` |
 | 明かりを点ける・消す | `PUT /api/places/:placeId/notices/:number/light`（本文は JSON の `{ lit }`。`true` で点け、`false` で消す。名前は `X-Name`（`encodeURIComponent` した物）。誰でも変えられる。変えた後の気づきが返る） | `worker/notices.ts` |
+| 「!」を足す | `POST /api/places/:placeId/notices/:number/bangs`（本文は要らない。足す人の名前は `X-Name`（`encodeURIComponent` した物）。同じ名前の2回目は、数を変えない。足した後の気づき（`bangs` は「!」の数）が返る） | `worker/notices.ts` |
 | 版のファイルを読む | `GET /api/places/:placeId/versions/:number/file` | `worker/places.ts` |

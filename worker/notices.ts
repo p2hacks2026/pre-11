@@ -13,6 +13,8 @@ export type NoticeData = {
   createdBy: string
   /** 明かりが点いているか（決まり「明かり」）。置いたばかりの気づきは false */
   lit: boolean
+  /** 「!」の数（決まり「「!」を足す」）。置いた時に付く「!」を 1 と数え、足された数を足す */
+  bangs: number
 }
 
 type NoticeRow = {
@@ -23,10 +25,16 @@ type NoticeRow = {
   created_at: string
   created_by: string
   lit: number
+  /** 足された「!」の数（置いた時の「!」は入らない）。置いたばかりの時は、無い */
+  added_bangs?: number
 }
 
 /** 気づきを読む時の列 */
 const NOTICE_COLUMNS = 'number, version_number, lines, word, created_at, created_by, lit'
+
+/** 気づきを、足された「!」の数と一緒に読む時の列（SELECT で使う） */
+const NOTICE_COLUMNS_WITH_BANGS = `${NOTICE_COLUMNS},
+  (SELECT COUNT(*) FROM bangs WHERE bangs.place_id = notices.place_id AND bangs.notice_number = notices.number) AS added_bangs`
 
 const toData = (row: NoticeRow): NoticeData => ({
   number: row.number,
@@ -36,7 +44,16 @@ const toData = (row: NoticeRow): NoticeData => ({
   createdAt: row.created_at,
   createdBy: row.created_by,
   lit: row.lit === 1,
+  bangs: 1 + (row.added_bangs ?? 0),
 })
+
+/** 気づきを1つ、足された「!」の数と一緒に読む。無い時は null */
+async function readNotice(placeId: string, noticeNumber: number, env: Env): Promise<NoticeData | null> {
+  const row = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? AND number = ?`)
+    .bind(placeId, noticeNumber)
+    .first<NoticeRow>()
+  return row ? toData(row) : null
+}
 
 /**
  * 気づきを置く。POST /api/places/:placeId/notices
@@ -82,7 +99,7 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
 
 /** 場の、全部の気づきを、番号の順に読む */
 export async function listNotices(placeId: string, env: Env): Promise<NoticeData[]> {
-  const rows = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS} FROM notices WHERE place_id = ? ORDER BY number`)
+  const rows = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? ORDER BY number`)
     .bind(placeId)
     .all<NoticeRow>()
   return rows.results.map(toData)
@@ -113,9 +130,34 @@ export async function setLight(placeId: string, noticeNumber: number, request: R
   const lit = typeof value === 'object' && value !== null ? (value as { lit?: unknown }).lit : undefined
   if (typeof lit !== 'boolean') return refuse(400, 'bad_light')
 
-  const row = await env.DB.prepare(`UPDATE notices SET lit = ? WHERE place_id = ? AND number = ? RETURNING ${NOTICE_COLUMNS}`)
+  const changed = await env.DB.prepare('UPDATE notices SET lit = ? WHERE place_id = ? AND number = ? RETURNING number')
     .bind(lit ? 1 : 0, placeId, noticeNumber)
-    .first<NoticeRow>()
-  if (!row) return refuse(404, 'not_found')
-  return Response.json(toData(row))
+    .first<{ number: number }>()
+  if (!changed) return refuse(404, 'not_found')
+  // 「!」の数も入れて返す
+  const notice = await readNotice(placeId, noticeNumber, env)
+  if (!notice) return refuse(404, 'not_found')
+  return Response.json(notice)
+}
+
+/**
+ * 「!」を足す（決まり「「!」を足す」）。POST /api/places/:placeId/notices/:number/bangs
+ * X-Name は、足す人の名前（encodeURIComponent した物）。本文は要らない。
+ * 同じ名前の人が、1つの気づきに足せるのは、1つ（2回目は、数を変えずに、今の気づきを返す）。
+ * 気づきを置いた人も、その気づきに、1つ足せる。足した後の気づきが返る。
+ */
+export async function addBang(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+  const name = readHeader(request, 'X-Name')
+  if (!name) return refuse(400, 'no_name')
+  if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
+
+  const exists = await readNotice(placeId, noticeNumber, env)
+  if (!exists) return refuse(404, 'not_found')
+  // 同じ名前の2回目は、表の決まり（PRIMARY KEY）で、入らない
+  await env.DB.prepare('INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at) VALUES (?, ?, ?, ?)')
+    .bind(placeId, noticeNumber, name, new Date().toISOString())
+    .run()
+  const notice = await readNotice(placeId, noticeNumber, env)
+  if (!notice) return refuse(404, 'not_found')
+  return Response.json(notice)
 }

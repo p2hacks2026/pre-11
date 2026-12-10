@@ -121,7 +121,7 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
   })
 
   it('置いた気づきは、線と、線のそばの「!」の印が1つずつ出て、印のそばに番号が出る。印を押すと、その気づきの詳細へ', () => {
-    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人', lit: false })
+    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 })
     const shown = view({
       place: {
         ...place,
@@ -177,8 +177,8 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
       place: {
         ...place,
         notices: [
-          { number: 1, versionNumber: 1, lines: lineOf(10), word: '', createdAt: '', createdBy: '見る人', lit: false },
-          { number: 2, versionNumber: 1, lines: lineOf(50), word: '', createdAt: '', createdBy: '見る人', lit: true },
+          { number: 1, versionNumber: 1, lines: lineOf(10), word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 },
+          { number: 2, versionNumber: 1, lines: lineOf(50), word: '', createdAt: '', createdBy: '見る人', lit: true, bangs: 3 },
         ],
       },
       loading: false,
@@ -189,6 +189,9 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
     expect(marks[0]).toContain('mark-off.png')
     expect(marks[1]).toContain('data-lit="true"')
     expect(marks[1]).toContain('mark-on.png')
+    // 印のそばの「!」の数は、気づきの「!」の数（決まり「「!」を足す」）
+    expect(marks[0]).toContain('「!」の数 1）')
+    expect(marks[1]).toContain('「!」の数 3）')
   })
 })
 

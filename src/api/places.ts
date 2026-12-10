@@ -12,6 +12,8 @@ export type Notice = {
   createdBy: string
   /** 明かりが点いているか（決まり「明かり」）。置いたばかりの気づきは false */
   lit: boolean
+  /** 「!」の数（決まり「「!」を足す」）。置いたばかりの気づきは 1 */
+  bangs: number
 }
 
 export type Version = {
@@ -94,5 +96,16 @@ export async function setLight(placeId: string, noticeNumber: number, lit: boole
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
   if (!response.ok || typeof data.lit !== 'boolean') throw new Error(data.error ?? 'failed')
+  return data as Notice
+}
+
+/** 「!」を足す。足した後の気づきを返す（同じ名前の2回目は、数が変わらない気づきが返る）。断られた時は、理由（error の語）を持ったエラーを投げる */
+export async function addBang(placeId: string, noticeNumber: number, name: string): Promise<Notice> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/bangs`, {
+    method: 'POST',
+    headers: { 'X-Name': encodeURIComponent(name) },
+  })
+  const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
+  if (!response.ok || typeof data.bangs !== 'number') throw new Error(data.error ?? 'failed')
   return data as Notice
 }

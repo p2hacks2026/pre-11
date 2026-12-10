@@ -61,8 +61,8 @@ describe('気づきの詳細に出る物（場を読んだ結果ごと）', () =
       { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '作る人' },
     ],
     notices: [
-      { number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '端が切れている', createdAt: '', createdBy: '見る人', lit: false },
-      { number: 2, versionNumber: 1, lines: [{ color: '#1e88e5', width: 5, points: [[50, 60], [70, 80]] }], word: '', createdAt: '', createdBy: '見る人', lit: false },
+      { number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '端が切れている', createdAt: '', createdBy: '見る人', lit: false, bangs: 1 },
+      { number: 2, versionNumber: 1, lines: [{ color: '#1e88e5', width: 5, points: [[50, 60], [70, 80]] }], word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 3 },
     ],
   }
   const view = (props: { noticeId: string; place: Place | null; loading: boolean }) =>
@@ -84,6 +84,11 @@ describe('気づきの詳細に出る物（場を読んだ結果ごと）', () =
     expect(shown).toMatch(/data-part="notice-word"[^>]*>端が切れている</)
     expect(shown).not.toContain('<ellipse')
     expect(shown).not.toContain('（気づきの一言）')
+  })
+
+  it('「!」の数は、その気づきの「!」の数（決まり「「!」を足す」。置いたばかりは 1）', () => {
+    expect(view({ noticeId: '1', place, loading: false })).toMatch(/data-part="bang-count"[^>]*>1</)
+    expect(view({ noticeId: '2', place, loading: false })).toMatch(/data-part="bang-count"[^>]*>3</)
   })
 
   it('一言が無い気づきは、一言の所が空', () => {
@@ -115,7 +120,7 @@ describe('気づきの詳細の明かり', () => {
     createdAt: '',
     createdBy: '作る人',
     versions: [{ number: 1, kind: 'image', fileName: 'a.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '', createdBy: '作る人' }],
-    notices: [{ number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '', createdAt: '', createdBy: '見る人', lit }],
+    notices: [{ number: 1, versionNumber: 1, lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }], word: '', createdAt: '', createdBy: '見る人', lit, bangs: 1 }],
   })
   const view = (place: Place) =>
     renderToString(
