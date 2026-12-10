@@ -16,11 +16,13 @@ type Props = {
   /** true の時は、HTML の中身を送れる */
   touchable?: boolean
   children?: ReactNode
+  /** 見えている所に重ねる物（なぞる線）。中身を送っても、動かない */
+  overlay?: ReactNode
 }
 
 const noop = () => {}
 
-export default function SolveScreen({ side, caption, src, kind, htmlWidth, touchable = false, children }: Props) {
+export default function SolveScreen({ side, caption, src, kind, htmlWidth, touchable = false, children, overlay }: Props) {
   const width = kind === 'html' ? (htmlWidth ?? 'phone') : undefined
   const layer = (
     <div className={styles.layer} data-part={`solve-layer-${side}`}>
@@ -42,6 +44,7 @@ export default function SolveScreen({ side, caption, src, kind, htmlWidth, touch
             {layer}
           </div>
         )}
+        {overlay}
       </div>
     </figure>
   )

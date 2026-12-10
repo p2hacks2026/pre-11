@@ -257,7 +257,7 @@ export function SolveSelect({ before, after, bulbs, pressed, busy, onSolve, onCa
           ))}
           {compare.beforeLayer}
         </SolveScreen>
-        <SolveScreen side="after" caption="修正後" src={url} kind={after.kind} htmlWidth={after.htmlWidth} touchable>
+        <SolveScreen side="after" caption="修正後" src={url} kind={after.kind} htmlWidth={after.htmlWidth} touchable overlay={compare.sweep}>
           {compare.afterLayer}
         </SolveScreen>
       </div>

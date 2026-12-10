@@ -1,0 +1,129 @@
+/* 決まり「測っている所」。色は、解決の画面（solve.module.css）の --light（明かり）と --night（夜）。
+   明かりの色は、白い画面の上で見えにくいので、どれも夜の色で縁取る */
+
+.sweepArea {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sweep {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: var(--light);
+  box-shadow:
+    0 0 0 1px var(--night),
+    0 0 14px 5px var(--light);
+  animation: sweep linear both;
+}
+
+/* 線の後ろに、通った跡 */
+.sweep::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 72px;
+  background: linear-gradient(transparent, rgba(255, 233, 51, 0.5));
+}
+
+@keyframes sweep {
+  from {
+    top: 0;
+  }
+
+  to {
+    top: 100%;
+  }
+}
+
+/* 枠は、変わった所の外側に描く（中身にかぶらないように） */
+.area {
+  position: absolute;
+  animation: appear 0.35s ease-out both;
+}
+
+.area::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--light);
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px var(--night),
+    inset 0 0 0 1px var(--night);
+}
+
+.area[data-noticed='true']::before {
+  inset: -7px;
+  border-width: 5px;
+  box-shadow:
+    0 0 0 1.5px var(--night),
+    inset 0 0 0 1.5px var(--night),
+    0 0 12px 2px var(--light);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.label {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: -4px;
+  margin-bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--night);
+  color: var(--light);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.area[data-noticed='true'] .label {
+  margin-bottom: 9px;
+}
+
+.label[data-right='true'] {
+  right: -4px;
+  left: auto;
+}
+
+.label[data-below='true'] {
+  top: 100%;
+  bottom: auto;
+  margin-top: 6px;
+}
+
+.note {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--night);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+
+.note p {
+  margin: 0;
+}
+
+.note:empty {
+  display: none;
+}
