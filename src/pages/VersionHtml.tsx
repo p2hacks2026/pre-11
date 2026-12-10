@@ -28,6 +28,8 @@ type Props = {
   children: ReactNode
   /** true の時は、版が並んだ面で、見える所に近づくまで読まない（前の版。開いた時に、全部の版を読んで重くならないように） */
   lazy?: boolean
+  /** 見せたい所（中身の高さの割合 y）。at が変わるたびに、その所が枠の真ん中に来るまで、中身を送る（カードを押した時の電球） */
+  reveal?: { y: number; at: number } | null
 }
 
 /** 見える所から、どれだけ手前で読み始めるか（左右の px） */
@@ -44,7 +46,7 @@ async function toLocalUrl(src: string, signal: AbortSignal): Promise<string | nu
   return URL.createObjectURL(new Blob(htmlParts(bytes), { type: htmlContentType(bytes) }))
 }
 
-export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false }: Props) {
+export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null }: Props) {
   const size = HTML_SIZES[width]
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -142,6 +144,18 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
   }, [size.height, src])
+
+  // 見せたい所まで、中身を送る。送れない形で出している時と、高さを測る前は、何もしない
+  const revealAt = reveal?.at
+  useEffect(() => {
+    const target = frame.current?.contentWindow
+    const total = heightNow.current
+    if (!reveal || !target || total === null || noReport || total <= size.height) return
+    const top = Math.round(Math.max(0, Math.min(total - size.height, (reveal.y / 100) * total - size.height / 2)))
+    target.postMessage(scrollOrder(top), '*')
+    // reveal は、at が変わった時だけ見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealAt])
 
   function loaded() {
     // 何も入っていない枠も「出た」と知らせるので、HTML を入れた後だけ見る

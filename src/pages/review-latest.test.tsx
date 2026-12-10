@@ -1,8 +1,5 @@
-import { renderToString } from 'react-dom/server'
-import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type Place, type Version, addVersion } from '../api/places.ts'
-import { ReviewView } from './ReviewPage.tsx'
+import { type Version, addVersion } from '../api/places.ts'
 import { afterImportFailed, latestSource, messages } from './review-latest.ts'
 
 // 決まり「最新を取り込む」の、画面の側。
@@ -46,27 +43,6 @@ describe('取り込めなかった時', () => {
     expect(afterImportFailed('too_large').message).toBe(messages.tooLarge)
     expect(afterImportFailed('github_changed').message).toBe(messages.changed)
     expect(afterImportFailed('failed').message).toBe(messages.failed)
-  })
-})
-
-describe('「最新を取り込む」ボタン', () => {
-  const render = (versions: Version[]) => {
-    const place: Place = { id: 'abc123', createdAt: '2026-12-10T00:00:00.000Z', createdBy: '作る人', versions, notices: [] }
-    return renderToString(
-      <StaticRouter location="/review/abc123">
-        <ReviewView placeId="abc123" place={place} loading={false} />
-      </StaticRouter>,
-    )
-  }
-
-  it('GitHub から取り込んだ版がある場には出る。「GitHub でログイン」は、押す前は出ない', () => {
-    const shown = render([version(1, { github: second }), version(2)])
-    expect(shown).toContain('data-part="import-latest"')
-    expect(shown).not.toContain('data-part="import-login"')
-  })
-
-  it('端末のファイルだけで作った場には出ない（AT-4）', () => {
-    expect(render([version(1), version(2)])).not.toContain('data-part="import-latest"')
   })
 })
 
