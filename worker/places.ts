@@ -1,14 +1,8 @@
 import { IMAGE_HEAD_BYTES, IMAGE_TYPES, MAX_FILE_BYTES, imageTypeOf } from '../shared/files.ts'
+import { listNotices } from './notices.ts'
+import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
-
-// 名前は、20文字まで（仕様書の決まり「名前を入れる」）
-const MAX_NAME_LENGTH = 20
-
-/** 断る時の返事。画面は、error の語を見て、出す文を決める */
-function refuse(status: number, error: string): Response {
-  return Response.json({ error }, { status })
-}
 
 /** 場の番号。推測しにくい、英数字16文字 */
 export function newPlaceId(): string {
@@ -21,15 +15,6 @@ export function newPlaceId(): string {
     }
   }
   return out.join('')
-}
-
-/** ヘッダーに入れた日本語（encodeURIComponent した物）を、元に戻す */
-function readHeader(request: Request, name: string): string {
-  try {
-    return decodeURIComponent(request.headers.get(name) ?? '').trim()
-  } catch {
-    return ''
-  }
 }
 
 function fileKey(placeId: string, versionNumber: number): string {
@@ -105,6 +90,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
   )
     .bind(placeId)
     .all<VersionRow>()
+  const notices = await listNotices(placeId, env)
 
   return Response.json({
     id: place.id,
@@ -118,6 +104,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
       createdAt: version.created_at,
       createdBy: version.created_by,
     })),
+    notices,
   })
 }
 

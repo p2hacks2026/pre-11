@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CreatePlaceError, createPlace, fetchPlace } from './places.ts'
+import { CreatePlaceError, createPlace, fetchPlace, placeNotice } from './places.ts'
 
 // 通信（fetch）を、まねに差し替えて、何を送るか・返事をどう読むかを確かめる。
 
@@ -62,8 +62,31 @@ describe('場を作る（createPlace）', () => {
   })
 })
 
+describe('気づきを置く（placeNotice）', () => {
+  const notice = { lines: [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] as [number, number][] }], word: '一言' }
+  const placed = { number: 1, versionNumber: 1, ...notice, createdAt: '2026-12-10T00:00:00.000Z', createdBy: '見る 人' }
+
+  it('線と一言を JSON にして、POST /api/places/:placeId/notices に送り、置いた気づきを返す', async () => {
+    const calls = fakeFetch(Response.json(placed, { status: 201 }))
+    expect(await placeNotice('a#b', notice, '見る 人')).toEqual(placed)
+    expect(calls[0].url).toBe('/api/places/a%23b/notices')
+    expect(calls[0].init?.method).toBe('POST')
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual(notice)
+    const headers = headersOf(calls[0])
+    expect(headers.get('Content-Type')).toBe('application/json')
+    expect(headers.get('X-Name')).toBe(encodeURIComponent('見る 人'))
+  })
+
+  it('断られた時と、返事が読めない時は、エラーを投げる', async () => {
+    fakeFetch(Response.json({ error: 'no_lines' }, { status: 400 }))
+    await expect(placeNotice('abc123', notice, '見る人')).rejects.toThrow('no_lines')
+    fakeFetch(new Response('<html>こわれた返事</html>', { status: 500 }))
+    await expect(placeNotice('abc123', notice, '見る人')).rejects.toThrow('failed')
+  })
+})
+
 describe('場を読む（fetchPlace）', () => {
-  const place = { id: 'a#b', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '見る人', versions: [] }
+  const place = { id: 'a#b', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '見る人', versions: [], notices: [] }
 
   it('場の番号を、URL に入れられる形に直して読み、返ってきた場を返す', async () => {
     const calls = fakeFetch(Response.json(place))

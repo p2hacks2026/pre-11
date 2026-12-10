@@ -91,6 +91,7 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
     versions: [
       { number: 1, kind: 'image', fileName: '画面 1.png', fileUrl: '/api/places/abc123/versions/1/file', createdAt: '2026-12-09T00:00:00.000Z', createdBy: '見る人' },
     ],
+    notices: [],
   }
   const view = (props: { place: Place | null; loading: boolean }) =>
     renderToString(
@@ -117,6 +118,40 @@ describe('レビューの場に出る物（場を読んだ結果ごと）', () =
     expect(numberIn(shown, 'lit-count')).toBe('0')
     expect(shown).toContain('気づき 0')
     expect(shown).toContain('明かり 0')
+  })
+
+  it('置いた気づきは、線と、線のそばの「!」の印が1つずつ出て、印のそばに番号が出る。印を押すと、その気づきの詳細へ', () => {
+    const notice = (number: number, lines: Place['notices'][number]['lines']) => ({ number, versionNumber: 1, lines, word: '', createdAt: '', createdBy: '見る人' })
+    const shown = view({
+      place: {
+        ...place,
+        notices: [
+          notice(1, [{ color: '#e53935', width: 2, points: [[10, 20], [30, 40]] }]),
+          notice(2, [
+            { color: '#1e88e5', width: 5, points: [[50, 60], [70, 80]] },
+            { color: '#1e88e5', width: 5, points: [[55, 50], [60, 90]] },
+          ]),
+        ],
+      },
+      loading: false,
+    })
+    expect(countIn(shown, 'mark')).toBe(2)
+    expect(countIn(shown, 'line')).toBe(3)
+    expect(shown.match(/data-part="mark-number"[^>]*>(\d+)</g)?.map((part) => part.replace(/\D/g, ''))).toEqual(['1', '2'])
+    expect(shown).toContain('href="/review/abc123/detail/1"')
+    expect(shown).toContain('href="/review/abc123/detail/2"')
+    // 印は、線の上の、いちばん上の点
+    expect(shown).toContain('left:10%;top:20%')
+    expect(shown).toContain('left:55%;top:50%')
+    expect(numberIn(shown, 'notice-count')).toBe('2')
+    expect(shown).toContain('気づき 2')
+    // 見本の線は、出さない
+    expect(shown).not.toContain('<ellipse')
+  })
+
+  it('気づきを置けなかった時の文は、初めは空', () => {
+    const shown = view({ place, loading: false })
+    expect(shown).toMatch(/data-part="notice-message"[^>]*><\/p>/)
   })
 
   it('読んでいる間は、画像も見本も出さない', () => {

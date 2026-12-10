@@ -224,6 +224,17 @@
   font-size: 1rem;
 }
 
+/* 気づきを置けなかった時の文。何も無い時は、場所を取らない */
+.message {
+  margin: 0;
+  color: #c62828;
+  font-size: 0.9rem;
+}
+
+.message:empty {
+  display: none;
+}
+
 /* 版の画像がある時は、画像の形に合わせる */
 .hasImage {
   aspect-ratio: auto;

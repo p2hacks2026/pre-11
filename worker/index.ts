@@ -1,3 +1,4 @@
+import { placeNotice } from './notices.ts'
 import { createPlace, getPlace, getVersionFile } from './places.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
@@ -30,6 +31,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   // /api/places
   if (placeId === undefined) {
     return request.method === 'POST' ? createPlace(request, env) : notFound()
+  }
+
+  // /api/places/:placeId/notices
+  if (sub === 'notices' && number === undefined) {
+    return request.method === 'POST' ? placeNotice(placeId, request, env) : notFound()
   }
   if (request.method !== 'GET') return notFound()
 
