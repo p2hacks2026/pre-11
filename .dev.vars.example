@@ -1,0 +1,7 @@
+# 手元で動かす時の鍵（名前だけの見本）。このファイルを .dev.vars に写して、= の後ろに値を入れる。
+# .dev.vars は git に入らない。値は、リポジトリ・Issue・PR・会話に書かない。
+# 置き場所には、npx wrangler secret put <名前> で入れる。
+
+# GitHub App の Client ID と Client secret（決まり「GitHub でログイン」）
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
