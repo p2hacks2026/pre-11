@@ -27,6 +27,8 @@ export type MeasureResult = {
   judgedFraction: number
   changes: Change[]
   unseen: Change[]
+  /** 点検を通った窓のずれと、窓の数（多い順） */
+  shifts: (Shift & { windows: number })[]
   pixelMap?: PixelMap
 }
 

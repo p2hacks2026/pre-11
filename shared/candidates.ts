@@ -52,7 +52,20 @@ import type { Point } from './notices.ts'
 //     道具の測り方を変える事になるので、ここでは直していない（PR に書く）
 //   - 画像: 前と後で、縦横の比が ASPECT_TOLERANCE より違う時は、重ねられないので、決められない（選ばない）
 //
+//   - 比べた結果（compareVersions。8版の決まり「測っている所」で、画面に見せるため）:
+//     画像: 変わった所 = 道具が残したかたまり。後の画面の上の、かたまりを囲む四角。その所にある気づき = 電球の点から、その
+//       かたまりの画素（前の画像の上に置き直した物）までが、幅の20分の1以下の気づき（候補と同じ決め方。ずれを測れなかった所の
+//       気づきは入れない）。全体のずれ = 測れた窓がいちばん多いずれ（前の画像の画素で。右と下が正。平らな窓は数えない。
+//       結果を見た後に決めた: 初めは採った画素の数で決めたが、本物の画面で、平らな白い所の (0,0) が多く、下へ 63 ずれた画面を
+//       「ずれていない」と出したため）
+//     HTML: 前の版の部品ごとに、同じ部品（種類と中の文字が同じ物）を探す。見つかって、幅か高さが変わった → 「大きさ」（後の画面の
+//       上の、その部品の四角）。見つからない時、後の版の、同じ種類で、どの前の部品とも同じ部品になっていない部品のうち、前の部品の
+//       四角と重なる物があれば → 「文字」（後の画面の上の、重なりがいちばん大きい部品の四角）。無ければ → 「無くなった」（前の画面の
+//       上の、前の部品の四角）。場所が変わっただけの部品は、入れない。後の版で増えた部品も、入れない（決まりの理由に無いため）
+//     四角は、その画面の幅と高さの割合（%）。電球の点と同じ持ち方
+//
 // 入力と出力:
+//   compareVersions(prev, next, notices): 比べた結果（変わった所、全体のずれ、気づきごとの判定、候補）
 //   judgeCandidates(prev, next, notices): 気づきごとの判定（理由つき）。candidateNumbers は、選ぶ気づきの番号だけ（小さい順）
 //   prev は、いちばん新しい版。next は、修正後の画面。notices は、解決していない気づき（電球の点は、prev の上の割合）
 
@@ -67,10 +80,37 @@ export type CandidateNotice = { number: number; point: Point; anchor?: Part | nu
 
 /**
  * 判定。changed: 変わった所にある（選ぶ）。unchanged: 変わっていない。unsure: 決められない
- * reason: gone（部品が無いか、中の文字が変わった）／resized／moved（場所だけ）／same／background／no_layout／
+ * reason: gone（部品が無くなった）／text（中の文字が変わった）／resized／moved（場所だけ）／same／background／no_layout／
  *   near_change（変わった所の中か近く）／far／unseen（ずれを測れなかった所）／no_pixels／size_mismatch／too_small／kind_mismatch
  */
 export type CandidateJudgement = { number: number; verdict: 'changed' | 'unchanged' | 'unsure'; reason: string }
+
+/** 四角（左上からの割合 %） */
+export type AreaBox = { x: number; y: number; width: number; height: number }
+
+/**
+ * 変わった所1つ。on は、四角がどちらの画面の上か（prev: 前、next: 後）。
+ * reason: pixels（画像で、重ねても違う所）／text（文字が変わった）／size（大きさが変わった）／gone（無くなった）。
+ * notices は、その所にある気づきの番号（小さい順）
+ */
+export type ChangedArea = { on: 'prev' | 'next'; box: AreaBox; reason: 'pixels' | 'text' | 'size' | 'gone'; notices: number[] }
+
+/** 比べなかった理由 */
+export type NotComparedReason = 'kind_mismatch' | 'no_pixels' | 'no_layout' | 'size_mismatch' | 'too_small'
+
+/**
+ * 比べた結果。compared が false の時は、reason に比べなかった理由が入り、変わった所も候補も空。
+ * shift は、画像の時の全体のずれ（前の画像の画素。右と下が正）。HTML の時と、ずれを測れた窓が1つも無い時は null
+ */
+export type Comparison = {
+  compared: boolean
+  reason: NotComparedReason | null
+  kind: 'image' | 'html' | 'mixed'
+  areas: ChangedArea[]
+  shift: { dx: number; dy: number } | null
+  judgements: CandidateJudgement[]
+  candidates: number[]
+}
 
 /** 大きさが変わったと数える差（CSS の px） */
 export const SIZE_TOLERANCE = 1
@@ -89,23 +129,41 @@ export const NEAR_FRACTION = 1 / 20
 
 /** 選ぶ気づきの番号（小さい順） */
 export function candidateNumbers(prev: CandidateVersion, next: CandidateVersion, notices: CandidateNotice[]): number[] {
-  return judgeCandidates(prev, next, notices)
-    .filter((j) => j.verdict === 'changed')
-    .map((j) => j.number)
-    .sort((a, b) => a - b)
+  return notices.length === 0 ? [] : compareVersions(prev, next, notices).candidates
 }
 
 /** 気づきごとの判定 */
 export function judgeCandidates(prev: CandidateVersion, next: CandidateVersion, notices: CandidateNotice[]): CandidateJudgement[] {
-  if (notices.length === 0) return []
-  const all = (verdict: CandidateJudgement['verdict'], reason: string) => notices.map((n) => ({ number: n.number, verdict, reason }))
-  if (prev.kind === 'html' && next.kind === 'html') return judgeHtml(prev.layout, next.layout, notices)
-  if (prev.kind === 'image' && next.kind === 'image') {
-    if (!prev.pixels || !next.pixels) return all('unsure', 'no_pixels')
-    return judgeImage(prev.pixels, next.pixels, notices)
+  return notices.length === 0 ? [] : compareVersions(prev, next, notices).judgements
+}
+
+/** 前と後を比べた結果（入力と出力は、このファイルの頭のとおり）。気づきが無くても、変わった所は返す */
+export function compareVersions(prev: CandidateVersion, next: CandidateVersion, notices: CandidateNotice[]): Comparison {
+  const kind = prev.kind === next.kind ? prev.kind : 'mixed'
+  const notCompared = (reason: NotComparedReason): Comparison => ({
+    compared: false,
+    reason,
+    kind,
+    areas: [],
+    shift: null,
+    judgements: notices.map((n) => ({ number: n.number, verdict: 'unsure', reason })),
+    candidates: [],
+  })
+  let found: { areas: ChangedArea[]; shift: { dx: number; dy: number } | null; judgements: CandidateJudgement[] } | NotComparedReason
+  if (prev.kind === 'html' && next.kind === 'html') {
+    found = prev.layout && next.layout ? compareHtml(prev.layout, next.layout, notices) : 'no_layout'
+  } else if (prev.kind === 'image' && next.kind === 'image') {
+    found = prev.pixels && next.pixels ? compareImage(prev.pixels, next.pixels, notices) : 'no_pixels'
+  } else {
+    // 種類が違う時は、比べない（「解決」を押したカードの気づきだけが、画面の側で選ばれる）
+    found = 'kind_mismatch'
   }
-  // 種類が違う時は、道具は選ばない（「解決」を押したカードの気づきだけが、画面の側で選ばれる）
-  return all('unsure', 'kind_mismatch')
+  if (typeof found === 'string') return notCompared(found)
+  const candidates = found.judgements
+    .filter((j) => j.verdict === 'changed')
+    .map((j) => j.number)
+    .sort((a, b) => a - b)
+  return { compared: true, reason: null, kind, ...found, candidates }
 }
 
 // ---------------------------------------------------------------- HTML
@@ -122,19 +180,70 @@ export function partAt(layout: Layout, [px, py]: Point): Part | null {
   return best
 }
 
-function judgeHtml(prev: Layout | null, next: Layout | null, notices: CandidateNotice[]): CandidateJudgement[] {
-  return notices.map(({ number, point, anchor }) => {
-    if (!prev || !next) return { number, verdict: 'unsure', reason: 'no_layout' }
+const partKey = (p: Part) => `${p.tag}|${p.text}|${p.x}|${p.y}|${p.w}|${p.h}`
+const overlapArea = (a: Part, b: Part) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+const percentBox = (p: Part, layout: Layout): AreaBox => ({
+  x: (p.x / layout.width) * 100,
+  y: (p.y / layout.height) * 100,
+  width: (p.w / layout.width) * 100,
+  height: (p.h / layout.height) * 100,
+})
+const sizeChanged = (a: Part, b: Part) => Math.abs(a.w - b.w) >= SIZE_TOLERANCE || Math.abs(a.h - b.h) >= SIZE_TOLERANCE
+
+function compareHtml(prev: Layout, next: Layout, notices: CandidateNotice[]) {
+  // 後の版の部品のうち、前の版のどれかの部品と同じ部品になった物（文字が変わった部品の相手にしない）
+  const matched = new Set<Part>()
+  const sames = prev.parts.map((p) => {
+    const q = samePart(p, next)
+    if (q) matched.add(q)
+    return q
+  })
+  // 前の部品1つを見る。変わっていない時（場所だけを含む）は null
+  const classify = (p: Part, q: Part | null): { reason: ChangedArea['reason']; on: 'prev' | 'next'; part: Part } | null => {
+    if (q) return sizeChanged(p, q) ? { reason: 'size', on: 'next', part: q } : null
+    let best: { part: Part; overlap: number } | null = null
+    for (const c of next.parts) {
+      if (c.tag !== p.tag || c.text === p.text || matched.has(c)) continue
+      const overlap = overlapArea(p, c)
+      if (overlap > 0 && (!best || overlap > best.overlap)) best = { part: c, overlap }
+    }
+    if (best) {
+      matched.add(best.part)
+      return { reason: 'text', on: 'next', part: best.part }
+    }
+    return { reason: 'gone', on: 'prev', part: p }
+  }
+  const areas: ChangedArea[] = []
+  // 前の部品の key → 変わった所
+  const byPart = new Map<string, ChangedArea>()
+  const addArea = (p: Part, q: Part | null) => {
+    const key = partKey(p)
+    if (byPart.has(key)) return byPart.get(key) ?? null
+    const c = classify(p, q)
+    if (!c) return null
+    const area: ChangedArea = { on: c.on, box: percentBox(c.part, c.on === 'prev' ? prev : next), reason: c.reason, notices: [] }
+    byPart.set(key, area)
+    areas.push(area)
+    return area
+  }
+  prev.parts.forEach((p, k) => addArea(p, sames[k]))
+
+  const judgements: CandidateJudgement[] = notices.map(({ number, point, anchor }) => {
     const part = anchor !== undefined ? anchor : partAt(prev, point)
     if (!part) return { number, verdict: 'unchanged', reason: 'background' }
+    // 結び付いた部品が、前の版の地図に無い時（気づきに持っている部品）も、同じ決め方で見る
     const same = samePart(part, next)
-    if (!same) return { number, verdict: 'changed', reason: 'gone' }
-    if (Math.abs(same.w - part.w) >= SIZE_TOLERANCE || Math.abs(same.h - part.h) >= SIZE_TOLERANCE) {
-      return { number, verdict: 'changed', reason: 'resized' }
+    const area = byPart.get(partKey(part)) ?? addArea(part, same)
+    if (area) {
+      area.notices.push(number)
+      return { number, verdict: 'changed', reason: area.reason === 'size' ? 'resized' : area.reason }
     }
-    const moved = same.x !== part.x || same.y !== part.y
+    const moved = !!same && (same.x !== part.x || same.y !== part.y)
     return { number, verdict: 'unchanged', reason: moved ? 'moved' : 'same' }
   })
+  for (const area of areas) area.notices.sort((a, b) => a - b)
+  return { areas, shift: null, judgements }
 }
 
 // ---------------------------------------------------------------- 画像
@@ -215,17 +324,15 @@ export function workingSize(width: number, height: number): { factor: number; wi
   return { factor, width: Math.floor(width / factor), height: Math.floor(height / factor) }
 }
 
-function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): CandidateJudgement[] {
+function compareImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]) {
   const aspectPrev = prev.width / prev.height
   const aspectNext = next.width / next.height
-  if (Math.abs(aspectNext / aspectPrev - 1) > ASPECT_TOLERANCE) {
-    return notices.map((n) => ({ number: n.number, verdict: 'unsure', reason: 'size_mismatch' }))
-  }
+  if (Math.abs(aspectNext / aspectPrev - 1) > ASPECT_TOLERANCE) return 'size_mismatch' as const
   // 画素の数が少ない方（base）に、もう片方を合わせてから（どちらも引き伸ばさない）、両方を同じ整数の倍率で縮める
   const base = next.width * next.height < prev.width * prev.height ? next : prev
   const { width: bw, height: bh } = base
   const { factor: f, width: w, height: h } = workingSize(bw, bh)
-  if (w < MIN_SIDE || h < MIN_SIDE) return notices.map((n) => ({ number: n.number, verdict: 'unsure', reason: 'too_small' }))
+  if (w < MIN_SIDE || h < MIN_SIDE) return 'too_small' as const
   const onBase = (pixels: Pixels) => shrink(opaque(pixels), pixels.width, pixels.height, bw, bh)
   const before = toGray(shrink(onBase(prev), bw, bh, w, h, w * f, h * f), w * h)
   const after = toGray(shrink(onBase(next), bw, bh, w, h, w * f, h * f), w * h)
@@ -238,8 +345,9 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
 
   // 前の画像の画素のうち、後の画像の、ずれを測れた画素が戻ってくる物
   const seen = new Uint8Array(w * h)
-  // 残したかたまりの画素を、前の画像の上に置き直した物（前の画像の外へ出る画素は、電球から遠いので捨てる）
-  const changed = new Uint8Array(w * h)
+  // 残したかたまりの画素を、前の画像の上に置き直した物（かたまりの番号 + 1。0 は無し）。前の画像の外へ出る画素は、電球から
+  // 遠いので捨てる。前の画像の同じ画素に、2つのかたまりの画素が戻ってくる時は、後に見た方
+  const changed = new Int32Array(w * h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x
@@ -248,13 +356,26 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
       const sx = x - map.shifts[id].dx
       const sy = y - map.shifts[id].dy
       if (sx >= 0 && sx < w && sy >= 0 && sy < h) seen[sy * w + sx] = 1
-      if (map.blobOf[i] >= 0 && sx >= 0 && sx < w && sy >= 0 && sy < h) changed[sy * w + sx] = 1
+      if (map.blobOf[i] >= 0 && sx >= 0 && sx < w && sy >= 0 && sy < h) changed[sy * w + sx] = map.blobOf[i] + 1
     }
   }
 
+  // 変わった所（後の画面の上の、かたまりを囲む四角。割合）
+  const areas: ChangedArea[] = result.changes.map((c) => ({
+    on: 'next',
+    box: { x: ((c.x * f) / bw) * 100, y: ((c.y * f) / bh) * 100, width: ((c.width * f) / bw) * 100, height: ((c.height * f) / bh) * 100 },
+    reason: 'pixels',
+    notices: [],
+  }))
+  // 全体のずれ（測れた窓がいちばん多いずれ。同じ数なら、道具が先に並べたずれ）。平らな窓は、どうずらしても同じ絵なので数えない。
+  // 前の画像の画素に直す
+  const top = result.shifts[0]
+  const scale = (f * prev.width) / bw
+  const shift = top ? { dx: top.dx * scale + 0, dy: top.dy * scale + 0 } : null
+
   // 幅の20分の1（測る大きさの画素で）
   const near = (bw / f) * NEAR_FRACTION
-  return notices.map(({ number, point }) => {
+  const judgements: CandidateJudgement[] = notices.map(({ number, point }) => {
     // 電球の点（測る大きさの画素で。小数のまま）
     const cx = (point[0] * bw) / 100 / f
     const cy = (point[1] * bh) / 100 / f
@@ -262,14 +383,17 @@ function judgeImage(prev: Pixels, next: Pixels, notices: CandidateNotice[]): Can
     const by = Math.min(h - 1, Math.max(0, Math.floor(cy)))
     if (!seen[by * w + bx]) return { number, verdict: 'unsure', reason: 'unseen' }
     // 距離は、画素の真ん中でなく、電球の点そのものから測る（点検の指摘で直した。20分の1ちょうどの所を、近いと数えるため）
-    return nearChange(changed, w, h, cx, cy, near)
-      ? { number, verdict: 'changed', reason: 'near_change' }
-      : { number, verdict: 'unchanged', reason: 'far' }
+    const blobs = nearBlobs(changed, w, h, cx, cy, near)
+    for (const k of blobs) areas[k].notices.push(number)
+    return blobs.size > 0 ? { number, verdict: 'changed', reason: 'near_change' } : { number, verdict: 'unchanged', reason: 'far' }
   })
+  for (const area of areas) area.notices.sort((a, b) => a - b)
+  return { areas, shift, judgements }
 }
 
-/** 点 (cx, cy) から距離 near までに、変わった画素（画素の四角）があるか。点の周りの四角の中だけを見る */
-function nearChange(changed: Uint8Array, w: number, h: number, cx: number, cy: number, near: number): boolean {
+/** 点 (cx, cy) から距離 near までにある、変わった画素（画素の四角）の、かたまりの番号。点の周りの四角の中だけを見る */
+function nearBlobs(changed: Int32Array, w: number, h: number, cx: number, cy: number, near: number): Set<number> {
+  const found = new Set<number>()
   const x0 = Math.max(0, Math.floor(cx - near - 1))
   const x1 = Math.min(w - 1, Math.ceil(cx + near))
   const y0 = Math.max(0, Math.floor(cy - near - 1))
@@ -279,8 +403,8 @@ function nearChange(changed: Uint8Array, w: number, h: number, cx: number, cy: n
     for (let x = x0; x <= x1; x++) {
       if (!changed[y * w + x]) continue
       const dx = Math.max(x - cx, 0, cx - (x + 1))
-      if (Math.hypot(dx, dy) <= near) return true
+      if (Math.hypot(dx, dy) <= near) found.add(changed[y * w + x] - 1)
     }
   }
-  return false
+  return found
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type CandidateNotice, type CandidateVersion, type Pixels, MAX_PIXELS, candidateNumbers, judgeCandidates, partAt, workingSize } from './candidates.ts'
+import { type CandidateNotice, type CandidateVersion, type Pixels, MAX_PIXELS, candidateNumbers, compareVersions, judgeCandidates, partAt, workingSize } from './candidates.ts'
 import type { Layout, Part } from './layout.ts'
 
 // ---------------------------------------------------------------- 画像の版の見本
@@ -265,7 +265,7 @@ describe('HTML の版（決まり「解決の候補」）', () => {
   test('確かめる項目: ボタンの文字だけを変えた → 選ばれている', () => {
     const next = layout(part('button', '始める', 100, 200, 120, 40), PARAGRAPH)
     expect(judgeCandidates(html(PREV), html(next), [ON_BUTTON, ON_PARAGRAPH])).toEqual([
-      { number: 1, verdict: 'changed', reason: 'gone' },
+      { number: 1, verdict: 'changed', reason: 'text' },
       { number: 2, verdict: 'unchanged', reason: 'same' },
     ])
   })
@@ -320,5 +320,90 @@ describe('種類が違う時', () => {
 
   test('気づきが無い時は、空', () => {
     expect(candidateNumbers(image(screen()), image(screen({ band: 40 })), [])).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------- 比べた結果（8版の決まり「測っている所」で見せる物）
+
+/** 割合の四角を、小数 1 桁に丸める（比べやすくするため） */
+const round1 = (b: { x: number; y: number; width: number; height: number }) => ({
+  x: Math.round(b.x * 10) / 10,
+  y: Math.round(b.y * 10) / 10,
+  width: Math.round(b.width * 10) / 10,
+  height: Math.round(b.height * 10) / 10,
+})
+
+describe('比べた結果（compareVersions）', () => {
+  test('画像: 帯でずれ、カード 1 の色を変えた → 全体のずれは下へ 40、変わった所は後の画面のカード 1 の所で、気づき 1 がある', () => {
+    const result = compareVersions(image(screen()), image(screen({ band: 40, fills: { 1: LIGHT } })), NOTICES)
+    expect(result).toMatchObject({ compared: true, reason: null, kind: 'image', shift: { dx: 0, dy: 40 }, candidates: [1] })
+    const withNotice = result.areas.filter((a) => a.notices.length > 0)
+    expect(withNotice).toHaveLength(1)
+    expect(withNotice[0]).toMatchObject({ on: 'next', reason: 'pixels', notices: [1] })
+    // 後の画面のカード 1 は (16, 230, 328, 90)。かたまりは、その中に収まる
+    const box = withNotice[0].box
+    const c = card(1)
+    expect(box.x).toBeGreaterThanOrEqual((c.x / W) * 100 - 0.01)
+    expect(box.y).toBeGreaterThanOrEqual(((c.y + 40) / H) * 100 - 0.01)
+    expect(box.x + box.width).toBeLessThanOrEqual(((c.x + c.w) / W) * 100 + 0.01)
+    expect(box.y + box.height).toBeLessThanOrEqual(((c.y + 40 + c.h) / H) * 100 + 0.01)
+    // 候補は、気づきがある所の気づきを合わせた物と同じ
+    expect([...new Set(result.areas.flatMap((a) => a.notices))].sort((a, b) => a - b)).toEqual(result.candidates)
+  })
+
+  test('画像: 帯でずれただけ → 全体のずれは下へ 40、気づきがある変わった所は無い', () => {
+    const result = compareVersions(image(screen()), image(screen({ band: 40 })), NOTICES)
+    expect(result.shift).toEqual({ dx: 0, dy: 40 })
+    expect(result.areas.filter((a) => a.notices.length > 0)).toEqual([])
+  })
+
+  test('画像: 3倍の画像の全体のずれは、前の画像の画素で返す（120）', () => {
+    const result = compareVersions(image(enlarge(screen(), 3)), image(enlarge(screen({ band: 40 }), 3)), [])
+    expect(result.shift).toEqual({ dx: 0, dy: 120 })
+  })
+
+  test('画像: 同じ画像 → 変わった所は無く、全体のずれは (0, 0)', () => {
+    expect(compareVersions(image(screen()), image(screen()), NOTICES)).toMatchObject({ areas: [], shift: { dx: 0, dy: 0 }, candidates: [] })
+  })
+
+  test('HTML: 文字・大きさ・無くなった・場所だけ を、それぞれの札と四角で返す。気づきが無い部品も見る', () => {
+    const title = part('h1', '見出し', 20, 20, 360, 40)
+    const link = part('a', '使い方', 300, 600, 60, 20)
+    const prevLayout = layout(BUTTON, PARAGRAPH, title, link)
+    // ボタンの文字を変え（幅も少し変わる）、段落は大きさを変え、見出しは動かすだけ、リンクは消す
+    const nextLayout = layout(part('button', '始める', 100, 200, 100, 40), part('p', '説明の文', 20, 400, 360, 90), part('h1', '見出し', 20, 60, 360, 40))
+    const result = compareVersions(html(prevLayout), html(nextLayout), [ON_BUTTON, ON_PARAGRAPH, notice(3, [10, 3.5])])
+    expect(result).toMatchObject({ compared: true, kind: 'html', shift: null, candidates: [1, 2] })
+    expect(result.areas.map((a) => ({ ...a, box: round1(a.box) }))).toEqual([
+      { on: 'next', reason: 'text', box: { x: 25, y: 25, width: 25, height: 5 }, notices: [1] },
+      { on: 'next', reason: 'size', box: { x: 5, y: 50, width: 90, height: 11.3 }, notices: [2] },
+      { on: 'prev', reason: 'gone', box: { x: 75, y: 75, width: 15, height: 2.5 }, notices: [] },
+    ])
+    // 見出しの上の気づき 3 は、場所が変わっただけ
+    expect(result.judgements.find((j) => j.number === 3)).toEqual({ number: 3, verdict: 'unchanged', reason: 'moved' })
+  })
+
+  test('HTML: ボタンを動かし、文字も変えた（重ならない） → 「無くなった」として、前の画面の上に出す', () => {
+    const result = compareVersions(html(PREV), html(layout(part('button', '始める', 100, 600, 120, 40), PARAGRAPH)), [ON_BUTTON])
+    expect(result.areas).toEqual([{ on: 'prev', reason: 'gone', box: { x: 25, y: 25, width: 30, height: 5 }, notices: [1] }])
+  })
+
+  test('種類が違う時 → 比べず、理由は kind_mismatch', () => {
+    expect(compareVersions(image(screen()), html(PREV), [ON_BUTTON])).toEqual({
+      compared: false,
+      reason: 'kind_mismatch',
+      kind: 'mixed',
+      areas: [],
+      shift: null,
+      judgements: [{ number: 1, verdict: 'unsure', reason: 'kind_mismatch' }],
+      candidates: [],
+    })
+  })
+
+  test('部品の地図が無い・画素が無い・大きさが合わない時も、比べなかった理由を返す', () => {
+    expect(compareVersions(html(PREV), html(null), []).reason).toBe('no_layout')
+    expect(compareVersions(image(screen()), { kind: 'image', pixels: null }, []).reason).toBe('no_pixels')
+    const tiny: Pixels = { width: 16, height: 40, data: new Uint8ClampedArray(16 * 40 * 4).fill(255) }
+    expect(compareVersions(image(tiny), image(tiny), []).reason).toBe('too_small')
   })
 })
