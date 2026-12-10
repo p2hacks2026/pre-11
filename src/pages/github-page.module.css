@@ -1,0 +1,97 @@
+/* 画面「GitHub から選ぶ」の、仮の並びと見た目。レイアウトの絵に合わせるのは、#62 の Issue。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  max-width: 640px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 16px;
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.page button,
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.group {
+  margin: 0;
+  padding: 4px 10px 10px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.group legend {
+  padding: 0 4px;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.field select {
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.note {
+  min-height: 1.5em;
+  margin: 0;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
