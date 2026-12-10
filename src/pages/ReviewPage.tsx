@@ -10,7 +10,7 @@ import { addNotice, afterPlaced, beforePlace, markPoint, messages } from './revi
 import styles from './review-page.module.css'
 import { usePlace } from './use-place.ts'
 
-// 画面「レビューの場」。仕様書の表の「見える物」の置き場所を、仮の並びで置く。
+// 画面「レビューの場」。仕様書の表の「見える物」を、レイアウトの絵の並び（上の帯か左の欄、中央に版の面、下の中央に道具の帯）で置く。
 // 動き（線を描く、気づきを置く、版を足す、数を数える、など）は、決まりごとの Issue で付ける。
 // 下の見本の数と印と線は、場が無い時に、置き場所が見えるようにするための物。本物の場では、置いた気づきを出す。
 
@@ -175,7 +175,18 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
     <main data-screen="review" className={styles.page}>
       <title>レビューの場</title>
 
+      {/* 場の情報と、数と、場の上のボタン。PC とスマホは上の帯、タブレットは左の細い欄（レイアウトの絵の並び） */}
       <section className={styles.summary} aria-label="この場について">
+        <dl className={styles.place}>
+          <div>
+            <dt>場の URL</dt>
+            <dd data-part="place-url">{`${origin}${placePath}`}</dd>
+          </div>
+          <div>
+            <dt>場の合言葉</dt>
+            <dd data-part="place-password">--------</dd>
+          </div>
+        </dl>
         <dl className={styles.counts}>
           <div>
             <dt>気づきの数</dt>
@@ -190,54 +201,17 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
             <dd data-part="left-behind-count">0</dd>
           </div>
         </dl>
-        <dl className={styles.place}>
-          <div>
-            <dt>場の URL</dt>
-            <dd data-part="place-url">{`${origin}${placePath}`}</dd>
-          </div>
-          <div>
-            <dt>場の合言葉</dt>
-            <dd data-part="place-password">--------</dd>
-          </div>
-        </dl>
-      </section>
-
-      <button type="button" className={styles.newVersion} data-part="new-version-notice">
-        新しい版があります
-      </button>
-
-      <section className={styles.tools} aria-label="描く道具">
-        <fieldset className={styles.group} data-part="mode">
-          <legend>描くと触る</legend>
-          <label>
-            <input type="radio" name="mode" value="draw" defaultChecked />
-            描く
-          </label>
-          <label>
-            <input type="radio" name="mode" value="touch" />
-            触る
-          </label>
-        </fieldset>
-        <fieldset className={styles.group} data-part="pen-color">
-          <legend>ペンの色</legend>
-          {penColors.map(({ name, color }, index) => (
-            <label key={color} className={styles.swatch} style={{ backgroundColor: color }}>
-              <input type="radio" name="pen-color" value={color} defaultChecked={index === 0} aria-label={name} />
-            </label>
-          ))}
-        </fieldset>
-        <fieldset className={styles.group} data-part="pen-width">
-          <legend>ペンの太さ</legend>
-          {penWidths.map(({ name, width }, index) => (
-            <label key={width}>
-              <input type="radio" name="pen-width" value={width} defaultChecked={index === 0} />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-        <button type="button" data-part="undo">
-          1つ戻す
-        </button>
+        <div className={styles.placeActions}>
+          <button type="button" className={styles.newVersion} data-part="new-version-notice">
+            新しい版があります
+          </button>
+          <Link to={`${placePath}/history`} className={styles.linkButton} data-part="history">
+            変更の履歴
+          </Link>
+          <button type="button" data-part="add-version">
+            直した画面を足す
+          </button>
+        </div>
       </section>
 
       {/* 版が、古い順に、左から横に並ぶ面。この Issue では、版1つ分の置き場所まで */}
@@ -295,23 +269,53 @@ export function ReviewView({ placeId, place, loading }: ReviewViewProps) {
         </article>
       </section>
 
-      <section className={styles.actions} aria-label="気づきを置く">
-        <label className={styles.word}>
-          一言
-          <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={word} onChange={(event) => setWord(event.target.value)} />
-        </label>
-        <button type="button" data-part="place-notice" onClick={putNotice}>
-          気づきとして置く
-        </button>
+      {/* 道具の帯。絵のとおり、下の中央に置き、面を送っても見える */}
+      <section className={styles.toolbar} aria-label="描く道具と、気づきを置く">
+        <div className={styles.tools}>
+          <fieldset className={styles.group} data-part="mode">
+            <legend>描くと触る</legend>
+            <label>
+              <input type="radio" name="mode" value="draw" defaultChecked />
+              描く
+            </label>
+            <label>
+              <input type="radio" name="mode" value="touch" />
+              触る
+            </label>
+          </fieldset>
+          <fieldset className={styles.group} data-part="pen-color">
+            <legend>ペンの色</legend>
+            {penColors.map(({ name, color }, index) => (
+              <label key={color} className={styles.swatch} style={{ backgroundColor: color }}>
+                <input type="radio" name="pen-color" value={color} defaultChecked={index === 0} aria-label={name} />
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className={styles.group} data-part="pen-width">
+            <legend>ペンの太さ</legend>
+            {penWidths.map(({ name, width }, index) => (
+              <label key={width}>
+                <input type="radio" name="pen-width" value={width} defaultChecked={index === 0} />
+                {name}
+              </label>
+            ))}
+          </fieldset>
+          <button type="button" data-part="undo">
+            1つ戻す
+          </button>
+        </div>
+        <div className={styles.actions}>
+          <label className={styles.word}>
+            一言
+            <input type="text" name="word" data-part="word" maxLength={wordMaxLength} value={word} onChange={(event) => setWord(event.target.value)} />
+          </label>
+          <button type="button" className={styles.placeNotice} data-part="place-notice" onClick={putNotice}>
+            気づきとして置く
+          </button>
+        </div>
         <p className={styles.message} role="alert" data-part="notice-message">
           {message}
         </p>
-        <button type="button" data-part="add-version">
-          直した画面を足す
-        </button>
-        <Link to={`${placePath}/history`} className={styles.linkButton} data-part="history">
-          変更の履歴
-        </Link>
       </section>
     </main>
   )
