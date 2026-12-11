@@ -18,7 +18,7 @@
   max-width: 16rem;
   min-height: 36px;
   padding: 0 8px;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--round-small) var(--round-small) 0 0;
   background: #d9d3c6;
   color: #343857;
   font-size: 0.9rem;
@@ -47,7 +47,7 @@
   flex: none;
   min-width: 1.5em;
   padding: 0 8px;
-  border-radius: 99px;
+  border-radius: var(--round-pill);
   background: #6268ce;
   color: #fff;
   font-size: 0.75rem;
@@ -62,8 +62,7 @@
   min-width: 44px;
   min-height: 36px;
   border: 1.5px dashed rgb(255 255 255 / 70%);
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--round-pill);
   color: #fff;
   font-weight: 600;
   text-decoration: none;

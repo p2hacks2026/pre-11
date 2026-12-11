@@ -94,7 +94,7 @@
   margin-left: auto;
   padding: 8px 16px;
   border: 1.5px solid rgba(255, 255, 255, 0.75);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: transparent;
   color: #fff;
   text-decoration: none;
@@ -121,7 +121,7 @@
 .message {
   margin: 8px auto 0;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--round-large);
   background: var(--light);
   color: var(--ink);
   font-weight: 600;
@@ -144,7 +144,7 @@
   margin: 0;
   padding: 8px 16px;
   border: 2px solid var(--ink);
-  border-radius: 16px;
+  border-radius: var(--round-large);
   background: var(--light);
   color: var(--ink);
   font-weight: 600;
@@ -175,7 +175,7 @@
   position: relative;
   max-height: 72dvh;
   overflow: auto;
-  border-radius: 4px;
+  border-radius: var(--round-large);
   background: #fff;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
@@ -261,6 +261,43 @@
   color: #cfd2ee;
 }
 
+/* 電球の番号（カードの番号と同じ） */
+.bulbNumber {
+  position: absolute;
+  right: -8px;
+  bottom: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1.5px solid #fff;
+  border-radius: var(--round-pill);
+  background: var(--main);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* 「ぜんぶしまう」「ぜんぶ開く」と、案内の文 */
+.cardSwitch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 16px 0;
+  color: #cfd2ee;
+  font-size: 0.85rem;
+}
+
+.page .cardSwitch button {
+  padding: 4px 16px;
+  border: 1.5px solid #cfd2ee;
+  border-radius: var(--round-pill);
+  background: transparent;
+  color: #fff;
+}
+
 /* カードの列 */
 .cards {
   display: flex;
@@ -274,7 +311,7 @@
 .card {
   position: relative;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--round-large);
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
@@ -303,6 +340,7 @@
   width: 100%;
   padding: 16px 16px 8px;
   border: 0;
+  border-radius: var(--round-large) var(--round-large) 0 0;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -321,7 +359,7 @@
   min-width: 26px;
   height: 26px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--main);
   color: #fff;
   font-weight: 600;
@@ -348,9 +386,13 @@
   column-gap: 8px;
   padding-left: 8px;
   min-height: 12px;
-  border-radius: 0 0 4px 4px;
   background: var(--main);
   color: #fff;
+}
+
+/* 下の角を丸くするのは、帯がカードのいちばん下の時だけ（返信の欄やミニメモが下に出ると、帯は途中になる） */
+.cardTools:last-child {
+  border-radius: 0 0 var(--round-large) var(--round-large);
 }
 
 /* ミニメモは、カードのボタンの下 */
@@ -358,16 +400,21 @@
   padding-top: 8px;
 }
 
-/* 「解決」は、右の端 */
+/* 「解決」。折り返す時は、ほかのボタンの続きに並ぶ */
 .solveButton {
-  margin: 8px 8px 8px auto;
+  margin: 8px 8px 8px 0;
   padding: 4px 16px;
   border: 1.5px solid #fff;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: transparent;
   color: #fff;
   font-weight: 600;
   font-size: 0.85rem;
+}
+
+/* 1行に収まる時（CardTools.tsx が印を付ける）は、右の端 */
+.cardTools[data-oneline='true'] .solveButton {
+  margin-left: auto;
 }
 
 .solveButton:disabled {
@@ -392,7 +439,7 @@
   width: 100%;
   padding: 8px;
   border: 2px solid var(--ink);
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: #fff;
   color: var(--ink);
   font: inherit;
@@ -417,7 +464,7 @@
 .draftActions button {
   padding: 8px 16px;
   border: 1.5px solid var(--main);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--main);
   color: #fff;
 }
@@ -498,6 +545,10 @@
 
 /* 幅が広い時（PC と、タブレットの横）: 画面が左、カードが右。カードの列は、その中で送れる */
 @media (min-width: 900px) and (orientation: landscape) {
+  .cardSwitch {
+    padding-left: 32px;
+  }
+
   .work {
     flex-direction: row;
     align-items: flex-start;
@@ -505,24 +556,25 @@
     padding: 24px 160px 40px 32px;
   }
 
+  /* 画面の枠は、カードの列（360px と、その手前の 72px）を残した横の空き、画面の元の幅、
+     見える高さ（72dvh。HTML の版だけ。縦と横の割合 --screen-ratio がある時）に、はみ出さない、いちばん大きい大きさ */
   .screenColumn {
     flex: none;
-    width: min(44vw, 560px);
+    width: min(100% - 432px, var(--screen-width, 560px), 72dvh * var(--screen-ratio, 1000));
     margin: 0;
   }
 
   .cards {
-    flex: 1;
-    min-width: 0;
+    flex: none;
+    width: 360px;
     max-height: calc(72dvh + 20px);
     overflow: auto;
     padding: 16px 8px 16px 0;
   }
 
-  /* 気づきのカードが1枚も無い時は、カードの場所まで、画面の枠を広げる（#174）。縦と横の割合を保ち、
-     画面の全体が、高さ（72dvh）と元の大きさに収まる所まで。今より小さくはしない（縦長の画面は、今のまま） */
+  /* 開いたカードが1つも無い時は、カードの列を出さず、その分も横の空きにする */
   .work[data-roomy='true'] .screenColumn {
-    width: max(min(44vw, 560px), min(100%, var(--screen-width, 0px), calc(72dvh * var(--screen-ratio, 0))));
+    width: min(100%, var(--screen-width, 560px), 72dvh * var(--screen-ratio, 1000));
   }
 
   .work[data-roomy='true'] .cards {

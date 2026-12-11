@@ -383,7 +383,7 @@ async function buildLive(state, browser, origin, sample, swaps) {
   if (built.status !== 0) throw new Error('動く HTML を作れません')
   for (const [file, ready] of [
     ['live-home.html', [has('[data-screen="home"]')]],
-    ['live-review.html', [has('[data-part="bulb-link"]', 3)]],
+    ['live-review.html', [has('[data-part="bulb"]', 3)]],
   ]) {
     const tab = await openTab(browser, null)
     await tab.goto(pathToFileURL(join(outDir, file)).href)
@@ -418,27 +418,33 @@ async function main(state) {
     const after = await drawScreen(studio, true)
     const sample = await makeSample(origin, before, after)
     await studio.goto(`${origin}/review/${sample.placeId}`)
-    await settle(studio, [has('[data-part="bulb-link"]')], '準備')
+    await settle(studio, [has('[data-part="bulb"]')], '準備')
     await studio.close()
 
     const review = `/review/${sample.placeId}`
-    // [画面の語, 写しの題（画面の <title> と同じ）, 行き先, 出そろった目印, 入れておく名前]
+    // [画面の語, 写しの題（画面の <title> と同じ）, 行き先, 出そろった目印, 入れておく名前, 写す前に押す物]
+    // レビューの場のカードは、しまって出るので、「ぜんぶ開く」を押してから写す
+    const openAll = '[data-part="open-all"]'
     const screens = [
       ['name', '名前を入れる', '/name', [has('[data-screen="name"]')], null],
       ['home', 'はじめ', '/', [has('[data-screen="home"]')], A],
       ['new', '新しく始める', '/new', [has('[data-screen="new"]')], A],
       ['github', 'GitHub から選ぶ', '/github', [has('[data-screen="github"] a[data-part="login"]')], A],
       ['help', '使い方', '/help', [has('[data-screen="help"]')], A],
-      ['review', 'レビューの場', review, [has('[data-part="bulb-link"]', 3)], A],
-      ['detail', '気づきの詳細', `${review}/detail/3`, [has('[data-screen="detail"] img', 2), has('[data-part="bulb-link"]', 3)], A],
+      ['review', 'レビューの場', review, [has('[data-part="bulb-link"]', 3)], A, openAll],
+      ['detail', '気づきの詳細', `${review}/detail/3`, [has('[data-screen="detail"] img', 2), has('[data-part="bulb-link"]', 3)], A, openAll],
       ['history', '変更の履歴', `${review}/history`, [has('[data-part="row"]', 10)], A],
     ]
 
     mkdirSync(outDir, { recursive: true })
     const swaps = swapsFor(sample, origin)
-    for (const [word, title, path, ready, name] of screens) {
+    for (const [word, title, path, ready, name, press] of screens) {
       const tab = await openTab(browser, name)
       await tab.goto(`${origin}${path}`)
+      if (press) {
+        await settle(tab, [has(press), has('[data-part="bulb"]', 3)], word)
+        await tab.run((selector) => document.querySelector(selector).click(), press)
+      }
       await settle(tab, ready, word)
       await swapShownText(tab, swaps)
       await settle(tab, ready, word)

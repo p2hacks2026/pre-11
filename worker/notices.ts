@@ -252,6 +252,34 @@ export async function listNotices(placeId: string, env: Env): Promise<NoticeData
  */
 export const NOTICE_STATE_SQL = `SELECT COUNT(*) || ':' || COALESCE(group_concat(number || '=' || lit), '') FROM (SELECT number, lit FROM notices WHERE place_id = ? ORDER BY number)`
 
+/** 解決していない気づき1つの、いちばん新しい版の上での姿。shown は、置いた版 → その版 の動かし方。lines は、その版の上の線 */
+export type OpenNotice = { number: number; shown: Move; lines: Line[]; anchor: Part | null | undefined }
+
+/**
+ * 解決していない気づきの全部（solving の、今解決にする物は除く）の、版 version（いちばん新しい版）の上での姿（番号の順）。
+ * anchor は、結び付いた部品（null は背景だけ。undefined は分からないので、線から決める）
+ */
+export async function openNoticesOn(env: Env, placeId: string, version: number, solving: number[] = []): Promise<OpenNotice[]> {
+  // 解決していない気づきと、その気づきが、最後に出た所（付いてきた版の行。置いた版にしか出ていない時は、行が無い）。
+  // 6版で「付いてこなかった」気づきは、最後に出た版が version より前。レビューの場では、同じ割合の所に出ているので、version の上もその所とする
+  const rows = await env.DB.prepare(
+    `SELECT n.number, n.lines, n.version_number, v.version_number AS shown_on, v.sx, v.sy, v.tx, v.ty, v.anchor FROM notices n
+       LEFT JOIN notice_versions v ON v.place_id = n.place_id AND v.notice_number = n.number
+         AND v.version_number = (SELECT MAX(version_number) FROM notice_versions WHERE place_id = n.place_id AND notice_number = n.number)
+     WHERE n.place_id = ? AND n.lit = 0 AND n.number NOT IN (SELECT value FROM json_each(?))
+     ORDER BY n.number`,
+  )
+    .bind(placeId, JSON.stringify(solving))
+    .all<{ number: number; lines: string; version_number: number; shown_on: number | null; sx: number; sy: number; tx: number; ty: number; anchor: string | null }>()
+  return rows.results.map((row) => {
+    const shown: Move = row.shown_on === null ? stay : { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty }
+    const lines = moveLines(JSON.parse(row.lines) as Line[], shown)
+    // 結び付いた部品は、version に出ている時だけ使う（出ていなかった物は、version の上の所から決める）
+    const anchor = (row.shown_on ?? row.version_number) === version ? readAnchor(row.anchor) : undefined
+    return { number: row.number, shown, lines, anchor }
+  })
+}
+
 /**
  * 新しい版ができた時に、付いてくる気づきを、表に入れる文（決まり「気づきが付いてくる」）。
  * prev は、それまでのいちばん新しい版、next は新しい版。解決していない気づきの全部（solving の、今解決にする物は除く）の
@@ -265,30 +293,15 @@ export async function followStatements(
   next: VersionShape & { number: number },
   solving: number[] = [],
 ): Promise<D1PreparedStatement[]> {
-  // 解決していない気づきと、その気づきが、最後に出た所（付いてきた版の行。置いた版にしか出ていない時は、行が無い）。
-  // 6版で「付いてこなかった」気づきは、最後に出た版が prev より前。レビューの場では、同じ割合の所に出ているので、prev の上もその所とする
-  const rows = await env.DB.prepare(
-    `SELECT n.number, n.lines, n.version_number, v.version_number AS shown_on, v.sx, v.sy, v.tx, v.ty, v.anchor FROM notices n
-       LEFT JOIN notice_versions v ON v.place_id = n.place_id AND v.notice_number = n.number
-         AND v.version_number = (SELECT MAX(version_number) FROM notice_versions WHERE place_id = n.place_id AND notice_number = n.number)
-     WHERE n.place_id = ? AND n.lit = 0 AND n.number NOT IN (SELECT value FROM json_each(?))
-     ORDER BY n.number`,
-  )
-    .bind(placeId, JSON.stringify(solving))
-    .all<{ number: number; lines: string; version_number: number; shown_on: number | null; sx: number; sy: number; tx: number; ty: number; anchor: string | null }>()
   const statements: D1PreparedStatement[] = []
-  for (const row of rows.results) {
-    const onPrev: Move = row.shown_on === null ? stay : { sx: row.sx, sy: row.sy, tx: row.tx, ty: row.ty }
-    const lines = moveLines(JSON.parse(row.lines) as Line[], onPrev)
-    // 結び付いた部品は、prev に出ている時だけ使う（出ていなかった物は、prev の上の所から決める）
-    const anchor = (row.shown_on ?? row.version_number) === prev.number ? readAnchor(row.anchor) : undefined
+  for (const { number, shown, lines, anchor } of await openNoticesOn(env, placeId, prev.number, solving)) {
     const result = followNotice(prev, next, { lines, fixed: false, anchor })
     if (!result.followed) continue
-    const move = composeMoves(onPrev, result.move)
+    const move = composeMoves(shown, result.move)
     statements.push(
       env.DB.prepare('INSERT INTO notice_versions (place_id, notice_number, version_number, sx, sy, tx, ty, anchor) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(
         placeId,
-        row.number,
+        number,
         next.number,
         move.sx,
         move.sy,
