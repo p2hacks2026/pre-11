@@ -3,7 +3,7 @@
 
 .memo {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   padding: 8px;
   border-radius: 4px;
   background: #efe9dc;
@@ -29,7 +29,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 8px 8px;
   border-radius: 4px;
   background: #6268ce;
 }
@@ -52,7 +52,7 @@
 .eraser,
 .post {
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: #efe9dc;
@@ -63,7 +63,7 @@
 .post {
   margin-left: auto;
   background: #ffe933;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .post:disabled {

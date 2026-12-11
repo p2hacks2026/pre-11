@@ -60,12 +60,12 @@
 .page button {
   align-self: stretch;
   min-height: 44px;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border: 0;
   border-radius: 8px;
   background: #6268ce;
   color: #fff;
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }

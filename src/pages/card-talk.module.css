@@ -1,12 +1,12 @@
 /* カードのボタン（主の色の並びの上）。ほかのカードのボタンも、この形に揃える */
 .tool {
-  margin: 6px 0;
-  padding: 4px 12px;
+  margin: 8px 0;
+  padding: 4px 8px;
   border: 1.5px solid #fff;
   border-radius: 999px;
   background: transparent;
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.85rem;
 }
 
@@ -24,7 +24,7 @@
 
 .latest {
   margin: 0;
-  padding: 0 18px 12px;
+  padding: 0 16px 8px;
   overflow: hidden;
   color: #555;
   font-size: 0.85rem;
@@ -37,7 +37,7 @@
   max-height: 260px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 18px 12px;
+  padding: 0 16px 8px;
 }
 
 .sketch {
@@ -69,14 +69,14 @@
 }
 
 .below {
-  padding: 8px 12px 10px;
+  padding: 8px 8px 8px;
 }
 
 .message {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: #c62828;
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .form {
@@ -88,7 +88,7 @@
 .form textarea {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border: 2px solid var(--ink);
   border-radius: 4px;
   background: #fff;
@@ -98,12 +98,12 @@
 }
 
 .send {
-  padding: 6px 14px;
+  padding: 8px 16px;
   border: 0;
   border-radius: 999px;
   background: var(--main);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.85rem;
 }
 
