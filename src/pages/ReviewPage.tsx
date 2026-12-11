@@ -157,6 +157,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [openCards, setOpenCards] = useState<ReadonlySet<number>>(() => new Set())
   const openCard = (number: number) => setOpenCards((now) => new Set(now).add(number))
   function openAll() {
+    // 触った後は、最初の画面に戻してから、全部開く（決まり「触った後」）
+    if (htmlTouched) backToFirstScreen()
     keepY.current = null
     setOpenCards(new Set(bulbs.map(({ notice }) => notice.number)))
   }
@@ -201,6 +203,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [message, setMessage] = useState('')
   // HTML を最初の状態に戻す（読み直す）。送った位置は、そのまま残る（決まり「触る」）
   const [resetKey, setResetKey] = useState(0)
+  // 触った状態（決まり「触った後」）。HTML の中を押した版のファイル。画面が別の版に差し替わると終わる（タブを替えた時は、この部品ごと作り直す）
+  const [touchedFile, setTouchedFile] = useState<string | null>(null)
+  const htmlTouched = touchedFile !== null && touchedFile === latest?.fileUrl
   // 出ている画面のファイル。画面が出るまでは、電球を置けない（HTML は、読み直し終わるまで）
   const [readySrc, setReadySrc] = useState('')
   const ready = Boolean(latest) && readySrc === latest?.fileUrl
@@ -225,10 +230,19 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setHot(null)
     setMessage('')
     setMoveNote(null)
-    if (htmlWidth) {
-      setResetKey((key) => key + 1)
-      setReadySrc('')
-    }
+    if (htmlWidth) backToFirstScreen()
+  }
+  // HTML を最初の状態に戻して、触った状態を終える
+  function backToFirstScreen() {
+    setTouchedFile(null)
+    setResetKey((key) => key + 1)
+    setReadySrc('')
+  }
+  // HTML の中を押した時。電球は最初の画面に付いているので、カードを全部しまい、電球と線を出さない
+  function touchHtml() {
+    if (adding || htmlTouched || !latest) return
+    setTouchedFile(latest.fileUrl)
+    closeAll()
   }
   function stopAdding() {
     if (puttingNow.current) return
@@ -516,7 +530,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 画面の上の電球。HTML の版では、中身と一緒に動く層に置く（決まり「電球と画面の位置」）
   const overlay = (
     <>
-      {bulbs.map(({ notice, point: [x, y] }) => (
+      {!htmlTouched && bulbs.map(({ notice, point: [x, y] }) => (
         <button
           key={notice.number}
           type="button"
@@ -625,7 +639,16 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             <button type="button" data-part="open-all" onClick={openAll}>
               ぜんぶ開く
             </button>
-            {roomy && <span data-part="cards-hint">電球を押すと、気づきが開きます</span>}
+            {htmlTouched ? (
+              <>
+                <span data-part="touched-note">画面を触りました。電球は、最初の画面に付いています</span>
+                <button type="button" data-part="reset-screen" onClick={backToFirstScreen}>
+                  最初の画面に戻す
+                </button>
+              </>
+            ) : (
+              roomy && <span data-part="cards-hint">電球を押すと、気づきが開きます</span>
+            )}
           </div>
         )}
 
@@ -653,6 +676,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                   onLoad={() => setReadySrc(latest.fileUrl)}
                   layerRef={layer}
                   onMove={move}
+                  onPress={touchHtml}
                 >
                   {overlay}
                 </VersionHtml>

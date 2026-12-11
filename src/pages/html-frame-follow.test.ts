@@ -1,6 +1,6 @@
 // 画面いっぱいの入れ物が送られる HTML でも、電球が付いてくる（決まり「電球と画面の位置」）。枠に足すスクリプトを、作り物の画面で動かす。
 import { describe, expect, it } from 'vitest'
-import { FRAME_MESSAGE, htmlParts } from './html-frame.ts'
+import { FRAME_MESSAGE, htmlParts, isPressed } from './html-frame.ts'
 
 type Report = { height?: number; scroll?: number; parts?: { y: number }[] }
 type Box = {
@@ -67,6 +67,7 @@ function open(boxes: unknown[], options: Options = {}) {
   return {
     sent,
     body,
+    documentElement,
     fire,
     tick: () => timers.forEach((timer) => timer()),
     order: (scrollTo: number) => fire('message', { source: parent, data: { kind: FRAME_MESSAGE, scrollTo } }),
@@ -148,5 +149,87 @@ describe('画面いっぱいの入れ物が送られる HTML', () => {
     const main = box({ scrollTop: 100 })
     const page = open([Object.assign(main, { tagName: 'MAIN', firstChild: null, contains: (e: unknown) => e === part }), part], { withSurvey: true })
     expect(page.sent[0].parts?.find((one) => one.y === 120)).toBeTruthy()
+  })
+})
+
+describe('画面の中を押した知らせ（決まり「触った後」）', () => {
+  const at = (x: number, y: number, over: object = {}) => ({ isTrusted: true, isPrimary: true, button: 0, pointerId: 1, clientX: x, clientY: y, ...over })
+  const presses = (page: ReturnType<typeof open>) => page.sent.filter((report) => isPressed({ ...report, kind: FRAME_MESSAGE })).length
+
+  it('ほとんど動かさずに押して離すと、知らせる', () => {
+    const page = open([])
+    page.fire('pointerdown', at(100, 100))
+    page.fire('pointerup', at(104, 97))
+    expect(presses(page)).toBe(1)
+  })
+
+  it('指で動かして送った時（途中で大きく動く・ブラウザが送りに使う）は、知らせない', () => {
+    const page = open([])
+    page.fire('pointerdown', at(100, 100))
+    page.fire('pointermove', at(100, 160))
+    page.fire('pointerup', at(100, 100))
+    page.fire('pointerdown', at(100, 100))
+    page.fire('pointercancel', at(100, 100))
+    page.fire('pointerup', at(100, 100))
+    page.fire('pointerdown', at(100, 100))
+    page.fire('pointerup', at(100, 140))
+    expect(presses(page)).toBe(0)
+  })
+
+  it('右のボタン、スクロールバーの上、スクリプトが作った出来事は、知らせない', () => {
+    const page = open([])
+    page.fire('pointerdown', at(100, 100, { button: 2 }))
+    page.fire('pointerup', at(100, 100, { button: 2 }))
+    page.fire('pointerdown', at(100, 100, { target: { nodeType: 1, clientWidth: 285, clientHeight: 400 }, offsetX: 290, offsetY: 20 }))
+    page.fire('pointerup', at(100, 100))
+    page.fire('pointerdown', at(100, 100, { isTrusted: false }))
+    page.fire('pointerup', at(100, 100, { isTrusted: false }))
+    page.fire('input', { isTrusted: false })
+    page.fire('click', { isTrusted: false, detail: 0, button: 0 })
+    expect(presses(page)).toBe(0)
+  })
+
+  it('欄にキーで書いた時と、キーでボタンを押した時は、知らせる（知らせるのは1回だけ）', () => {
+    const page = open([])
+    page.fire('input', { isTrusted: true })
+    expect(presses(page)).toBe(1)
+    page.fire('click', { isTrusted: true, detail: 0, button: 0 })
+    page.fire('input', { isTrusted: true })
+    expect(presses(page)).toBe(1)
+    const keys = open([])
+    keys.fire('click', { isTrusted: true, detail: 0, button: 0 })
+    expect(presses(keys)).toBe(1)
+  })
+
+  it('指とペンは、押し離しで少しぶれても、押したと数える。マウスは、大きめのぶれまで', () => {
+    const touch = open([])
+    touch.fire('pointerdown', at(100, 100, { pointerType: 'touch' }))
+    touch.fire('pointermove', at(112, 108, { pointerType: 'touch' }))
+    touch.fire('pointerup', at(112, 108, { pointerType: 'touch' }))
+    expect(presses(touch)).toBe(1)
+    const mouse = open([])
+    mouse.fire('pointerdown', at(100, 100, { pointerType: 'mouse' }))
+    mouse.fire('pointermove', at(112, 108, { pointerType: 'mouse' }))
+    mouse.fire('pointerup', at(112, 108, { pointerType: 'mouse' }))
+    expect(presses(mouse)).toBe(0)
+  })
+
+  it('2本目の指、中ボタン、押している間に別のポインタが来た時は、知らせない。ホイールだけでは、何も送らない', () => {
+    const page = open([])
+    page.fire('pointerdown', at(100, 100, { isPrimary: false, pointerId: 2 }))
+    page.fire('pointerup', at(100, 100, { isPrimary: false, pointerId: 2 }))
+    page.fire('pointerdown', at(100, 100, { button: 1 }))
+    page.fire('pointerup', at(100, 100, { button: 1 }))
+    page.fire('pointerdown', at(100, 100))
+    page.fire('pointerup', at(100, 100, { pointerId: 9 }))
+    page.fire('wheel', { isTrusted: true, deltaY: 300 })
+    expect(presses(page)).toBe(0)
+  })
+
+  it('html や body の空き地を押した時は、スクロールバーと見なさない', () => {
+    const page = open([])
+    page.fire('pointerdown', at(100, 100, { target: Object.assign(page.documentElement, { nodeType: 1, clientWidth: 1280, clientHeight: 800 }), offsetX: 100, offsetY: 900 }))
+    page.fire('pointerup', at(100, 100))
+    expect(presses(page)).toBe(1)
   })
 })
