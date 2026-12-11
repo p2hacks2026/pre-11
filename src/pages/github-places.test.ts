@@ -3,6 +3,7 @@ import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { GithubError } from '../api/github.ts'
 import { kotlinMessages } from '../kotlin/to-version.ts'
 import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
+import { firstPlaceOf } from './new-place.ts'
 
 // 決まり「場の作り方」の、GitHub からいくつも選んだ時。
 
@@ -148,5 +149,14 @@ describe('いくつも選んで、場を作る', () => {
     expect(error).toBeInstanceOf(ImportError)
     expect((error as Error).message).toMatch(/^a\.html: /)
     expect(created).toEqual([])
+  })
+})
+
+describe('途中で失敗した後の、1つ目のファイルの場', () => {
+  it('行き先の state から読む（読み直しても残る）。無い時と、形が違う時は null', () => {
+    expect(firstPlaceOf({ first: from })).toBe(from)
+    expect(firstPlaceOf({ first: '../x' })).toBeNull()
+    expect(firstPlaceOf({})).toBeNull()
+    expect(firstPlaceOf(null)).toBeNull()
   })
 })

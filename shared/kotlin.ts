@@ -57,7 +57,12 @@ export function kotlinChoices(paths: string[]): { folders: string[]; files: stri
     visible
       .filter((path) => GRADLE_FILES.has(path.slice(path.lastIndexOf('/') + 1)))
       .map((path) => parents(path).at(-1) as string)
-      .filter((folder) => withSource.has(folder)),
+      .filter((folder) => withSource.has(folder))
+      // 読み込みは、選んだフォルダからの場所で読むかを決めるので、ここでも同じ見方をする（kotlin/ の下に置いたプロジェクトで、ずれないように）
+      .filter((folder) => {
+        const prefix = folder === '/' ? '' : folder
+        return sources.some((path) => path.startsWith(prefix) && kotlinRole(path.slice(prefix.length)) === 'source')
+      }),
   )
   const folders = [...projects].filter((folder) => !parents(folder.slice(0, -1)).some((above) => above !== folder && projects.has(above)))
   const top = new Set(folders)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import type { GithubSource } from '../../shared/github.ts'
+import { type GithubSource, isKotlinPath } from '../../shared/github.ts'
 import { type GithubUrl, listedPath, parseGithubUrl, splitBranch } from '../../shared/github-url.ts'
 import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
@@ -26,6 +26,8 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 
 /** 非公開のリポジトリを選んだ時の、確かめの文（決まり「リポジトリを選ぶ」） */
 export const PRIVATE_NOTE = 'この場の URL か合言葉を知っている人は、誰でもこの画面を見られます'
+/** 非公開のリポジトリで Kotlin を選んでいる時に、上の文に続ける文（Kotlin の版は、コードを HTML の中に入れて動かすため） */
+export const PRIVATE_CODE_NOTE = 'Kotlin のコードも、誰でも読めます'
 /** この道具を入れたリポジトリが1つも無い時の文 */
 export const NO_REPOS = 'この道具を、リポジトリに入れてください'
 /** 選んだブランチに、取り込めるファイルが1つも無い時の文 */
@@ -183,6 +185,8 @@ type ViewProps = {
 export function GithubView(props: ViewProps) {
   const { login, repos, selectedRepoId, openedRepo = null, onOpenUrl, urlMessage = '', selectedPaths, onImport, back = '/new' } = props
   const selected = repos.status === 'ready' ? repos.repos.find((repo) => repo.id === selectedRepoId) : undefined
+  // 非公開かどうかは、一覧で分かる。読み終わる前に取り込むと、確かめの文が出ないままになる（URL で開いた時）
+  const checking = login === 'loading' || (login === 'in' && (repos.status === 'idle' || repos.status === 'loading'))
   return (
     <main data-screen="github" className={styles.page}>
       <title>GitHub から選ぶ</title>
@@ -215,14 +219,19 @@ export function GithubView(props: ViewProps) {
         )}
         {(login === 'in' || openedRepo || selected) && <BranchAndFiles {...props} />}
 
-        {/* 確かめの文。非公開のリポジトリを選んだ時だけ出る */}
+        {/* 確かめの文。非公開のリポジトリを選んだ時だけ出る。Kotlin を選んでいる時は、コードの文が続く */}
         <p className={styles.note} role="status" data-part="private-note">
           {login === 'in' && selected?.private ? PRIVATE_NOTE : ''}
+          {login === 'in' && selected?.private && selectedPaths.some(isKotlinPath) && (
+            <span className={styles.noteLine} data-part="private-code-note">
+              {PRIVATE_CODE_NOTE}
+            </span>
+          )}
         </p>
 
         <section className={styles.actions} aria-label="取り込む・閉じる">
           {/* ファイルを選ぶと、押せる。押すと、新しく始める画面に戻る */}
-          <button type="button" data-part="import" disabled={(!selected && !openedRepo) || selectedPaths.length === 0} onClick={onImport}>
+          <button type="button" data-part="import" disabled={checking || (!selected && !openedRepo) || selectedPaths.length === 0} onClick={onImport}>
             取り込む
           </button>
           <Link to={back} className={`${styles.linkButton} ${styles.close}`} data-part="close">

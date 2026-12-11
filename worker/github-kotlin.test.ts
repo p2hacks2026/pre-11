@@ -224,3 +224,26 @@ describe('.kt 1つの版と、GitHub の側の断り', () => {
     vi.restoreAllMocks()
   })
 })
+
+describe('上限の見分け方', () => {
+  const answer = (message: string) => vi.stubGlobal('fetch', async () => Response.json({ message }, { status: 403, headers: { 'x-ratelimit-remaining': '4999' } }))
+
+  it('待つ秒数の無い上限は、返事の文で見分ける。許可が無い時の 403 は、上限にしない', async () => {
+    const { env } = await loggedIn()
+    const url = `/api/github/blob?repo=me/cats&sha=${'b'.repeat(40)}`
+    answer('You have exceeded a secondary rate limit. Please wait a few minutes.')
+    expect((await get(env, url)).status).toBe(429)
+    answer('Resource not accessible by integration')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await get(env, url)).status).toBe(500)
+    vi.restoreAllMocks()
+  })
+
+  it('リポジトリの一覧も、上限は 429 と github_busy', async () => {
+    const { env } = await loggedIn()
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 429 }))
+    const response = await get(env, '/api/github/repos')
+    expect(response.status).toBe(429)
+    expect(await response.json()).toEqual({ error: 'github_busy' })
+  })
+})

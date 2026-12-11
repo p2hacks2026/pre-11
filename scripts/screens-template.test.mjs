@@ -1,0 +1,320 @@
+// templates/screens/（ほかのリポジトリが写して使う型）の確かめ。
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { after, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
+import { frameShim, toSingleHtml, viteBuild } from '../templates/screens/single-html.mjs'
+
+// アプリの Vite を探せるように、このリポジトリの node_modules の下に作る
+const cache = fileURLToPath(new URL('../node_modules/.cache/', import.meta.url))
+mkdirSync(cache, { recursive: true })
+const work = mkdtempSync(join(cache, 'screens-test-'))
+after(() => rmSync(work, { recursive: true, force: true }))
+
+function write(folder, files) {
+  const root = join(work, folder)
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true })
+    writeFileSync(join(root, name), text)
+  }
+  return root
+}
+
+const png = 'data:image/png;base64,'
+const base64 = (text) => Buffer.from(text).toString('base64')
+
+describe('組み立てた物を HTML 1枚にする', () => {
+  const dir = write('dist', {
+    'index.html':
+      '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="/icon.png">' +
+      '<script type="module" crossorigin src="/assets/app.js"></script><link rel="stylesheet" crossorigin href="/assets/app.css">' +
+      '<link rel="modulepreload" href="/assets/app.js"><script defer src="/old.js"></script>' +
+      '<link rel="stylesheet" href="https://fonts.example.com/a.css"></head>' +
+      '<body><div id="root"></div><!-- <script src="/assets/app.js"></script> --><img src="icon.png" srcset="/icon.png 2x" alt="a>b"></body></html>',
+    'assets/app.js': 'const a="/icon.png",b=`/sprite.svg#star`,c="https://x.example.com/icon.png",d="</script><!--";fetch("/data.json")',
+    'assets/app.css': '.a{background:url(../icon.png)}.b{background:url("/icon.png?v=2")}.c{mask:url(#m)}',
+    'old.js': 'window.old=1',
+    'icon.png': 'PNG',
+    'sprite.svg': '<svg xmlns="http://www.w3.org/2000/svg"><symbol id="star"></symbol></svg>',
+    'data.json': '{}',
+  })
+  const { html, external, left } = toSingleHtml(dir, { startUrl: '/my-app' })
+
+  it('script と CSS と画像が、中に入る。コメントの中は、そのまま', () => {
+    assert.match(html, /<script type="module">const a="data:image\/png;base64,/)
+    assert.equal(html.includes(`.a{background:url("${png}${base64('PNG')}")}`), true)
+    assert.equal(html.includes(`.b{background:url("${png}${base64('PNG')}")}.c{mask:url(#m)}`), true)
+    assert.match(html, /<img src="data:image\/png;base64,[^"]+" srcset="data:image\/png;base64,[^"]+ 2x" alt="a>b">/)
+    assert.match(html, /<link rel="icon" href="data:image\/png;base64,/)
+    assert.match(html, /fetch\("data:application\/json;base64,/)
+    assert.equal(html.includes('modulepreload'), false)
+    assert.equal(html.includes('<!-- <script src="/assets/app.js"></script> -->'), true)
+    assert.deepEqual(left, [])
+  })
+
+  it('defer の script は、終わりに回す', () => {
+    assert.match(html, /<script>window\.old=1<\/script><\/body>/)
+  })
+
+  it('外の URL は、そのまま残して、知らせる', () => {
+    assert.equal(html.includes('c="https://x.example.com/icon.png"'), true)
+    assert.deepEqual(external, ['https://fonts.example.com/a.css'])
+  })
+
+  it('JS の中の </script> と <!-- で、HTML が崩れない', () => {
+    assert.equal(html.includes('d="<\\/script>\\x3C!--"'), true)
+  })
+
+  it('<symbol> を持つ SVG は、HTML の中に置いて、# だけで指す', () => {
+    assert.equal(html.includes('b=`#star`'), true)
+    assert.equal(html.includes('<symbol id="star">'), true)
+  })
+
+  it('差し替えのスクリプトは、文字の指定の後に入る', () => {
+    assert.match(html, /<meta charset="utf-8"><script>\(function frameShim\(start\)/)
+    assert.equal(html.includes('})("/my-app")</script>'), true)
+  })
+})
+
+describe('JS の中に、HTML のような文字がある時', () => {
+  const dir = write('tricky', {
+    'index.html': '<!doctype html><html><head><script type="module" src="/app.js"></script><script><!--\nwindow.a=1\n//--></script></head></html>',
+    'app.js': 'const page="<head><meta charset=utf-8></head><body></body>"',
+  })
+  const { html } = toSingleHtml(dir)
+
+  it('差し込む場所を間違えない。もとから HTML にある短い script は、そのまま', () => {
+    assert.match(html, /<head><script>\(function frameShim/)
+    assert.equal(html.includes('const page="<head><meta charset=utf-8></head><body></body>"</script>'), true)
+    assert.equal(html.includes('<script><!--\nwindow.a=1\n//--></script></head></html>'), true)
+  })
+})
+
+describe('SVG と style 属性、CSS の @import', () => {
+  const dir = write('refs', {
+    'index.html':
+      '<!doctype html><html><head><link rel="stylesheet" href="/css/main.css"></head><body>' +
+      '<svg viewBox="0 0 1 1"><use href="/sprite.svg#star"/><image xlink:href="/hero.png" /></svg>' +
+      `<div style="background-image:url('/hero.png')"></div><p style='background:url(&quot;/hero.png&quot;)'></p></body></html>`,
+    'css/main.css': '@import "theme.css";@import url(print.css) print;.main{color:red}',
+    'css/theme.css': '.theme{background:url(../hero.png)}',
+    'css/print.css': '.print{color:black}',
+    'sprite.svg': '<svg xmlns="http://www.w3.org/2000/svg"><symbol id="star"></symbol></svg>',
+    'hero.png': 'HERO',
+  })
+  const { html } = toSingleHtml(dir)
+  const hero = `${png}${base64('HERO')}`
+  const css = (text) => Buffer.from(/data:text\/css;charset=utf-8;base64,([A-Za-z0-9+/=]+)/.exec(text)[1], 'base64').toString()
+
+  it('<use> と <image> と style 属性の絵が、中に入る。閉じ方は、そのまま', () => {
+    assert.equal(html.includes(`<use href="#star"/><image xlink:href="${hero}" />`), true)
+    assert.equal(html.includes('<symbol id="star">'), true)
+    assert.equal(html.includes(`<div style="background-image:url(&quot;${hero}&quot;)"></div>`), true)
+    assert.equal(html.includes(`<p style="background:url(&quot;${hero}&quot;)"></p>`), true)
+    assert.equal(html.includes('<svg viewBox="0 0 1 1">'), true)
+  })
+
+  it('@import した CSS は、中の絵ごと入る。条件（print）は、残る', () => {
+    const [theme, print] = html.split('@import ').slice(1)
+    assert.equal(css(theme), `.theme{background:url("${hero}")}`)
+    assert.equal(css(print), '.print{color:black}')
+    assert.match(print, /^url\("data:text\/css;charset=utf-8;base64,[^"]+"\) print;\.main\{color:red\}/)
+  })
+})
+
+describe('コメントや script の中の、HTML のような文字', () => {
+  const dir = write('commented', {
+    'index.html':
+      '<!doctype html><!-- <meta charset="utf-8"> <head> --><html><head><script>const a=\'<meta charset="utf-8">\'</script></head>' +
+      '<body></body></html><!-- </body> -->',
+  })
+  const { html } = toSingleHtml(dir)
+
+  it('差し替えのスクリプトは、本物の <head> の後に入る', () => {
+    assert.match(html, /<html><head><script>\(function frameShim/)
+    assert.equal(html.includes('<!-- <meta charset="utf-8"> <head> -->'), true)
+    assert.equal(html.includes(`<script>const a='<meta charset="utf-8">'</script>`), true)
+    assert.equal(html.endsWith('<body></body></html><!-- </body> -->'), true)
+  })
+})
+
+describe('分かれた JS が残る組み立て（BUILD_DIR）', () => {
+  it('modulepreload にも書かれた JS は、中に入っていないと知らせる', () => {
+    const dir = write('chunks', {
+      'index.html':
+        '<!doctype html><html><head><script type="module" src="/app.js"></script><link rel="modulepreload" href="/shared.js"></head></html>',
+      'app.js': 'import "./shared.js"',
+      'shared.js': 'console.log(1)',
+    })
+    assert.deepEqual(toSingleHtml(dir).left, ['shared.js'])
+  })
+})
+
+describe('アプリの Vite で組み立てる', () => {
+  it('後から読む画面と、その CSS と、画像が、1枚に入る', async () => {
+    const app = write('app', {
+      'package.json': '{"type":"module"}',
+      'vite.config.js': 'export default { base: "./", build: { rolldownOptions: { output: { manualChunks: () => "x" } } } }',
+      'index.html': '<!doctype html><html><head></head><body><script type="module" src="/main.js"></script></body></html>',
+      'main.js': 'import "./main.css"\nimport photo from "./photo.png"\nconsole.log(photo, "/logo.png", import.meta.env.VITE_SCREENS)\nimport("./later.js")',
+      'main.css': 'body { color: red }',
+      'later.js': 'import "./later.css"\nconsole.log("後から読む画面")',
+      'later.css': '.later { color: green }',
+      'photo.png': 'P'.repeat(10000),
+      'public/logo.png': 'LOGO',
+    })
+    const out = join(work, 'app-dist')
+    await viteBuild(app, out)
+    const { html, left } = toSingleHtml(out)
+    assert.equal(html.includes('後から読む画面'), true)
+    assert.equal(html.includes('.later'), true)
+    assert.equal(html.includes(`${png}${base64('P'.repeat(10000))}`), true)
+    assert.equal(html.includes(`${png}${base64('LOGO')}`), true)
+    assert.equal(/<script[^>]*\ssrc=|<link[^>]*stylesheet|import\(["'`]\./.test(html), false)
+    assert.deepEqual(left, [])
+  })
+})
+
+describe('コマンドとして動かす', () => {
+  const app = write('command', { 'build/index.html': '<!doctype html><html><head></head><body>できた画面</body></html>' })
+  const script = fileURLToPath(new URL('../templates/screens/single-html.mjs', import.meta.url))
+  const run = (env) => spawnSync(process.execPath, [script, app, join(work, 'command-out', 'app.html')], { env: { ...process.env, ...env }, encoding: 'utf8' })
+
+  it('BUILD_DIR を入れると、出た物をそのまま1枚にする', () => {
+    const result = run({ BUILD_DIR: 'build', START_URL: '/' })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(join(work, 'command-out', 'app.html'), 'utf8').includes('できた画面'), true)
+  })
+
+  it('/ で始まらない START_URL は、断る', () => {
+    const result = run({ BUILD_DIR: 'build', START_URL: 'my-app' })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /START_URL は \/ で始めます/)
+  })
+})
+
+describe('本物の React Router の履歴', () => {
+  it('差し替えた URL を読んで、移って、戻れる', async () => {
+    const events = new EventTarget()
+    const window = {
+      localStorage: { length: 0 },
+      sessionStorage: { length: 0 },
+      location: { origin: 'null', href: 'blob:http://example.test/1' },
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+      dispatchEvent: events.dispatchEvent.bind(events),
+    }
+    class PopState extends Event {
+      constructor(type, init) {
+        super(type)
+        this.state = init.state
+      }
+    }
+    const names = { window, document: { cookie: '' }, location: { protocol: 'blob:' }, PopStateEvent: PopState }
+    const before = Object.keys(names).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+    for (const [name, value] of Object.entries(names)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
+    try {
+      const { UNSAFE_createBrowserHistory: createBrowserHistory } = await import('react-router')
+      frameShim('/my-app')
+      const history = createBrowserHistory({ v5Compat: true })
+      const seen = []
+      const popped = new Promise((done) => {
+        history.listen(({ action, location }) => {
+          seen.push([action, location.pathname])
+          if (action === 'POP') done()
+        })
+      })
+      assert.equal(history.location.pathname, '/my-app')
+      history.push('/my-app/about')
+      assert.equal(history.location.pathname, '/my-app/about')
+      history.go(-1)
+      await popped
+      assert.deepEqual(seen, [['PUSH', '/my-app/about'], ['POP', '/my-app']])
+    } finally {
+      for (const [name, descriptor] of before) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+        else delete globalThis[name]
+      }
+    }
+  })
+})
+
+describe('枠の中の差し替え', () => {
+  function frame(protocol, start) {
+    const popped = []
+    const denied = () => {
+      throw new Error('SecurityError')
+    }
+    const window = {
+      dispatchEvent: (event) => popped.push(event.state),
+      addEventListener() {
+        return this === window
+      },
+    }
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: denied })
+    Object.defineProperty(window, 'sessionStorage', { configurable: true, get: denied })
+    const document = {}
+    Object.defineProperty(document, 'cookie', { configurable: true, get: denied })
+    const context = {
+      window,
+      document,
+      location: { protocol },
+      URL,
+      Map,
+      Date,
+      Number,
+      Proxy,
+      Object,
+      String,
+      setTimeout: (run) => run(),
+      PopStateEvent: class {
+        constructor(_type, init) {
+          this.state = init.state
+        }
+      },
+    }
+    vm.runInNewContext(`(${frameShim})(${JSON.stringify(start)})`, context)
+    return { window, document, popped }
+  }
+
+  it('blob: でない時は、何もしない', () => {
+    const { document } = frame('https:', '/')
+    assert.equal(document.defaultView, undefined)
+  })
+
+  it('URL と履歴を、メモリの中の物にする', () => {
+    const { document, popped } = frame('blob:', '/my-app')
+    const view = document.defaultView
+    assert.equal(view.location.pathname, '/my-app')
+    view.history.replaceState({ idx: 0 }, '')
+    view.history.pushState({ idx: 1 }, '', '/my-app/about?q=1#top')
+    assert.deepEqual([view.location.pathname, view.location.search, view.location.hash], ['/my-app/about', '?q=1', '#top'])
+    view.history.back()
+    assert.equal(view.location.pathname, '/my-app')
+    assert.deepEqual(popped, [{ idx: 0 }])
+    // window の関数は、本物の window で呼ぶ
+    assert.equal(view.addEventListener(), true)
+  })
+
+  it('触れない覚え書きと cookie は、メモリの中の物にする。START_URL が空なら、URL は差し替えない', () => {
+    const { window, document } = frame('blob:', '')
+    window.localStorage.setItem('a', 1)
+    assert.equal(window.localStorage.getItem('a'), '1')
+    assert.equal(window.sessionStorage.getItem('a'), null)
+    assert.equal(document.cookie, '')
+    assert.equal(document.defaultView, undefined)
+  })
+
+  it('cookie は、書いた物が、すぐ読める。期限を過ぎた指定で消える', () => {
+    const { document } = frame('blob:', '/')
+    document.cookie = 'lang=ja; path=/; max-age=3600'
+    document.cookie = 'seen=a=b'
+    assert.equal(document.cookie, 'lang=ja; seen=a=b')
+    document.cookie = 'lang=; max-age=0'
+    document.cookie = 'seen=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    assert.equal(document.cookie, '')
+  })
+})
