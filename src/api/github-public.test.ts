@@ -62,4 +62,23 @@ describe('公開のリポジトリを端末から読む', () => {
     stubGithub([['raw.githubusercontent.com', () => new Response('abcd')]])
     await expect(publicRaw('o/n', COMMIT, 'a.html', 3)).rejects.toMatchObject({ reason: 'too_large' })
   })
+
+  it('.. を含む場所は、読みに行かない', async () => {
+    const calls = stubGithub([])
+    await expect(publicRaw('o/n', COMMIT, '../../x/y/a.html', 10)).rejects.toMatchObject({ reason: 'not_found' })
+    expect(calls).toEqual([])
+  })
+
+  it('非公開と返ってきた時は closed、空のリポジトリは not_found', async () => {
+    stubGithub([[/\/repos\/o\/n$/, () => Response.json({ default_branch: 'main', private: true })]])
+    await expect(publicBranches('o/n')).rejects.toMatchObject({ reason: 'closed' })
+    stubGithub([['/commits', () => new Response('{}', { status: 409 })], repoInfo])
+    await expect(publicTree('o/n', 'main')).rejects.toMatchObject({ reason: 'not_found' })
+  })
+
+  it('ブランチが 100 を超える時は、次の分も読む', async () => {
+    const first = Array.from({ length: 100 }, (_, index) => ({ name: `b${index}` }))
+    stubGithub([[/&page=1$/, () => Response.json(first)], [/&page=2$/, () => Response.json([{ name: 'last' }])], repoInfo])
+    await expect(publicBranches('o/n')).resolves.toMatchObject({ branches: expect.arrayContaining(['b0', 'b99', 'last']) })
+  })
 })

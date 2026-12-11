@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkPublicSource } from './github-public.ts'
+import { MAX_FILE_BYTES } from '../shared/files.ts'
+import { MAX_REFS_BYTES, checkPublicSource } from './github-public.ts'
 
 const COMMIT = 'c'.repeat(40)
 const source = { repo: 'o/n', branch: 'a/b', path: '画面/a.html' }
@@ -80,6 +81,76 @@ describe('公開のリポジトリの出どころを確かめる', () => {
     await expect(checkPublicSource({ ...source, path: 'app/' }, 'folder', 100)).resolves.toEqual({ sha: '' })
     await expect(checkPublicSource({ ...source, path: '/' }, 'folder', 100)).resolves.toEqual({ sha: '' })
     await expect(checkPublicSource({ ...source, path: 'lib/' }, 'folder', 100)).resolves.toBe('not_found')
+  })
+
+  it('.. などを含む場所と、形の違う出どころは、GitHub を読まずに断る', async () => {
+    const calls = stubGithub({})
+    const bad = [
+      checkPublicSource({ ...source, path: '../../other/repo/main/a.html' }, 'file', 1),
+      checkPublicSource({ ...source, path: 'a/./b.kt' }, 'kotlin-file', 1),
+      checkPublicSource({ ...source, path: '../x/' }, 'folder', 1),
+      checkPublicSource({ ...source, repo: 'o' }, 'file', 1),
+      checkPublicSource({ ...source, branch: '../x' }, 'file', 1),
+    ]
+    await expect(Promise.all(bad)).resolves.toEqual(Array(bad.length).fill('not_found'))
+    await expect(checkPublicSource(source, 'file', MAX_FILE_BYTES + 1)).resolves.toBe('too_large')
+    expect(calls).toEqual([])
+  })
+
+  it('ブランチの所が終わったら、一覧の続きは読まない', async () => {
+    let pulls = 0
+    const head = REFS.slice(0, -4) + packet(`${'3'.repeat(40)} refs/pull/1/head\n`)
+    stubGithub({}, () => {
+      let first = true
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            pulls += 1
+            controller.enqueue(new TextEncoder().encode(first ? head : packet(`${'4'.repeat(40)} refs/pull/2/head\n`)))
+            first = false
+          },
+        }),
+      )
+    })
+    await expect(checkPublicSource({ ...source, branch: 'gone' }, 'file', 1)).resolves.toBe('not_found')
+    expect(pulls).toBeLessThan(5)
+  })
+
+  it('ブランチの一覧が長すぎる時は、上限で読むのをやめる', async () => {
+    let sent = 0
+    const chunk = new TextEncoder().encode(packet(`${'5'.repeat(40)} refs/heads/${'z'.repeat(1000)}\n`).repeat(100))
+    stubGithub({}, () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            sent += chunk.length
+            controller.enqueue(chunk)
+          },
+        }),
+      ),
+    )
+    await expect(checkPublicSource(source, 'file', 1)).resolves.toBe('not_found')
+    expect(sent).toBeLessThan(MAX_REFS_BYTES + chunk.length * 3)
+  })
+
+  it('Workers の DigestStream がある時も、同じ印になる', async () => {
+    const real = crypto
+    class FakeDigestStream extends WritableStream<Uint8Array> {
+      readonly digest: Promise<ArrayBuffer>
+      constructor() {
+        const hash = createHash('sha1')
+        let done: (value: ArrayBuffer) => void = () => {}
+        super({
+          write: (chunk) => void hash.update(chunk),
+          close: () => done(new Uint8Array(hash.digest()).buffer),
+        })
+        this.digest = new Promise((resolve) => (done = resolve))
+      }
+    }
+    vi.stubGlobal('crypto', { subtle: real.subtle, DigestStream: FakeDigestStream })
+    stubGithub({ [encoded]: '<p>ok</p>' })
+    await expect(checkPublicSource(source, 'file', 9)).resolves.toEqual({ sha: gitSha('<p>ok</p>') })
+    await expect(checkPublicSource(source, 'file', 8)).resolves.toBe('changed')
   })
 
   it('.kt のファイルは、あるかだけを見る', async () => {

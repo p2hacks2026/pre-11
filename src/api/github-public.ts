@@ -91,9 +91,17 @@ export async function publicTree(repo: string, branch: string, signal?: AbortSig
 /** コミットの時の、ファイルの中身。limit バイトより大きい時は too_large、無い時は not_found */
 export async function publicRaw(repo: string, commit: string, path: string, limit: number, signal?: AbortSignal): Promise<Blob> {
   const [owner, name] = repo.split('/')
+  // . や .. は、URL の整理で、別の所を指す
+  if (!SHA.test(commit) || path.split('/').some((part) => part === '.' || part === '..')) throw new GithubError('not_found')
   const response = await read(`https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${commit}/${encodePath(path)}`, signal)
-  if (Number(response.headers.get('content-length') ?? 0) > limit) throw new GithubError('too_large')
-  const blob = await response.blob()
-  if (blob.size > limit) throw new GithubError('too_large')
-  return blob
+  // 長さが書かれていない返事もあるので、流しながら数えて、超えた所で止める
+  let seen = 0
+  const count = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      seen += chunk.byteLength
+      if (seen > limit) controller.error(new GithubError('too_large'))
+      else controller.enqueue(chunk)
+    },
+  })
+  return response.body ? new Response(response.body.pipeThrough(count)).blob() : new Blob()
 }
