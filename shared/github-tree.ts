@@ -40,9 +40,6 @@ export function listedChoices(entries: TreeEntry[]): { files: string[]; webApps:
   return { files, webApps }
 }
 
-/** listedChoices の files だけ */
-export const listedFiles = (entries: TreeEntry[]): string[] => listedChoices(entries).files
-
 /** Kotlin のフォルダから読むファイルの数の上限（1つずつ GitHub へ読みに行くため） */
 export const MAX_FOLDER_FILES = 500
 

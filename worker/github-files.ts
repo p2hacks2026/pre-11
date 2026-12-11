@@ -10,7 +10,7 @@ import {
   isKotlinPath,
   isRepoName,
 } from '../shared/github.ts'
-import { TREE_SHA, type TreeEntry, folderFiles, listedFiles, treeEntries } from '../shared/github-tree.ts'
+import { TREE_SHA, type TreeEntry, folderFiles, listedChoices, treeEntries } from '../shared/github-tree.ts'
 import { GithubBusy, GithubNotFound, GithubUnauthorized, readAllPages, readGithub, readGithubRaw } from './github-api.ts'
 import { checkPublicSource } from './github-public.ts'
 import { githubToken } from './github.ts'
@@ -71,7 +71,7 @@ async function readTree(repo: string, branch: string, token: string): Promise<Tr
 }
 
 /**
- * GET /api/github/files?repo=持ち主/名前&branch=ブランチ。{ files, truncated }。
+ * GET /api/github/files?repo=持ち主/名前&branch=ブランチ。{ files, webApps, truncated }（webApps は、files のうちの Web のアプリのフォルダ）。
  * files は、そのブランチの中の PNG、JPEG、HTML のファイルと、Kotlin（.kt のファイルと、Kotlin のプロジェクトのフォルダ）の場所（名前の順）。
  * フォルダは、終わりに / が付く（リポジトリのいちばん上は /）。フォルダの中の .kt は、1つずつは入らない。
  * truncated は、GitHub が全部を返さなかった時（とても大きいリポジトリ）に true
@@ -87,7 +87,7 @@ export async function listFiles(request: Request, env: Env): Promise<Response> {
   try {
     const tree = await readTree(repo, branch, token)
     if (!tree) return refuse(404, 'not_found')
-    return Response.json({ files: listedFiles(tree.entries), truncated: tree.truncated }, { headers: { 'Cache-Control': 'no-store' } })
+    return Response.json({ ...listedChoices(tree.entries), truncated: tree.truncated }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     return refuseGithub(error)
   }

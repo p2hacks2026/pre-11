@@ -194,3 +194,10 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
     expect(urls.at(-1)).toBe(`https://raw.githubusercontent.com/me/app/${commit}/app/src/Main.kt`)
   })
 })
+
+describe('Web のアプリのフォルダ（決まり「Web のアプリの組み立て」）', () => {
+  it('Worker の返事の webApps を、そのまま渡す', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ files: ['web/'], webApps: ['web/'], truncated: false }))
+    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['web/'], webApps: ['web/'] })
+  })
+})
