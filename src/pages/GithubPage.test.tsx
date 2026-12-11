@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGithubRepos, fetchGithubSession } from '../api/github.ts'
 import App from '../App.tsx'
 import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_CODE_NOTE, PRIVATE_NOTE } from './GithubPage.tsx'
+import { choiceKind, refuseImport } from './github-choice.ts'
 import { CANNOT_OPEN, NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
 import type { GithubLoad } from './use-github-load.ts'
 import type { GithubLogin } from './use-github-login.ts'
@@ -360,5 +361,19 @@ describe('非公開かどうかが分かるまで', () => {
     const chosen = (path: string) => render('in', sampleList, 2, { files: { status: 'ready', value: [path] }, selectedPaths: [path] })
     expect(count(chosen('/'), 'private-code-note')).toBe(1)
     expect(count(chosen('shot.png'), 'private-code-note')).toBe(0)
+  })
+})
+
+describe('Web のアプリのフォルダ', () => {
+  const apps = ['a/', 'b/', 'c/', 'd/']
+
+  it('「Web のアプリ」の印が付く。Kotlin のフォルダは、Kotlin のまま', () => {
+    expect(choiceKind('a/', apps)).toBe('Web のアプリ')
+    expect(choiceKind('android/', apps)).toBe('Kotlin のプロジェクト')
+  })
+
+  it('4つ以上は、取り込めない（AT-9）。3つまでは、ほかのファイルがいくつあってもよい', () => {
+    expect(refuseImport(apps, apps)).toBe('Web のアプリは、一度に3つまで選べます')
+    expect(refuseImport(['a/', 'b/', 'c/', 'x.html', 'android/'], apps)).toBe('')
   })
 })

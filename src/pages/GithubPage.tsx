@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { type GithubSource, isKotlinPath } from '../../shared/github.ts'
 import { type GithubUrl, listedPath, parseGithubUrl, splitBranch } from '../../shared/github-url.ts'
-import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
+import { GITHUB_LOGIN_URL, type GithubList, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
-import { choiceKind, choiceLabel, fromBranchOf, matchingNames, shownNames } from './github-choice.ts'
+import { choiceKind, choiceLabel, fromBranchOf, matchingNames, refuseImport, shownNames } from './github-choice.ts'
 import styles from './github-page.module.css'
 import { NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
 import GithubUrlForm from './GithubUrlForm.tsx'
@@ -19,7 +19,8 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 // ログインしていてもいなくても、GitHub の URL を貼って「開く」と、そのリポジトリ（とブランチ、ファイル）が選ばれる（決まり「URL で開く」）。
 // 公開のリポジトリは、ログインしていなくても、ブランチとファイルが出る（読み方は src/api/github.ts）。
 // ログインすると、この道具を入れたリポジトリの一覧が出る（決まり「リポジトリを選ぶ」）。
-// リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルと、Kotlin（.kt とプロジェクトのフォルダ）が出る。
+// リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルと、Kotlin（.kt とプロジェクトのフォルダ）と、Web のアプリのフォルダが出る。
+// Web のアプリのフォルダは、一度に3つまで（決まり「Web のアプリの組み立て」）。
 // ファイルは、いくつでも選べる。「取り込む」を押すと、選んだファイルの出どころ（一覧の順）を持って、新しく始める画面に戻る（決まり「ファイルを選ぶ」）。
 // ファイルの中身は、ここでは読まない。場を作る時に読む（場を作る時の中身が版になる）。
 // ブランチとファイルは、文字を打って絞り込める。「＋」から来た時は、元の場のリポジトリとブランチが、初めから選ばれている。
@@ -31,7 +32,7 @@ export const PRIVATE_CODE_NOTE = 'Kotlin のコードも、誰でも読めます
 /** この道具を入れたリポジトリが1つも無い時の文 */
 export const NO_REPOS = 'この道具を、リポジトリに入れてください'
 /** 選んだブランチに、取り込めるファイルが1つも無い時の文 */
-export const NO_FILES = 'このブランチには、取り込めるファイル（PNG、JPEG、HTML、Kotlin）がありません'
+export const NO_FILES = 'このブランチには、取り込めるファイル（PNG、JPEG、HTML、Kotlin、Web のアプリ）がありません'
 /** 打った文字に合うブランチが無い時の文 */
 export const NO_BRANCH_MATCH = '合うブランチがありません'
 /** 打った文字に合うファイルが無い時の文 */
@@ -76,7 +77,11 @@ export default function GithubPage() {
   // 選び直していない時は、URL のブランチ。URL で開いていなくて、元の場のリポジトリなら、元の場のブランチ。ほかは、既定のブランチ
   const branch = chosenBranch ?? (opened ? target?.branch : fromBranchOf(fromSource, repo, names)) ?? defaultBranch
   const filesKey = repo && branch ? JSON.stringify([repo, branch, opened?.times ?? 0]) : null
-  const files = useGithubLoad<string[]>(filesKey, (signal) => fetchGithubFiles(repo ?? '', branch ?? '', signal))
+  const listing = useGithubLoad<GithubList>(filesKey, (signal) => fetchGithubFiles(repo ?? '', branch ?? '', signal))
+  const files: GithubLoad<string[]> = listing.status === 'ready' ? { status: 'ready', value: listing.value.files } : listing
+  const webApps = listing.status === 'ready' ? listing.value.webApps : []
+  // 取り込めないと断った時の選び方。選び直すと、文は消える
+  const [refused, setRefused] = useState<string[] | null>(null)
   // 選び直していない時は、URL が指すファイルかフォルダ（一覧に無い時は、何も選ばない）
   const pointed = target && branch === target.branch && files.status === 'ready' ? listedPath(target.path, files.value) : null
   const selectedPaths = picked && picked.key === filesKey ? picked.paths : pointed ? [pointed] : []
@@ -127,6 +132,8 @@ export default function GithubPage() {
       fileQuery={fileQuery}
       onFileQuery={setFileQuery}
       files={files}
+      webApps={webApps}
+      importMessage={refused && JSON.stringify(refused) === JSON.stringify(selectedPaths) ? refuseImport(selectedPaths, webApps) : ''}
       selectedPaths={selectedPaths}
       onTogglePath={(path) => {
         if (!filesKey) return
@@ -135,8 +142,11 @@ export default function GithubPage() {
       }}
       onImport={() => {
         if (!repo || !branch || files.status !== 'ready') return
+        if (refuseImport(selectedPaths, webApps)) return setRefused(selectedPaths)
         // 選んだ順ではなく、一覧の順（タブの並びになる）
-        const github: GithubSource[] = files.value.filter((path) => selectedPaths.includes(path)).map((path) => ({ repo, branch, path }))
+        const github: GithubSource[] = files.value
+          .filter((path) => selectedPaths.includes(path))
+          .map((path) => ({ repo, branch, path, ...(webApps.includes(path) ? { webApp: true } : {}) }))
         if (github.length > 0) navigate(back, { state: { github } })
       }}
       back={back}
@@ -171,6 +181,10 @@ type ViewProps = {
   onFileQuery?: (query: string) => void
   /** 選んだブランチの中の、取り込めるファイル（Kotlin はフォルダも）の場所 */
   files: GithubLoad<string[]>
+  /** files のうちの、Web のアプリのフォルダ */
+  webApps?: string[]
+  /** 「取り込む」を押して、断った時の文 */
+  importMessage?: string
   /** 選んだファイルの場所（いくつでも） */
   selectedPaths: string[]
   /** ファイルを、選ぶ・外す */
@@ -183,7 +197,7 @@ type ViewProps = {
 
 /** 画面の中身（テストから、それぞれの時の出方を見るため、分けてある） */
 export function GithubView(props: ViewProps) {
-  const { login, repos, selectedRepoId, openedRepo = null, onOpenUrl, urlMessage = '', selectedPaths, onImport, back = '/new' } = props
+  const { login, repos, selectedRepoId, openedRepo = null, onOpenUrl, urlMessage = '', selectedPaths, onImport, back = '/new', webApps = [], importMessage = '' } = props
   const selected = repos.status === 'ready' ? repos.repos.find((repo) => repo.id === selectedRepoId) : undefined
   // 非公開かどうかは、一覧で分かる。読み終わる前に取り込むと、確かめの文が出ないままになる（URL で開いた時）
   const checking = login === 'loading' || (login === 'in' && (repos.status === 'idle' || repos.status === 'loading'))
@@ -222,11 +236,15 @@ export function GithubView(props: ViewProps) {
         {/* 確かめの文。非公開のリポジトリを選んだ時だけ出る。Kotlin を選んでいる時は、コードの文が続く */}
         <p className={styles.note} role="status" data-part="private-note">
           {login === 'in' && selected?.private ? PRIVATE_NOTE : ''}
-          {login === 'in' && selected?.private && selectedPaths.some(isKotlinPath) && (
+          {login === 'in' && selected?.private && selectedPaths.some((path) => isKotlinPath(path) && !webApps.includes(path)) && (
             <span className={styles.noteLine} data-part="private-code-note">
               {PRIVATE_CODE_NOTE}
             </span>
           )}
+        </p>
+
+        <p className={styles.refused} role="alert" data-part="import-message">
+          {importMessage}
         </p>
 
         <section className={styles.actions} aria-label="取り込む・閉じる">
@@ -299,7 +317,7 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
 }
 
 /** ブランチを選ぶ所と、ファイルを選ぶ所（リポジトリを選ぶと、選べる） */
-function BranchAndFiles({ repos, selectedRepoId, openedRepo, branches, branch, onSelectBranch, files, selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
+function BranchAndFiles({ repos, selectedRepoId, openedRepo, branches, branch, onSelectBranch, files, webApps = [], selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
   const repo = openedRepo ?? (repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? '') : '')
   const label = (path: string) => choiceLabel(path, repo)
   const names = branches.status === 'ready' ? branches.value.branches : []
@@ -375,9 +393,9 @@ function BranchAndFiles({ repos, selectedRepoId, openedRepo, branches, branch, o
                   <label>
                     <input type="checkbox" name="file" value={path} checked={selectedPaths.includes(path)} onChange={() => onTogglePath(path)} />
                     {label(path)}
-                    {choiceKind(path) && (
+                    {choiceKind(path, webApps) && (
                       <span className={styles.kind} data-part="file-kind">
-                        {choiceKind(path)}
+                        {choiceKind(path, webApps)}
                       </span>
                     )}
                   </label>

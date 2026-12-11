@@ -1,4 +1,5 @@
 import { type GithubSource, isFolderPath, isKotlinFilePath, sourceName } from '../../shared/github.ts'
+import { MAX_WEB_APPS } from '../../shared/web-app.ts'
 import type { Version } from '../api/places.ts'
 
 // 画面「GitHub から選ぶ」の、一覧の絞り込みと、「＋」から来た時に覚えているリポジトリとブランチ。
@@ -8,8 +9,17 @@ export function choiceLabel(path: string, repo: string): string {
   return path === '/' ? `${sourceName({ repo, path })}（いちばん上のフォルダ）` : path
 }
 
-/** 一覧で、Kotlin を見分けるための印。画像と HTML は null */
-export function choiceKind(path: string): string | null {
+/** Web のアプリのフォルダを4つ以上選んで「取り込む」を押した時の文（決まり「Web のアプリの組み立て」） */
+export const TOO_MANY_WEB_APPS = `Web のアプリは、一度に${MAX_WEB_APPS}つまで選べます`
+
+/** 選んだ物を、取り込めない時の文。取り込める時は '' */
+export function refuseImport(selected: string[], webApps: string[]): string {
+  return selected.filter((path) => webApps.includes(path)).length > MAX_WEB_APPS ? TOO_MANY_WEB_APPS : ''
+}
+
+/** 一覧で、Kotlin と Web のアプリを見分けるための印。画像と HTML は null */
+export function choiceKind(path: string, webApps: string[] = []): string | null {
+  if (webApps.includes(path)) return 'Web のアプリ'
   if (isFolderPath(path)) return 'Kotlin のプロジェクト'
   return isKotlinFilePath(path) ? 'Kotlin' : null
 }

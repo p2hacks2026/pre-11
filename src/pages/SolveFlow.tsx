@@ -1,7 +1,8 @@
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { HTML_TYPE, fileTypeOf } from '../../shared/files.ts'
-import { type GithubSource, isKotlinPath } from '../../shared/github.ts'
+import { type GithubSource, isKotlinSource, sourceName } from '../../shared/github.ts'
+import { BuildError, buildWebApps } from '../api/builds.ts'
 import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { GITHUB_LOGIN_URL, GithubError, fetchGithubFile } from '../api/github.ts'
@@ -14,12 +15,14 @@ import { afterSolveFailed, isChosen, sameBytes, solveMessages } from './review-s
 import { beforeAdd, htmlWidthFor } from './review-versions.ts'
 import SolveScreen from './SolveScreen.tsx'
 import styles from './solve.module.css'
+import { buildFailureText, buildingText } from './web-build.ts'
 import { useFileUrl } from './use-file-url.ts'
 import { type AfterScreen, useSolveCompare } from './use-solve-compare.ts'
 
 // 解決（決まり「解決」）。カードの「解決」を押すと、レビューの場の上に重ねて出る。
 // 「修正後の画面を選ぶ」→「解決する気づきを選ぶ」→「解決にする」。どちらの所でも「やめる」を押すと、何も変わらない。
 // 版ができるのは、「解決にする」を押した時だけ（それまで、修正後の画面は、端末の中にだけある）。
+// Web のアプリの版の「GitHub の最新を取り込む」は、組み立てを待つ（決まり「Web のアプリの組み立て」）。「やめる」で、待つのをやめる。
 
 /** 解決にできた時に、演出へ渡す物 */
 export type Solved = {
@@ -52,6 +55,8 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
   const [message, setMessage] = useState('')
   const [login, setLogin] = useState(false)
   const [busy, setBusy] = useState(false)
+  // 組み立てを待つ間の文。待っていない時は ''
+  const [building, setBuilding] = useState('')
   const busyNow = useRef(false)
   const stale = useRef(false)
   // 閉じた後に、読み込みが終わった時は、何もしない
@@ -85,14 +90,14 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
   })
 
   /** 選んだファイルを、修正後の画面にする。受け取れない物は、文を出す */
-  function choose(file: File, github: GithubSource | null, htmlWidth = htmlWidthFor(place.versions)) {
+  function choose(file: File, github: GithubSource | null, htmlWidth = htmlWidthFor(place.versions), build?: string) {
     const step = beforeAdd(file, readName() ?? '')
     if (step.do === 'show') return setMessage(step.message)
     if (step.do === 'go') return navigate(step.to, { state: { from: placePath } })
     const html = fileTypeOf(file) === HTML_TYPE
     setMessage('')
     setLogin(false)
-    setAfter({ file, kind: html ? 'html' : 'image', htmlWidth: html ? htmlWidth : undefined, github })
+    setAfter({ file, kind: html ? 'html' : 'image', htmlWidth: html ? htmlWidth : undefined, github, build })
   }
   function chosenFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -124,6 +129,8 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
   /** 「GitHub の最新を取り込む」（決まり「最新を取り込む」） */
   async function importLatest() {
     if (!source || busyNow.current) return
+    // 組み立ては何分も待つので、名前が無い時は、待たせる前に、名前を入れる画面へ
+    if (source.webApp && !(readName() ?? '').trim()) return navigate('/name', { state: { from: placePath } })
     busyNow.current = true
     setBusy(true)
     setMessage('')
@@ -131,25 +138,40 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     const controller = new AbortController()
     converting.current = controller
     try {
-      // Kotlin の版は、同じフォルダか .kt の、今のコードからまとめ直す
-      const kotlin = isKotlinPath(source.path)
-      const file = kotlin ? await githubKotlinToVersionFile(source, { signal: controller.signal }) : await fetchGithubFile(source, controller.signal)
+      // Kotlin の版は、同じフォルダか .kt の、今のコードからまとめ直す。Web のアプリの版は、今のコミットで組み立て直す
+      const kotlin = isKotlinSource(source)
+      let build: string | undefined
+      let file: File
+      if (source.webApp) {
+        setBuilding(buildingText([sourceName(source)]))
+        const [built] = await buildWebApps([source], { signal: controller.signal, placeId: place.id })
+        file = built.file
+        build = built.buildId
+      } else {
+        file = kotlin ? await githubKotlinToVersionFile(source, { signal: controller.signal }) : await fetchGithubFile(source, controller.signal)
+      }
       // 前に取り込んだ版（いちばん新しい「GitHub から取り込んだ版」）と、中身が同じ時は、進まない
       const last = [...place.versions].reverse().find((version) => version.github)
       const kept = last ? await fetch(last.fileUrl) : null
       const same = kept?.ok ? sameBytes(await kept.arrayBuffer(), await file.arrayBuffer()) : false
       if (!open.current) return
       if (same) setMessage(latestMessages.unchanged)
-      else choose(file, source, kotlin ? 'phone' : undefined)
+      else choose(file, source, kotlin ? 'phone' : undefined, build)
     } catch (error) {
       if (!open.current) return
       if (error instanceof KotlinError) return setMessage(error.message)
+      if (error instanceof BuildError) {
+        setMessage(error.reason === 'unchanged' ? latestMessages.unchanged : buildFailureText(error, latestMessages.failed))
+        setLogin(error.reason === 'rate_limited')
+        return
+      }
       const failed = afterImportFailed(error instanceof GithubError ? error.reason : 'failed')
       setMessage(failed.message)
       setLogin(failed.login)
     } finally {
       busyNow.current = false
       setBusy(false)
+      setBuilding('')
     }
   }
 
@@ -164,7 +186,7 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     setLogin(false)
     try {
       const width = after.htmlWidth ?? htmlWidthFor(place.versions)
-      const number = await addVersion(place.id, after.file, name, width, { numbers, base: before.number }, after.github)
+      const number = await addVersion(place.id, after.file, name, width, { numbers, base: before.number }, after.github, after.build ?? null)
       onSolved({ before, after, number, solved: bulbs.filter((bulb) => numbers.includes(bulb.notice.number)) })
     } catch (error) {
       const reason = error instanceof CreatePlaceError ? error.reason : 'failed'
@@ -221,6 +243,9 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
                 GitHub の最新を取り込む
               </button>
             )}
+            <p className={styles.building} role="status" data-part="solve-building">
+              {building}
+            </p>
             {notices}
             <button type="button" className={styles.sub} data-part="solve-cancel" onClick={cancel}>
               やめる

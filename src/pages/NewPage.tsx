@@ -1,7 +1,7 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
-import { isKotlinPath, sourceName } from '../../shared/github.ts'
+import { isFolderPath, isKotlinSource, sourceName } from '../../shared/github.ts'
 import { GithubError } from '../api/github.ts'
 import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
@@ -10,6 +10,7 @@ import Stage from '../Stage.tsx'
 import { afterChoose, afterFailed, backPath, beforeCreate, firstPlaceOf, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, reviewPath } from './new-place.ts'
 import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
 import styles from './new-page.module.css'
+import { buildingText } from './web-build.ts'
 
 // 画面「新しく始める」。
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
@@ -18,6 +19,7 @@ import styles from './new-page.module.css'
 // GitHub から選んだファイル（Kotlin はフォルダも）は、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
 // いくつも選んだ時は、全部読めてから、ファイルごとに場を作ってつなげる（github-places.ts）。
+// Web のアプリのフォルダがある時は、組み立てを待つ間、「◯◯ を組み立てています（1〜3分）」を出す（決まり「Web のアプリの組み立て」）。「戻る」で離れると、待つのをやめる。
 // レビューの場の「＋」から来た時（`?from=元の場`）は、できた場が元の場とつながる（決まり「タブ」）。Discord の欄は出さず、元の場の知らせ先を使う。「戻る」は、元のレビューの場へ。
 // HTML の幅は、元の場のいちばん新しい版の幅から始まる。
 // 名前を入れる画面をはさむ時は、GitHub から選んだファイル・幅・知らせ先を持って行き、戻ってきた時に、そのまま出す（端末で選んだファイルは、持って行けない）。
@@ -52,6 +54,8 @@ export default function NewPage() {
   const [first, setFirst] = useState(() => firstPlaceOf(location.state))
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
+  // 組み立てを待つ間の文。待っていない時は ''
+  const [building, setBuilding] = useState('')
   // Discord の知らせ先（決まり「Discord への知らせ」）。入れなくてもよい
   const [discord, setDiscord] = useState(readHeldDiscord)
   useEffect(() => holdDiscord(''), [])
@@ -61,7 +65,7 @@ export default function NewPage() {
   useEffect(() => () => sending.current?.abort(), [])
 
   // 選んだ物が Kotlin か。Kotlin の時は、HTML の幅は選べず、スマホの幅
-  const kotlin = github.length > 0 ? github.every((source) => isKotlinPath(source.path)) : file !== null && isKotlinFileName(file.name)
+  const kotlin = github.length > 0 ? github.every(isKotlinSource) : file !== null && isKotlinFileName(file.name)
 
   // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す。Kotlin は、受け取れる名前が違う
   function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseNewReason) {
@@ -88,9 +92,9 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
-    // GitHub の Kotlin は、一覧で選べた物なので、中身は読んだ時に確かめる
+    // GitHub の Kotlin と Web のアプリは、一覧で選べた物なので、中身は読んだ時に確かめる
     const chosen = github.length > 0 ? githubPlaceholder(github[0]) : file
-    const refuse = github.length > 0 && isKotlinPath(github[0].path) ? () => null : github.length === 0 && kotlin ? refuseKotlinReason : refuseNewReason
+    const refuse = github.length > 0 && (isKotlinSource(github[0]) || isFolderPath(github[0].path)) ? () => null : github.length === 0 && kotlin ? refuseKotlinReason : refuseNewReason
     const step = beforeCreate(chosen, readName() ?? '', from ? '' : discord, refuse)
     if (step.do === 'show') {
       setMessage(step.message)
@@ -114,7 +118,8 @@ export default function NewPage() {
       let placeId: string
       if (github.length > 0) {
         // GitHub のファイルの、今の中身を全部読んでから、場を作る（ログインした人のトークンで、Worker が読む）
-        const screens = await readGithubScreens(github, controller.signal)
+        if (github.some((source) => source.webApp)) setBuilding(buildingText(github.map(sourceName)))
+        const screens = await readGithubScreens(github, controller.signal, () => setBuilding(''))
         const width = await widthFor(screens.some((screen) => !screen.kotlin && fileTypeOf(screen.file) === HTML_TYPE))
         placeId = await createGithubPlaces(screens, { name: step.name, htmlWidth: width, discord, from, signal: controller.signal })
       } else {
@@ -129,6 +134,7 @@ export default function NewPage() {
       navigate(reviewPath(resumed ?? placeId))
     } catch (error) {
       if (controller.signal.aborted) return
+      setBuilding('')
       if (error instanceof KotlinError || error instanceof ImportError) {
         setMessage(error.message)
         setCreating(false)
@@ -241,6 +247,10 @@ export default function NewPage() {
             />
           </label>
         )}
+
+        <p className={styles.building} role="status" data-part="building">
+          {building}
+        </p>
 
         <p className={styles.message} role="alert" data-part="message">
           {message}
