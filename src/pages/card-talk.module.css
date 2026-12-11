@@ -3,7 +3,7 @@
   margin: 8px 0;
   padding: 4px 8px;
   border: 1.5px solid #fff;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: transparent;
   color: #fff;
   font-weight: 600;
@@ -90,7 +90,7 @@
   min-width: 0;
   padding: 8px 8px;
   border: 2px solid var(--ink);
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: #fff;
   color: var(--ink);
   font: inherit;
@@ -100,7 +100,7 @@
 .send {
   padding: 8px 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--main);
   color: #fff;
   font-weight: 600;

@@ -12,7 +12,7 @@
   min-height: 48px;
   padding: 8px 16px;
   border: 2px solid #6268ce;
-  border-radius: 8px;
+  border-radius: var(--round-pill);
   background: #6268ce;
   color: #fff;
   font: inherit;
@@ -54,7 +54,7 @@
   margin: 0;
   padding: 8px;
   border: 1px dashed #343857;
-  border-radius: 8px;
+  border-radius: var(--round-small);
   background: #fff;
   overflow-wrap: anywhere;
 }
@@ -81,7 +81,7 @@
   margin: 0;
   padding: 4px 8px;
   border: 1px solid #b9b2a3;
-  border-radius: 8px;
+  border-radius: var(--round-large);
 }
 
 .group:disabled {
@@ -111,7 +111,7 @@
   min-height: 44px;
   padding: 8px;
   border: 1px solid #343857;
-  border-radius: 8px;
+  border-radius: var(--round-small);
   background: #fff;
   font: inherit;
   font-size: 1rem;

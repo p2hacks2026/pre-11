@@ -4,6 +4,6 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   border: 1px solid #d8d2c4;
-  border-radius: 6px;
+  border-radius: var(--round-small);
   background: #fff;
 }

@@ -78,7 +78,7 @@
   left: var(--x);
   transform: translateX(calc(var(--x) * -1));
   padding: 1px 8px;
-  border-radius: 3px;
+  border-radius: var(--round-pill);
   background: var(--night);
   color: var(--light);
   font-size: 11px;
@@ -92,7 +92,7 @@
 
 .note {
   padding: 8px 8px;
-  border-radius: 6px;
+  border-radius: var(--round-large);
   background: var(--night);
   color: #fff;
   font-weight: 600;

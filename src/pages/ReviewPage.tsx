@@ -11,6 +11,7 @@ import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
 import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
+import CardTools from './CardTools.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
@@ -429,8 +430,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} />
-        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は右の端 */}
-        <div className={styles.cardTools} data-part="card-tools">
+        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は、1行に収まる時は右の端 */}
+        <CardTools className={styles.cardTools}>
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />
           <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
           <button type="button" className={talkStyles.tool} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
@@ -443,7 +444,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
             解決
           </button>
-        </div>
+        </CardTools>
         <CardReplyForm notice={notice} talk={talk} />
         {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度「かく」か、「とじる」で閉じる */}
         {openMemos[notice.number] && (
