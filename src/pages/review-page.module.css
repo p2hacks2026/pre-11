@@ -529,7 +529,7 @@
   color: var(--main);
 }
 
-/* 電球とカードをつなぐ線（幅が広い時だけ。主の色の細い線。目立つ時は太く） */
+/* 電球とカードをつなぐ線（幅が広い時だけ。主の色。目立つ気づきの線だけ太く濃く、ほかは細く薄くして、画面を隠さない） */
 .links {
   position: absolute;
   inset: 0;
@@ -542,12 +542,22 @@
 .links path {
   fill: none;
   stroke: var(--main);
-  stroke-width: 2;
+  stroke-width: 1.5;
+  stroke-opacity: 0.5;
   stroke-linecap: round;
 }
 
 .links path[data-hot='true'] {
   stroke-width: 4;
+  stroke-opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .links path {
+    transition:
+      stroke-width 150ms ease-out,
+      stroke-opacity 150ms ease-out;
+  }
 }
 
 /* 「気づきを追加」。大きく、右下に置く */
