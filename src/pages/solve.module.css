@@ -30,9 +30,9 @@
 .selectDialog {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   margin: auto;
-  padding: 20px 22px;
+  padding: 16px 24px;
   border-radius: 8px;
   background: var(--paper);
   color: var(--ink);
@@ -55,11 +55,11 @@
 .main,
 .sub,
 .close {
-  padding: 10px 20px;
+  padding: 8px 16px;
   border: 1.5px solid var(--main);
   border-radius: 999px;
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -84,7 +84,7 @@
 .message {
   margin: 0;
   color: #c62828;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9rem;
 }
 
@@ -95,7 +95,7 @@
 .actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* 前の画面と、修正後の画面を並べる */
@@ -103,7 +103,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 14px;
+  gap: 16px;
 }
 
 .figure {
@@ -113,7 +113,7 @@
 
 .figure figcaption {
   margin-bottom: 4px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.85rem;
   text-align: center;
 }
@@ -185,10 +185,6 @@
   color: var(--ink);
 }
 
-.bulb[data-chosen='true'] {
-  filter: drop-shadow(0 0 5px var(--light)) drop-shadow(0 0 2px var(--main));
-}
-
 .list {
   flex: none;
   max-height: 22dvh;
@@ -201,8 +197,8 @@
 .list label {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 4px;
+  gap: 8px;
+  padding: 8px 4px;
   border-bottom: 1px solid rgba(34, 36, 58, 0.15);
   cursor: pointer;
 }
@@ -219,11 +215,11 @@
   place-items: center;
   min-width: 24px;
   height: 24px;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: 999px;
   background: var(--main);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.8rem;
 }
 
@@ -237,8 +233,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  gap: 18px;
-  padding: 18px;
+  gap: 16px;
+  padding: 16px;
   background: var(--night);
   color: var(--paper);
   animation: appear 0.25s ease-out;
@@ -248,7 +244,6 @@
   margin: 0;
   color: var(--light);
   font-size: clamp(2rem, 7vw, 3.6rem);
-  text-shadow: 0 0 22px rgba(255, 233, 51, 0.6);
   animation: shout 0.5s cubic-bezier(0.2, 1.8, 0.4, 1);
 }
 

@@ -52,7 +52,7 @@
 
   .page {
     min-height: 100%;
-    padding: 0 12px 12px;
+    padding: 0 8px 8px;
     border-radius: 0;
   }
 }
@@ -70,8 +70,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
+  gap: 8px;
+  padding: 8px 0;
   background: var(--paper);
 }
 
@@ -81,17 +81,17 @@
 }
 
 .linkButton {
-  padding: 8px 20px;
+  padding: 8px 16px;
   border-radius: 999px;
   background: var(--blue);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
 }
 
 .message {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* 前の画面と、後の画面を並べる */
@@ -99,7 +99,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 14px;
+  gap: 16px;
 }
 
 .bulb {
@@ -113,7 +113,7 @@
 .answers {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .word {
@@ -141,7 +141,7 @@
 
 .facts dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -157,14 +157,14 @@
 .answerList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .answerList li {
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid rgb(52 56 87 / 20%);
 }
 
