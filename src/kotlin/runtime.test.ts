@@ -178,9 +178,13 @@ fun App() {
   if (!view.isInEditMode) {
     SideEffect { (view.context as Activity).window.statusBarColor = Color.Red.toArgb() }
   }
-  Button(onClick = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }) { Text("ok") }
+  Button(onClick = {
+    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    view.playSoundEffect(SoundEffectConstants.CLICK)
+  }) { Text("ok") }
 }`)
     expect(run.result).toEqual({ ok: true })
+    run.button('ok')
     expect(run.errors).toEqual([])
     expect(run.texts()).toEqual(['ok'])
   })
@@ -222,6 +226,24 @@ describe('送れる箱の中の子は、縮めない', () => {
   it('LazyVerticalGrid の行は、中身の高さのまま', () => {
     const run = one(`fun App() { LazyVerticalGrid(columns = GridCells.Fixed(2)) { items(2) { ${card} } } }`)
     expect(run.nodes().find((node) => node.style.display === 'grid')?.style.gridAutoRows).toBe('max-content')
+  })
+
+  it('送る向きに「いっぱい」を付けた子も、中身の大きさのまま', () => {
+    const filled = (box: string) => {
+      const run = one(`fun App() { ${box} }`)
+      const style = run.nodes().find((node) => node.style.overflow === 'hidden')?.style
+      return [style?.flex, style?.flexShrink]
+    }
+    const tall = 'Card(modifier = Modifier.fillMaxHeight()) { Text("a") }'
+    const wide = 'Card(modifier = Modifier.fillMaxWidth()) { Text("a") }'
+    expect(filled(`LazyColumn { item { ${tall} } }`)).toEqual([undefined, '0'])
+    expect(filled(`Column(modifier = Modifier.verticalScroll(rememberScrollState())) { ${tall} }`)).toEqual([undefined, '0'])
+    expect(filled(`LazyRow { item { ${wide} } }`)).toEqual([undefined, '0'])
+    // 孫の指定で、途中の入れ物に付いた分も戻る
+    const deep = one('fun App() { LazyColumn { item { Card { Row { Box(modifier = Modifier.fillMaxHeight()) } } } } }')
+    expect(deep.nodes().map((node) => node.style.flex).filter((flex) => flex === '1 1 0px')).toEqual([])
+    // 送らない箱では、今まで通り、残りを分け合う
+    expect(filled(`Column { ${tall} }`)).toEqual(['1 1 0px', undefined])
   })
 
   it('送れない箱と、weight を付けた子は、そのまま', () => {

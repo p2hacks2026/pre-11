@@ -275,11 +275,22 @@ function emit(I, tag, o, content, cargs) {
   }
   return node;
 }
+// 送る向きには、「いっぱい」にする大きさが無いので、中身の大きさに戻す（Compose と同じ）。
+// 中の方の指定で、途中の入れ物に付いた分も戻す。大きさを決めた入れ物の中は、そのまま
+function unfill(node, side) {
+  const fill = side === 'height' ? 'fillH' : 'fillW';
+  if (node[fill]) { delete node.style[side]; node[fill] = false; }
+  if (node.grown === side) { delete node.style.flex; delete node.style[side === 'height' ? 'minHeight' : 'minWidth']; }
+  if (!node.style[side]) for (const ch of node.children) unfill(ch, side);
+}
+// 並べる向きに送れる箱か
+function scrollsAlong(st) {
+  return st.display === 'flex' && (st.flexDirection === 'column' ? st.overflowY : st.overflowX) === 'auto';
+}
 // 送れる箱（LazyColumn、LazyRow、verticalScroll、horizontalScroll）の中の子は、縮めない。
 // 縮められると、はみ出しを隠す子（Card など）が、高さ 0 までつぶれて、中身が見えなくなる
 function keepSize(node) {
-  const st = node.style;
-  if (st.display !== 'flex' || (st.flexDirection === 'column' ? st.overflowY : st.overflowX) !== 'auto') return;
+  if (!scrollsAlong(node.style)) return;
   for (const ch of node.children) if (!ch.style.flex) ch.style.flexShrink = '0';
 }
 // Compose では「幅いっぱい」の子は、幅の決まっていない親を突き抜けて広がる。CSS で同じにする
@@ -287,15 +298,20 @@ function fixFill(node) {
   const st = node.style;
   const dir = st.display === 'flex' ? (st.flexDirection || 'row') : (st.display === 'grid' ? 'grid' : null);
   if (!dir) return;
+  const along = scrollsAlong(st);
   for (const ch of node.children) {
     const cs = ch.style;
+    if (along) {
+      if (dir === 'row' && ch.fillW && cs.alignSelf === 'stretch' && !ch.fillH) delete cs.alignSelf;
+      unfill(ch, dir === 'row' ? 'width' : 'height');
+    }
     if (ch.fillW) {
       if (dir === 'column') { delete cs.width; cs.alignSelf = 'stretch'; }
-      else if (dir === 'row') { delete cs.width; cs.flex = cs.flex || '1 1 0px'; cs.minWidth = '0'; if (cs.alignSelf === 'stretch' && !ch.fillH) delete cs.alignSelf; }
+      else if (dir === 'row') { delete cs.width; if (!cs.flex) { ch.grown = 'width'; cs.flex = '1 1 0px'; } cs.minWidth = '0'; if (cs.alignSelf === 'stretch' && !ch.fillH) delete cs.alignSelf; }
       else cs.justifySelf = 'stretch';
     }
     if (ch.fillH) {
-      if (dir === 'column') { delete cs.height; cs.flex = cs.flex || '1 1 0px'; cs.minHeight = '0'; }
+      if (dir === 'column') { delete cs.height; if (!cs.flex) { ch.grown = 'height'; cs.flex = '1 1 0px'; } cs.minHeight = '0'; }
       else if (dir === 'row') { delete cs.height; cs.alignSelf = 'stretch'; }
       else cs.alignSelf = 'stretch';
     }
@@ -506,6 +522,8 @@ function installCompose(I) {
     prop(n) { return n === 'isInEditMode' ? true : n === 'context' ? ctx : undefined; },
   };
   def('LocalView', new NS('LocalView', { current: view }));
+  // 振動と音は出さないので、番号は、どれも 0
+  for (const n of ['HapticFeedbackConstants', 'SoundEffectConstants']) def(n, new NS(n, () => 0));
   def('LocalConfiguration', new NS('LocalConfiguration', { current: new NS('Configuration', { screenWidthDp: 360, screenHeightDp: 720, orientation: 1 }) }));
   def('LocalDensity', new NS('LocalDensity', { current: new NS('Density', { density: D(1) }) }));
   def('LocalContentColor', new NS('LocalContentColor', { current: I2 => I2.scheme.onSurface }));
