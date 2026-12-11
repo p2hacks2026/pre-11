@@ -40,7 +40,7 @@ import WorkTag, { WorkStartButton } from './WorkTag.tsx'
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
 // 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所は card-tools、札の置き場所は card-tags。
-// カードの「たしかに」「へんしん」「ひろげる」は CardTalk.tsx。
+// カードの「たしかに」「返信」「ひろげる」は CardTalk.tsx。
 // カードの「解決」を押すと、SolveFlow.tsx が上に重ねて出る。解決にできたら、SolveShow.tsx の演出が出る。
 // 下には夜の街（NightCity.tsx）。演出の後、案内役が解決した電球を運んで（CityCarry.tsx）、窓が灯る。
 // 計算（電球の所、カードの順、数、置く時の判断）は、review-bulbs.ts にある。
@@ -120,7 +120,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   // 置いた気づき。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
-  // カードの「たしかに」「へんしん」「ひろげる」（決まり「気づきのカード」）。この画面で足した分は、読んだ気づきに重ねる
+  // カードの「たしかに」「返信」「ひろげる」（決まり「気づきのカード」）。この画面で足した分は、読んだ気づきに重ねる
   const talk = useCardTalk(place?.id, placePath)
   // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、「ひろげる」にも、詳細にも、これを重ねて出す）
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
@@ -333,10 +333,13 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     reload()
   }
 
-  // ミニメモ（決まり「ミニメモ」）。openMemos は、一度「かく」を押したカード（true なら出ている）。
-  // 閉じても、部品は残して隠すだけにする（まだ「のせる」を押していない線が、消えないように）
+  // ミニメモ（決まり「ミニメモ」）。openMemos は、ミニメモを出しているカード。
+  // 閉じると、部品ごと無くす（まだ「のせる」を押していない線は、足されずに消える）
   const [openMemos, setOpenMemos] = useState<Record<number, boolean>>({})
+  // 「のせる」を送っている間は閉じない（失敗した時に、線と文が、黙って消えないように）
+  const sendingMemos = useRef(new Set<number>())
   function toggleMemo(number: number) {
+    if (openMemos[number] && sendingMemos.current.has(number)) return
     setHot(number)
     setOpenMemos((now) => ({ ...now, [number]: !now[number] }))
     // 出した時は、ミニメモが見える所まで送る（下の方のカードでは、列の外に出るため）
@@ -354,8 +357,13 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       navigate('/name', { state: { from: placePath } })
       throw new Error('no_name')
     }
-    const notice = await addMemo(place.id, number, lines, name)
-    setPostedSketches((now) => ({ ...now, [number]: notice.sketch ?? [] }))
+    sendingMemos.current.add(number)
+    try {
+      const notice = await addMemo(place.id, number, lines, name)
+      setPostedSketches((now) => ({ ...now, [number]: notice.sketch ?? [] }))
+    } finally {
+      sendingMemos.current.delete(number)
+    }
   }
 
   // カードの並び。置く途中のカードも、電球の所の順に入れる
@@ -393,7 +401,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} />
-        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「へんしん」「かく」「ひろげる」「取り組む」「解決」。「解決」は右の端 */}
+        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は右の端 */}
         <div className={styles.cardTools} data-part="card-tools">
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />
           <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
@@ -409,10 +417,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </button>
         </div>
         <CardReplyForm notice={notice} talk={talk} />
-        {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度押すと、隠れる */}
-        {openMemos[notice.number] !== undefined && (
-          <div className={styles.cardMemo} hidden={!openMemos[notice.number]}>
-            <MiniMemo number={notice.number} sketch={notice.sketch ?? []} onPost={(lines) => postMemo(notice.number, lines)} />
+        {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度「かく」か、「とじる」で閉じる */}
+        {openMemos[notice.number] && (
+          <div className={styles.cardMemo}>
+            <MiniMemo number={notice.number} sketch={notice.sketch ?? []} onPost={(lines) => postMemo(notice.number, lines)} onClose={() => toggleMemo(notice.number)} />
           </div>
         )}
       </li>
