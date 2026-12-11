@@ -91,7 +91,7 @@ export async function createGithubPlaces(screens: GithubScreen[], { name, htmlWi
       const reason = reasonOf(error)
       const message = `${sourceName(source)}: ${afterFailed(reason).message}`
       if (!first) {
-        // 1つ目で失敗した時は、何もできていない。ログインと知らせ先は、ファイルのせいではないので、そのまま
+        // 1つ目で失敗した時は、何もできていない。ログイン、GitHub の混雑、知らせ先は、ファイルのせいではないので、そのまま
         if (screens.length === 1 || reason === 'not_logged_in' || reason === 'rate_limited' || reason === 'github_busy' || reason === 'bad_discord') throw error
         throw new ImportError(message)
       }
