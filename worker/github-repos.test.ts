@@ -116,14 +116,14 @@ describe('リポジトリの一覧（GET /api/github/repos）', () => {
     expect(await response.json()).toEqual({ error: 'not_logged_in' })
   })
 
-  it('GitHub が読む回数の上限（403・429）を返した時は、500 と failed', async () => {
+  it('GitHub が読む回数の上限（429）は 429 と github_busy。上限と分からない 403 は、500 と failed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    for (const status of [403, 429]) {
+    for (const [status, answer, error] of [[429, 429, 'github_busy'], [403, 500, 'failed']] as const) {
       const { env } = await loggedIn()
       fakeGithub({}, { '/user/installations': status })
       const response = await readRepos(env)
-      expect(response.status, String(status)).toBe(500)
-      expect(await response.json()).toEqual({ error: 'failed' })
+      expect(response.status, String(status)).toBe(answer)
+      expect(await response.json()).toEqual({ error })
     }
   })
 
