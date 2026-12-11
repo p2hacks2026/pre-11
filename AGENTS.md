@@ -64,6 +64,7 @@
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
 - `scripts/screens.mjs`: 今の画面の写し（スクリプトの無い HTML）を8つ作る（`node scripts/screens.mjs [出す先]`。パソコンの Chrome か Edge を使う）。main に入ると、CI（`.github/workflows/screens.yml`）が `screens` ブランチに置くので、この道具の「GitHub から取り込む」で、今の画面をレビューできる。`screens` ブランチは写しだけで、手では書かない
 - 動く HTML: 上の `screens.mjs` は、`live-home.html` と `live-review.html`（スクリプトも絵も中に入れた HTML 1枚。通信しない）も作る。組み立ては `scripts/live/`（製品の画面をそのまま使い、`/api/` と端末の覚え書きは HTML の中の代わりの物）。`/api/` の返事の形や、画面の `data-part` の名前を変えた時は、`scripts/live/` も合わせる。解決・GitHub・Kotlin・場を作ることは、動かない文を出す
+- `templates/screens/`: ほかのリポジトリが写して使う、写しを作る CI の型（設定 `screens.yml` と、アプリを HTML 1枚にする `single-html.mjs`。Node だけで動く）。使い方は `docs/screens-template.md`。テストは `scripts/screens-template.test.mjs`。枠の中（`blob:`）の約束を変えた時は、この型の差し替えも確かめる
 - `scripts/clean-data.mjs`: 試しのデータ（場・版・気づき・画面のファイル）を消す。何も付けない時は数えるだけ。使い方は `docs/clean-data.md`。場にぶら下がる表を足した時は、この道具の `CHILD_TABLES` にも足す
 - 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
 - 動かし方: `npm install` → `npm run dev`（手元）。置き場所に出すのは `npm run deploy`

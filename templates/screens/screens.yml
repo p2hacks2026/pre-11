@@ -1,0 +1,78 @@
+# アプリの画面を HTML 1枚にして、screens ブランチに置く。
+# 置き場所（あなたのリポジトリ）: この設定は .github/workflows/screens.yml、single-html.mjs は .github/screens/single-html.mjs
+# screens ブランチは、写しだけのブランチ（main と履歴がつながっていない）。main には書かない。
+name: screens
+
+on:
+  push:
+    branches: [main] # main でない時は、下の if も直す
+  workflow_dispatch:
+
+# screens ブランチに置くための、書き込む権限（この設定の中だけ）
+permissions:
+  contents: write
+
+# 同時に2つは置かない。置いている途中の物は、止めない
+concurrency:
+  group: screens
+  cancel-in-progress: false
+
+# あなたのアプリに合わせて直すのは、ここだけ
+env:
+  APP_DIR: . # package.json のあるフォルダ
+  NODE_VERSION: '24'
+  INSTALL_COMMAND: npm ci # package-lock.json が無い時は npm install
+  BUILD_COMMAND: npm run build # 先に動かす。失敗したら、何も置かない。空にすると動かさない
+  START_URL: / # アプリに見せる最初の URL。basename を /my-app にしている時は /my-app。空にすると差し替えない
+  BUILD_DIR: '' # 空なら、アプリの Vite で組み立てる。Vite でない時だけ、組み立てが出る先（例: build）
+  OUTPUT_FILE: app.html # screens ブランチに置くファイルの名前
+
+jobs:
+  screens:
+    # 手で動かした時も、写すのは main の画面だけ
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: ${{ env.INSTALL_COMMAND }}
+        working-directory: ${{ env.APP_DIR }}
+      - if: env.BUILD_COMMAND != ''
+        run: ${{ env.BUILD_COMMAND }}
+        working-directory: ${{ env.APP_DIR }}
+      - run: node .github/screens/single-html.mjs "$APP_DIR" "$RUNNER_TEMP/screens/$OUTPUT_FILE"
+      - name: screens ブランチに置く（中身が同じ時は、何も置かない）
+        run: |
+          set -euo pipefail
+          # 古い実行をやり直した時に、新しい写しを、古い物で上書きしない
+          latest="$(git ls-remote origin "$GITHUB_REF" | cut -f1)"
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "ブランチが先に進んでいるので、何も置かない"
+            exit 0
+          fi
+          branch="$RUNNER_TEMP/screens-branch"
+          found=0
+          git ls-remote --exit-code --heads origin refs/heads/screens > /dev/null || found=$?
+          if [ "$found" = 0 ]; then
+            git fetch --depth=1 origin refs/heads/screens
+            git worktree add -B screens "$branch" FETCH_HEAD
+          elif [ "$found" = 2 ]; then
+            # まだ無い時は、main とつながらない、空のブランチから始める
+            git worktree add --detach "$branch"
+            git -C "$branch" switch --orphan screens
+          else
+            exit "$found"
+          fi
+          # 置くのは、この1つだけ。screens ブランチの、ほかのファイルは消さない
+          cp "$RUNNER_TEMP/screens/$OUTPUT_FILE" "$branch/$OUTPUT_FILE"
+          git -C "$branch" add -f -- "$OUTPUT_FILE"
+          if git -C "$branch" diff --cached --quiet; then
+            echo "写しは前と同じなので、何も置かない"
+            exit 0
+          fi
+          git -C "$branch" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "画面の写し（${GITHUB_SHA::7}）"
+          git -C "$branch" push origin screens
