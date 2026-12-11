@@ -1,4 +1,4 @@
-import { GithubUnauthorized, readAllPages } from './github-api.ts'
+import { GithubBusy, GithubUnauthorized, readAllPages } from './github-api.ts'
 import { githubToken } from './github.ts'
 import { refuse } from './requests.ts'
 
@@ -44,6 +44,7 @@ export async function listRepos(request: Request, env: GithubEnv): Promise<Respo
     repos = [...byId.values()].sort((a, b) => a.fullName.localeCompare(b.fullName, 'en', { sensitivity: 'base' }))
   } catch (error) {
     if (error instanceof GithubUnauthorized) return refuse(401, 'not_logged_in')
+    if (error instanceof GithubBusy) return refuse(429, 'github_busy')
     throw error
   }
   return Response.json({ repos, installUrl: installUrlOf(env) }, { headers: { 'Cache-Control': 'no-store' } })

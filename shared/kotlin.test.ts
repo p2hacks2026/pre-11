@@ -35,6 +35,11 @@ describe('Kotlin のプロジェクトのフォルダ', () => {
     expect(kotlinChoices(['b/build.gradle', 'b/src/main/java/com/ex/build/B.kt'])).toEqual({ folders: ['b/'], files: [] })
   })
 
+  it('読み込みで読む .kt が無いフォルダは、プロジェクトに出さない（kotlin/ の下に置いた時）', () => {
+    expect(kotlinChoices(['kotlin/sample/build.gradle', 'kotlin/sample/build/Gen.kt']).folders).toEqual([])
+    expect(kotlinChoices(['kotlin/sample/build.gradle', 'kotlin/sample/A.kt']).folders).toEqual(['kotlin/sample/'])
+  })
+
   it('まとめる時に読むのは、.kt、画像、strings.xml、assets の文字のファイル', () => {
     expect(
       ['src/A.kt', 'res/drawable/c.PNG', 'res/values-en/strings.xml', 'src/main/assets/d.json', 'res/layout/e.xml', 'build/F.kt', 'build.gradle.kts', 'a/._A.kt'].map(kotlinRole),
