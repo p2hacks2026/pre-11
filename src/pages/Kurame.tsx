@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import guide from '../../design/guide.png'
+import face from '../../design/guide-face.png'
 import type { Suggestion } from '../../shared/suggestions.ts'
 import { askSuggestions } from '../api/suggestions.ts'
 import styles from './kurame.module.css'
 
 // 決まり「クラメちゃんの提案」。レビューの場の左下の端から、クラメちゃんが顔を出す。押すと吹き出し（幅が狭い時は、下から出る欄）。
 // 「この画面の提案を聞く」を押した時だけ聞く。提案は、この部品の中だけに持ち、閉じる・タブを替える・場を開き直すと消える。
-// 絵は design/guide.png を丸く切り抜いて出す（立ち絵に差し替えた時も、上の方の顔が出る）。
+// 絵は、顔の絵（design/guide-face.png）を丸く切り抜いて、下に紙の色を敷いて出す。
 
 export type Talk =
   | { kind: 'idle' }
@@ -37,7 +37,7 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
       }}
     >
       <header className={styles.head}>
-        <img src={guide} alt="" />
+        <img src={face} alt="" />
         <h2>クラメちゃんの提案</h2>
         <button type="button" className={styles.close} data-part="kurame-close" onClick={onClose}>
           閉じる
@@ -77,7 +77,7 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
 export default function Kurame({ placeId }: { placeId: string }) {
   const [open, setOpen] = useState(false)
   const [talk, setTalk] = useState<Talk>({ kind: 'idle' })
-  const face = useRef<HTMLButtonElement>(null)
+  const faceButton = useRef<HTMLButtonElement>(null)
   // 今聞いている物。閉じた後や、場を離れた後に届いた答えは、出さない
   const asking = useRef<AbortController | null>(null)
   useEffect(() => () => asking.current?.abort(), [])
@@ -87,7 +87,7 @@ export default function Kurame({ placeId }: { placeId: string }) {
     asking.current = null
     setTalk({ kind: 'idle' })
     setOpen(false)
-    face.current?.focus({ preventScroll: true })
+    faceButton.current?.focus({ preventScroll: true })
   }
   async function ask() {
     const mine = new AbortController()
@@ -101,8 +101,8 @@ export default function Kurame({ placeId }: { placeId: string }) {
   return (
     <>
       {open && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} />}
-      <button ref={face} type="button" className={styles.face} data-part="kurame" aria-label="クラメちゃん" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
-        <img src={guide} alt="" />
+      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="クラメちゃん" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <img src={face} alt="" />
       </button>
     </>
   )

@@ -1,6 +1,6 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
-import guide from '../../design/guide.png'
+import carryOff from '../../design/guide-carry-off.png'
 import { HTML_SIZES } from '../../shared/files.ts'
 import { anchorPart } from '../../shared/follow.ts'
 import type { Layout, Part } from '../../shared/layout.ts'
@@ -12,6 +12,7 @@ import Kurame from './Kurame.tsx'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
+import { reducedMotion } from './motion.ts'
 import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
 import CardTools from './CardTools.tsx'
@@ -114,6 +115,11 @@ const htmlWidthOf = (version: Version | undefined) => (version?.kind === 'html' 
 
 /** 電球を運ぶ動きの長さ（決まり「案内役」） */
 const CARRY_MS = 700
+
+/** 電球を抱えた絵（design/guide-carry-off.png。768 四方）の出す大きさと、その中で電球の真ん中にあたる所（画面の上の px）。
+ * 電球の真ん中が、押した所に着く */
+const CARRY_SIZE = 96
+const CARRY_BULB: Point = [23, 60]
 
 /** HTML が移ろうとした時の文を、出しておく長さ（決まり「リンクで移る」） */
 const MOVE_NOTE_MS = 6000
@@ -274,6 +280,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       setDraft({ ...draft, point })
       return
     }
+    // 一言を書くカードは、運んでいる間にも出る（運び終わるのを待たずに、書ける。決まり「案内役」）
+    setDraft({ point, word: '' })
+    // 動きを減らす設定の時は、運ばずに、すぐ電球を出す
+    if (reducedMotion()) return
     const home = addButton.current?.getBoundingClientRect()
     setCarry({ from: home ? [home.left + home.width / 2, home.top + home.height / 2] : [event.clientX, event.clientY], to: [event.clientX, event.clientY], point })
   }
@@ -289,17 +299,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const part = anchorPart(partsLayout, [bulbLine(pointOn(event.clientX, event.clientY, layer.current.getBoundingClientRect()))])
     setHoverPart((now) => (now && part && now.x === part.x && now.y === part.y && now.w === part.w && now.h === part.h && now.tag === part.tag && now.text === part.text ? now : part))
   }
-  // 運ぶ動き。運び終えたら、電球と、一言を書くカードを出す
+  // 運ぶ動き。運び終えたら、電球が出る（一言を書くカードは、運んでいる間から出ている）
   useEffect(() => {
     if (!carry) return
-    const done = () => {
-      setCarry(null)
-      setDraft({ point: carry.point, word: '' })
-    }
+    const done = () => setCarry(null)
     const element = carrier.current
     if (!element || typeof element.animate !== 'function') return done()
-    const at = ([x, y]: Point) => `translate(${x - 22}px, ${y - 40}px)`
-    const animation = element.animate([{ transform: at(carry.from) }, { transform: at(carry.to) }], { duration: CARRY_MS, easing: 'ease-in-out', fill: 'forwards' })
+    const at = ([x, y]: Point) => `translate(${x - CARRY_BULB[0]}px, ${y - CARRY_BULB[1]}px)`
+    // 一言のカードが出て、画面の枠の大きさが変わることがあるので、運び先は、今の枠の上で測り直す
+    const box = layer.current?.getBoundingClientRect()
+    const to: Point = box && box.width > 0 && box.height > 0 ? [box.left + (box.width * carry.point[0]) / 100, box.top + (box.height * carry.point[1]) / 100] : carry.to
+    const animation = element.animate([{ transform: at(carry.from) }, { transform: at(to) }], { duration: CARRY_MS, easing: 'ease-in-out', fill: 'forwards' })
     let live = true
     animation.finished.then(() => live && done()).catch(() => {})
     return () => {
@@ -307,13 +317,13 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       animation.cancel()
     }
   }, [carry])
-  // カードが出たら、一言の欄へ
+  // カードが出たら、一言の欄へ（運んでいる間は、運び先がずれないように、送らない）
   useEffect(() => {
-    if (draft && wordInput.current && document.activeElement !== wordInput.current) {
-      wordInput.current.focus({ preventScroll: true })
-      wordInput.current.scrollIntoView?.({ block: 'nearest' })
-    }
+    if (draft && wordInput.current && document.activeElement !== wordInput.current) wordInput.current.focus({ preventScroll: true })
   }, [draft])
+  useEffect(() => {
+    if (draft && !carry) wordInput.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [draft, carry])
   // Esc で、やめる
   useEffect(() => {
     if (!adding) return
@@ -353,6 +363,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       setAdded((list) => addNotice(list, notice))
       setAdding(false)
       setDraft(null)
+      setCarry(null)
       // 置いたばかりの気づきのカードは、開いて出る
       openCard(notice.number)
       setHot(notice.number)
@@ -803,9 +814,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
         {/* 電球を運ぶ案内役（決まり「案内役」）。運び終えると消える */}
         {carry && (
-          <div ref={carrier} className={styles.carrier} data-part="carrier" aria-hidden="true" style={{ transform: `translate(${carry.from[0] - 22}px, ${carry.from[1] - 40}px)` }}>
-            <Bulb lit={false} size={26} />
-            <img src={guide} alt="" width={44} height={44} />
+          <div ref={carrier} className={styles.carrier} data-part="carrier" aria-hidden="true" style={{ transform: `translate(${carry.from[0] - CARRY_BULB[0]}px, ${carry.from[1] - CARRY_BULB[1]}px)` }}>
+            <img src={carryOff} alt="" width={CARRY_SIZE} height={CARRY_SIZE} />
           </div>
         )}
       </main>
