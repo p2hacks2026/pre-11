@@ -89,9 +89,24 @@
   color: var(--light);
 }
 
+/* 右の端のボタン。「変更の履歴」と「AI に渡す」（barLinks）は、離さない */
+.barActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  margin-left: auto;
+}
+
+.barLinks {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+
 .barButton,
 .newVersion {
-  margin-left: auto;
   padding: 8px 16px;
   border: 1.5px solid rgba(255, 255, 255, 0.75);
   border-radius: var(--round-pill);
@@ -108,8 +123,35 @@
   font-weight: 600;
 }
 
-.newVersion + .barButton {
-  margin-left: 0;
+/* 幅が 900px 以上の時は、場の URL を、帯に入りきらない分だけ省いて出し、帯を1行に収める。
+   省いても入らない幅では、右のボタンが、まとまったまま次の行へ移る。
+   320px は、帯に残っている幅がこれより狭い時に、次の行へ移る目安 */
+@media (min-width: 900px) {
+  .bar > .place {
+    flex: 1 1 320px;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: max-content;
+  }
+
+  /* 縮むのは URL だけ。合言葉は、割らない */
+  .place div {
+    flex: none;
+  }
+
+  .place div:first-child {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  /* 1回押すと、省いた所も含めた全部が選ばれる */
+  .place dd[data-part='place-url'] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: all;
+  }
 }
 
 /* タブの置き場所（決まり「タブ」）。中身が無い間は、場所を取らない */
