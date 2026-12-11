@@ -252,6 +252,11 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   if (source && matching) {
     const sha = await matching
     if (sha === null) {
+      // Kotlin は比べる相手が無いので、null は、測れなかった時だけ
+      if (source.bundled) {
+        await env.FILES.delete(key)
+        throw new Error('版の印を測れなかった')
+      }
       // 端末が読んだ物と、GitHub の側の中身が違う（読んだ後に変わった、別の中身を送った）時は、出どころと中身がずれるので、置いた物を片付けて断る
       await env.FILES.delete(key)
       return refuse(409, 'github_changed')
@@ -364,6 +369,8 @@ export async function addVersion(placeId: string, request: Request, env: Env, de
     // Kotlin は、まとめ直した物が前と同じ時に、版を増やさない
     if (sha === null || (source.bundled && sha === source.previousSha)) {
       await env.FILES.delete(key)
+      // Kotlin は比べる相手が無いので、null は、測れなかった時だけ
+      if (sha === null && source.bundled) throw new Error('版の印を測れなかった')
       return refuse(409, sha === null ? 'github_changed' : 'unchanged')
     }
     source.sha = sha

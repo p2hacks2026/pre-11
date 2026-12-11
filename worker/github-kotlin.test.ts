@@ -183,3 +183,44 @@ describe('Kotlin の版（POST /api/places と versions）', () => {
     expect((await upload(env, `/api/places/${placeId}/versions`, '後', 'app/', headers)).status).toBe(404)
   })
 })
+
+describe('.kt 1つの版と、GitHub の側の断り', () => {
+  const single = { '/repos/me/cats/contents/one/Hello.kt?ref=main': { type: 'file', size: 100, sha: 'b'.repeat(40) } }
+
+  it('.kt のファイル1つでも、場を作り、版を足せる', async () => {
+    const { env, DB } = await loggedIn()
+    fakeGithub(entries, single)
+    const placeId = await kotlinPlace(env, 'one/Hello.kt')
+    const next = await upload(env, `/api/places/${placeId}/versions`, '<!doctype html>後', 'one/Hello.kt', solving(env, placeId))
+    expect(next.status, await next.clone().text()).toBe(201)
+    expect(DB.rows('SELECT github_path FROM versions')).toEqual([{ github_path: 'one/Hello.kt' }, { github_path: 'one/Hello.kt' }])
+  })
+
+  it('フォルダのつもりの場所が、ファイルになっていた時は、404', async () => {
+    const { env } = await loggedIn()
+    fakeGithub(entries, { '/repos/me/cats/contents/app?ref=main': { type: 'file', size: 1, sha: 'b'.repeat(40) } })
+    expect((await upload(env, '/api/places', 'x', 'app/')).status).toBe(404)
+  })
+
+  it('画像は、まとめた後の大きさ（約 4/3 倍）で数える', async () => {
+    const { env } = await loggedIn()
+    fakeGithub([dir('app'), blob('app/A.kt'), blob('app/big.png', 60 * 1024 * 1024)])
+    expect((await get(env, `/api/github/folder?repo=me/cats&branch=main&path=${encodeURIComponent('app/')}`)).status).toBe(413)
+  })
+
+  it('GitHub の回数の上限は、429 と github_busy。ほかの 403 は、failed のまま', async () => {
+    const { env } = await loggedIn()
+    const answer = (headers: Record<string, string>) => vi.stubGlobal('fetch', async () => new Response('{}', { status: 403, headers }))
+    const blobUrl = `/api/github/blob?repo=me/cats&sha=${'b'.repeat(40)}`
+    for (const headers of [{ 'x-ratelimit-remaining': '0' }, { 'retry-after': '60' }] as Record<string, string>[]) {
+      answer(headers)
+      const response = await get(env, blobUrl)
+      expect(response.status).toBe(429)
+      expect(await response.json()).toEqual({ error: 'github_busy' })
+    }
+    answer({ 'x-ratelimit-remaining': '4999' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await get(env, blobUrl)).status).toBe(500)
+    vi.restoreAllMocks()
+  })
+})

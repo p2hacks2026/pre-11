@@ -11,7 +11,7 @@ import {
   isRepoName,
 } from '../shared/github.ts'
 import { kotlinChoices, kotlinRole } from '../shared/kotlin.ts'
-import { GithubNotFound, GithubUnauthorized, readAllPages, readGithub, readGithubRaw } from './github-api.ts'
+import { GithubBusy, GithubNotFound, GithubUnauthorized, readAllPages, readGithub, readGithubRaw } from './github-api.ts'
 import { githubToken } from './github.ts'
 import { readHeader, refuse } from './requests.ts'
 
@@ -30,6 +30,7 @@ function repoPath(repo: string): string {
 function refuseGithub(error: unknown): Response {
   if (error instanceof GithubUnauthorized) return refuse(401, 'not_logged_in')
   if (error instanceof GithubNotFound) return refuse(404, 'not_found')
+  if (error instanceof GithubBusy) return refuse(429, 'github_busy')
   throw error
 }
 
@@ -131,7 +132,9 @@ export async function listFolder(request: Request, env: Env): Promise<Response> 
       .filter((entry) => entry.type === 'blob' && entry.mode !== LINK_MODE && entry.path.startsWith(prefix) && SHA.test(entry.sha))
       .map((entry) => ({ path: entry.path.slice(prefix.length), sha: entry.sha, size: entry.size }))
       .filter((file) => kotlinRole(file.path) !== null)
-    if (files.length > MAX_FOLDER_FILES || files.reduce((sum, file) => sum + file.size, 0) > MAX_FILE_BYTES) return refuse(413, 'too_large')
+    // 画像は、まとめる時に base64 になって約 4/3 倍になるので、その大きさで数える（全部読んでから断らないように）
+    const bundledSize = files.reduce((sum, file) => sum + (kotlinRole(file.path) === 'image' ? Math.ceil(file.size / 3) * 4 : file.size), 0)
+    if (files.length > MAX_FOLDER_FILES || bundledSize > MAX_FILE_BYTES) return refuse(413, 'too_large')
     return Response.json({ files }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     return refuseGithub(error)
