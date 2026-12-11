@@ -39,7 +39,8 @@ const PRESS_SLOP_TOUCH = 24
 /** 中身の高さの上限（CSS の px）。とても長い HTML で、端末が重くならないように */
 export const MAX_HTML_HEIGHT = 20000
 
-// 部品の測量（決まり「気づきが付いてくる」）。開き終えた時に、部品ごとに、種類・中の文字・四角（中身の左上からの CSS の px）を測る。
+// 部品の測量（決まり「気づきが付いてくる」）。開き終えた時（測る枠だけ）と、外から言われた時（決まり「部品の枠と透ける電球」。指した所の部品を、
+// 置く前に見せるため。「気づきを追加」の後に1回）に、部品ごとに、種類・中の文字・四角（中身の左上からの CSS の px）を測る。
 // 部品は、ボタン・リンク・入力・画像などと、文字を直に持つ要素。文字を持たない入れ物（div など）と、見えない要素（visibility: hidden など）は、部品にしない。
 // 読むだけで、HTML の見た目も動きも変えない。数と文字の長さは、上限までで切る
 const survey = `function survey(){let out=[],all=document.body?document.body.getElementsByTagName('*'):[],x0=scrollX,y0=scrollY;for(let i=0;i<all.length&&out.length<${MAX_PARTS};i++){const e=all[i],t=String(e.tagName).toLowerCase();if(e.ownerSVGElement||',script,style,noscript,template,'.indexOf(','+t+',')>=0)continue;let media=',a,button,input,select,textarea,img,svg,video,canvas,picture,iframe,'.indexOf(','+t+',')>=0,own='';for(let c=e.firstChild;c;c=c.nextSibling)if(c.nodeType===3)own+=c.nodeValue;let text=media?(t==='img'?e.getAttribute('alt'):(t==='input'||t==='textarea'||t==='select')?(e.value||e.getAttribute('placeholder')):e.textContent):own;text=String(text||'').replace(/\\s+/g,' ').trim().slice(0,${MAX_PART_TEXT});if(!media&&!text)continue;if(e.checkVisibility&&!e.checkVisibility({visibilityProperty:true}))continue;const r=e.getBoundingClientRect();if(!(r.width>0&&r.height>0))continue;out.push({tag:t,text:text,x:rd(r.left+x0),y:rd(r.top+y0+(box&&box!==e&&box.contains(e)?box.scrollTop:0)),w:rd(r.width),h:rd(r.height)})}return out}function rd(v){return Math.round(v*100)/100}`
@@ -65,7 +66,7 @@ const press = `let down=null,said=false;function far(e){const s=down.mouse?${PRE
 
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
 const frameScriptWith = (withSurvey: boolean) =>
-  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}${press}${follow}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source!==parent||!m||m.kind!==k)return;if(typeof m.scrollTo==='number'){scrollTo(0,m.scrollTo);const i=inner();if(i)i.scrollTop=m.scrollTo-scrollY;tell()}if(m.ping===true)send({pong:true})});addEventListener('scroll',function(e){const t=e&&e.target;if(t&&t.nodeType===1&&t!==box){if(!wide(t))return;box=t;watch()}tell()},{capture:true,passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}try{dispatchEvent(new Event('${BEFORE_MEASURE}'))}catch(e){}box=find();if(box)watch();last=at();const m={height:size(),scroll:last};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
+  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}${press}${follow}${survey}addEventListener('message',function(e){const m=e.data;if(e.source!==parent||!m||m.kind!==k)return;if(m.measure===true&&laid()){try{send({measured:true,height:size(),scroll:at(),parts:survey()})}catch(x){}}if(typeof m.scrollTo==='number'){scrollTo(0,m.scrollTo);const i=inner();if(i)i.scrollTop=m.scrollTo-scrollY;tell()}if(m.ping===true)send({pong:true})});addEventListener('scroll',function(e){const t=e&&e.target;if(t&&t.nodeType===1&&t!==box){if(!wide(t))return;box=t;watch()}tell()},{capture:true,passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}try{dispatchEvent(new Event('${BEFORE_MEASURE}'))}catch(e){}box=find();if(box)watch();last=at();const m={height:size(),scroll:last};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
 const frameScript = frameScriptWith(false)
 const surveyFrameScript = frameScriptWith(true)
 
@@ -135,6 +136,16 @@ export function isTouched(data: unknown): boolean {
 /** 利用者が、枠の中の画面を押した知らせか（決まり「触った後」） */
 export function isPressed(data: unknown): boolean {
   return typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === FRAME_MESSAGE && (data as { pressed?: unknown }).pressed === true
+}
+
+/** 枠に、部品の地図を測って知らせるように言う知らせ（決まり「部品の枠と透ける電球」） */
+export function measureOrder(): { kind: string; measure: true } {
+  return { kind: FRAME_MESSAGE, measure: true }
+}
+
+/** 上の知らせ（部品の地図を測って）への返事か */
+export function isMeasured(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === FRAME_MESSAGE && (data as { measured?: unknown }).measured === true
 }
 
 /** 上の知らせへの返事か */

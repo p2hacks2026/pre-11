@@ -2,6 +2,8 @@ import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import guide from '../../design/guide.png'
 import { HTML_SIZES } from '../../shared/files.ts'
+import { anchorPart } from '../../shared/follow.ts'
+import type { Layout, Part } from '../../shared/layout.ts'
 import type { Line, Point } from '../../shared/notices.ts'
 import { type Notice, type Place, type Version, addMemo, placeNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
@@ -23,7 +25,7 @@ import { reviewPath } from './new-place.ts'
 import { addCarried } from './night-city.ts'
 import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
-import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
+import { type BulbOnScreen, type Draft, beforePut, bulbLine, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice } from './review-notices.ts'
 import { type ImageSize, keptScroll, screenStyleOf } from './roomy-screen.ts'
 import { tabsWithCount } from './review-tabs.ts'
@@ -167,6 +169,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setOpenCards(new Set())
     setHot(null)
   }
+  // 部品の枠（決まり「部品の枠と透ける電球」）。置く状態の間、指した所の部品に枠を出す。部品の地図は、「気づきを追加」の後に、枠の中で1回測る
+  const [partsLayout, setPartsLayout] = useState<Layout | null>(null)
+  const [measureAt, setMeasureAt] = useState(0)
+  const [hoverPart, setHoverPart] = useState<Part | null>(null)
   // 画像の版の枠の中で、大きさが変わっても同じ所に残す点（最後に押した電球か、置く所。画像の高さに対する割合）
   const keepY = useRef<number | null>(null)
   // 電球を押すと、そのカードが開き、もう一度押すと、しまう
@@ -270,6 +276,18 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     }
     const home = addButton.current?.getBoundingClientRect()
     setCarry({ from: home ? [home.left + home.width / 2, home.top + home.height / 2] : [event.clientX, event.clientY], to: [event.clientX, event.clientY], point })
+  }
+  // 置く状態になって、HTML が最初の状態で読み終わったら、部品の地図を測ってもらう。置く状態が終わったら、地図も枠も捨てる
+  useEffect(() => {
+    setPartsLayout(null)
+    setHoverPart(null)
+    if (adding && ready && htmlWidth) setMeasureAt((now) => now + 1)
+  }, [adding, ready, htmlWidth])
+  // マウスで指した所の部品（押した時に結び付く物と同じ。重なる部品のうち、いちばん小さい物）。マウスの無い端末では、出さない
+  function hoverScreen(event: MouseEvent<HTMLDivElement>) {
+    if (!adding || draft || carry || putting || !partsLayout || !layer.current || !window.matchMedia?.('(hover: hover)').matches) return setHoverPart(null)
+    const part = anchorPart(partsLayout, [bulbLine(pointOn(event.clientX, event.clientY, layer.current.getBoundingClientRect()))])
+    setHoverPart((now) => (now && part && now.x === part.x && now.y === part.y && now.w === part.w && now.h === part.h && now.tag === part.tag && now.text === part.text ? now : part))
   }
   // 運ぶ動き。運び終えたら、電球と、一言を書くカードを出す
   useEffect(() => {
@@ -566,6 +584,18 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
       ))}
+      {adding && !draft && !carry && hoverPart && partsLayout && (
+        <span
+          className={styles.partFrame}
+          data-part="part-frame"
+          style={{
+            left: `${(hoverPart.x / partsLayout.width) * 100}%`,
+            top: `${(hoverPart.y / partsLayout.height) * 100}%`,
+            width: `${(hoverPart.w / partsLayout.width) * 100}%`,
+            height: `${(hoverPart.h / partsLayout.height) * 100}%`,
+          }}
+        />
+      )}
       {draft && !carry && (
         <span className={`${styles.bulb} ${styles.draftBulb}`} style={{ left: `${draft.point[0]}%`, top: `${draft.point[1]}%` }} data-part="draft-bulb">
           <Bulb lit={false} />
@@ -682,6 +712,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
               role="group"
               aria-label={latest ? `画面（${latest.fileName}）` : '画面'}
               onClick={pressScreen}
+              onMouseMove={hoverScreen}
+              onMouseLeave={() => setHoverPart(null)}
             >
               {latest && htmlWidth && (
                 <VersionHtml
@@ -696,6 +728,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                   layerRef={layer}
                   onMove={move}
                   onPress={touchHtml}
+                  measureAt={measureAt}
+                  onMeasured={setPartsLayout}
                 >
                   {overlay}
                 </VersionHtml>

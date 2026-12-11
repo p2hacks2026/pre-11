@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_PARTS, MAX_PART_TEXT } from '../../shared/layout.ts'
-import { FRAME_MESSAGE, MAX_HTML_HEIGHT, htmlParts, readFrameReport, readLayoutReport, scrollOrder } from './html-frame.ts'
+import { FRAME_MESSAGE, MAX_HTML_HEIGHT, htmlParts, isMeasured, measureOrder, readFrameReport, readLayoutReport, scrollOrder } from './html-frame.ts'
 
 // 決まり「描くと触る」「線と画面の位置」: 縦に長い HTML は枠の中で送り、線と印を中身と一緒に動かす。
 
@@ -25,9 +25,10 @@ describe('HTML に、やり取りのスクリプトを足す', () => {
     }
   })
 
-  it('部品の地図を測るのは、測る枠（withSurvey）だけ。版を出す枠では測らない', () => {
-    expect(String(htmlParts(bytes('a'))[1])).not.toContain('survey')
-    expect(String(htmlParts(bytes('a'), true)[1])).toContain('survey()')
+  it('開き終えた時に部品の地図を測るのは、測る枠（withSurvey）だけ。版を出す枠は、外から言われた時だけ測る', () => {
+    expect(String(htmlParts(bytes('a'))[1])).not.toContain('m.parts=survey()')
+    expect(String(htmlParts(bytes('a'), true)[1])).toContain('m.parts=survey()')
+    expect(String(htmlParts(bytes('a'))[1])).toContain('m.measure===true')
   })
 
   it('UTF-16 の HTML には、足さない', () => {
@@ -189,5 +190,15 @@ describe('開き終えた時の知らせから、部品の地図を読む（read
     expect(readLayoutReport({ ...report, parts: [{ tag: 'button', text: '送る', x: 'a', y: 2, w: 3, h: 4 }] }, 375, 812)).toBeNull()
     expect(readLayoutReport({ ...report, parts: 'x' }, 375, 812)).toBeNull()
     expect(readLayoutReport({ ...report, kind: 'other' }, 375, 812)).toBeNull()
+  })
+})
+
+describe('部品の地図を測る知らせ（決まり「部品の枠と透ける電球」）', () => {
+  it('言い付けは measure、返事は measured の印が付く', () => {
+    expect(measureOrder()).toEqual({ kind: FRAME_MESSAGE, measure: true })
+    expect(isMeasured({ kind: FRAME_MESSAGE, measured: true, scroll: 0, parts: [] })).toBe(true)
+    expect(isMeasured({ kind: FRAME_MESSAGE, scroll: 0 })).toBe(false)
+    expect(isMeasured({ kind: 'other', measured: true })).toBe(false)
+    expect(isMeasured(null)).toBe(false)
   })
 })
