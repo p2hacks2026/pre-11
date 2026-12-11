@@ -22,7 +22,7 @@ import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice } from './review-notices.ts'
-import { type ImageSize, screenStyleOf } from './roomy-screen.ts'
+import { type ImageSize, keptScroll, screenStyleOf } from './roomy-screen.ts'
 import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
 import { solveMessages } from './review-solve.ts'
@@ -148,14 +148,20 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [openCards, setOpenCards] = useState<ReadonlySet<number>>(() => new Set())
   const openCard = (number: number) => setOpenCards((now) => new Set(now).add(number))
   function openAll() {
+    keepY.current = null
     setOpenCards(new Set(bulbs.map(({ notice }) => notice.number)))
   }
   function closeAll() {
+    keepY.current = null
     setOpenCards(new Set())
     setHot(null)
   }
+  // 画像の版の枠の中で、大きさが変わっても同じ所に残す点（最後に押した電球か、置く所。画像の高さに対する割合）
+  const keepY = useRef<number | null>(null)
   // 電球を押すと、そのカードが開き、もう一度押すと、しまう
   function pressBulb(number: number) {
+    const pressed = bulbs.find((one) => one.notice.number === number)
+    keepY.current = pressed ? pressed.point[1] / 100 : null
     if (openCards.has(number)) {
       setOpenCards((now) => new Set([...now].filter((one) => one !== number)))
       setHot((now) => (now === number ? null : now))
@@ -164,13 +170,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     openCard(number)
     setHot(number)
     // 開いた後の並びになってから、そのカードが見える位置に出る（幅が狭い時は、画面の下のカードへ送る）
-    requestAnimationFrame(() => {
-      const box = work.current?.querySelector<HTMLElement>('[data-part="screen"]')
-      const bulb = work.current?.querySelector<HTMLElement>(`[data-part="bulb"][data-notice="${number}"]`)
-      // 画像の版は、枠が小さくなると、押した電球が枠の外へ出ることがあるので、枠の中だけを送る
-      if (!htmlWidth && box && bulb && (bulb.offsetTop < box.scrollTop || bulb.offsetTop > box.scrollTop + box.clientHeight)) box.scrollTop = bulb.offsetTop - box.clientHeight / 2
-      work.current?.querySelector(`[data-part="card"][data-notice="${number}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
-    })
+    requestAnimationFrame(() => work.current?.querySelector(`[data-part="card"][data-notice="${number}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }))
   }
   // HTML の版で、カードを押した時に見せる電球の所（中身の高さの割合）
   const [reveal, setReveal] = useState<{ y: number; at: number } | null>(null)
@@ -232,6 +232,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   function pressScreen(event: MouseEvent<HTMLDivElement>) {
     if (!adding || carry || putting || !ready || !layer.current) return
     const point = pointOn(event.clientX, event.clientY, layer.current.getBoundingClientRect())
+    keepY.current = point[1] / 100
     if (draft) {
       setDraft({ ...draft, point })
       return
@@ -444,6 +445,37 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       </li>
     )
   }
+
+  // 画像の版は、枠の幅が変わると、画像の高さも変わる（カードの開け閉め、置く途中、ウインドウの大きさ）。
+  // 枠の中の送り位置を合わせて、見ていた所と電球が、枠の外へ出ないようにする
+  useEffect(() => {
+    const canvas = layer.current
+    const box = canvas?.parentElement
+    if (htmlWidth || !canvas || !box) return
+    let height = canvas.offsetHeight
+    let top = box.scrollTop
+    let view = box.clientHeight
+    // 大きさが変わった事で動いた分は、覚えない
+    const note = () => {
+      if (canvas.offsetHeight !== height) return
+      top = box.scrollTop
+      view = box.clientHeight
+    }
+    const resized = new ResizeObserver(() => {
+      const now = canvas.offsetHeight
+      if (!now || now === height) return
+      if (height) box.scrollTop = keptScroll(top, view, height, now, keepY.current)
+      height = now
+      top = box.scrollTop
+      view = box.clientHeight
+    })
+    box.addEventListener('scroll', note)
+    resized.observe(canvas)
+    return () => {
+      box.removeEventListener('scroll', note)
+      resized.disconnect()
+    }
+  }, [htmlWidth])
 
   // HTML が別のファイルへ移ろうとした時（決まり「リンクで移る」）。同じ名前のタブがあれば替え、無ければ文を出す。
   // 「気づきを追加」を押している間と、気づきの詳細や解決を重ねている間は、何もしない

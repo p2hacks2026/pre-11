@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Notice, Place, Version } from '../api/places.ts'
-import { screenStyleOf } from './roomy-screen.ts'
+import { keptScroll, screenStyleOf } from './roomy-screen.ts'
 import { ReviewView } from './ReviewPage.tsx'
 
 // 画面の枠の大きさと、カードを開く・しまう（決まり「レビューの場の並び」「気づきのカード」）。
@@ -28,6 +28,23 @@ describe('画面の元の幅と割合（screenStyleOf）', () => {
     expect(screenStyleOf(undefined, { src: '/a', width: 0, height: 600 }, '/a')).toBeUndefined()
     expect(screenStyleOf(undefined, { src: '/a', width: 1200, height: 0 }, '/a')).toBeUndefined()
     expect(screenStyleOf(undefined, { src: '/a', width: 0, height: 0 }, '/a')).toBeUndefined()
+  })
+})
+
+describe('画像の大きさが変わった時の、枠の中の送り位置（keptScroll）', () => {
+  it('残す点は、枠の中の同じ高さに残る（縮む時も、広がる時も）', () => {
+    // 高さ 2000 の画像の 1200 の点が、枠の上から 400 に見えている
+    expect(keptScroll(800, 600, 2000, 1000, 0.6)).toBe(200)
+    expect(keptScroll(200, 600, 1000, 2000, 0.6)).toBe(800)
+  })
+
+  it('残す点が無いか、見えていない時は、真ん中に見ていた所を残す', () => {
+    expect(keptScroll(700, 600, 2000, 1000, null)).toBe(200)
+    expect(keptScroll(700, 600, 2000, 1000, 0.05)).toBe(200)
+  })
+
+  it('いちばん上を見ていた時は、いちばん上のまま', () => {
+    expect(keptScroll(0, 400, 400, 2400, null)).toBe(0)
   })
 })
 
