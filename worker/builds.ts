@@ -54,6 +54,9 @@ type Build = {
   created_at: string
 }
 
+/** 版の出どころ。commit は、Web のアプリの版だけに入る、組み立てたコミット */
+export type VersionSource = CheckedSource & { commit?: string }
+
 const buildToken = (env: Env) => (env as BuildEnv).GITHUB_BUILD_TOKEN?.trim() || null
 const isOpen = (status: Status) => status === 'queued' || status === 'running'
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
@@ -372,7 +375,7 @@ async function removeOld(env: Env): Promise<void> {
  * 組み立てが済んでいて、X-Github-* のリポジトリ・ブランチ・フォルダが組み立てと同じで、送られたファイルが HTML で、大きさが同じ時だけ、認める。
  * 中身が同じかは、R2 へ流しながら、印（sha）で比べる（matchSource）。違う時は、400 と bad_build
  */
-export async function checkBuild(request: Request, env: Env, upload: { size: number; contentType: string }): Promise<CheckedSource | Response> {
+export async function checkBuild(request: Request, env: Env, upload: { size: number; contentType: string }): Promise<VersionSource | Response> {
   const id = request.headers.get('X-Github-Build') ?? ''
   const source = namedSource(request)
   if (!BUILD_ID.test(id) || !source || upload.contentType !== HTML_TYPE) return refuse(400, 'bad_build')

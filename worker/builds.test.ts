@@ -320,14 +320,14 @@ describe('組み立てを断る', () => {
 })
 
 describe('組み立てた HTML で、場と版を作る', () => {
-  it('同じ HTML なら場ができ、版に組み立てたコミットが残る', async () => {
+  it('同じ HTML なら場ができ、版の出どころに webApp が付く（Kotlin のフォルダと見分ける）', async () => {
     const github = stubGithub()
     const { env } = setup()
     const id = await built(env, github)
     const made = await send(env, '/api/places', HTML, from(id))
     expect(made.status).toBe(201)
     const place = (await (await handle(new Request(`https://tool.test/api/places/${made.body.placeId}`), env)).json()) as { versions: { github?: object }[] }
-    expect(place.versions[0].github).toEqual({ ...WANTED, commit: 'a'.repeat(40) })
+    expect(place.versions[0].github).toEqual({ ...WANTED, webApp: true })
   })
 
   it('違う HTML・違う出どころ・知らない番号は 400 で、場もファイルもできない', async () => {

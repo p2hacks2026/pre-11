@@ -5,9 +5,9 @@ import { historyStatement, historyStatementIfVersion } from './history.ts'
 import { isDiscordWebhook } from '../shared/discord.ts'
 import { normalizePassword } from '../shared/password.ts'
 import { notifyDiscord } from './discord.ts'
-import { type CheckedSource, checkSource, matchSource, namedSource } from './github-files.ts'
+import { checkSource, matchSource, namedSource } from './github-files.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse, withLength } from './requests.ts'
-import { checkBuild } from './builds.ts'
+import { type VersionSource, checkBuild } from './builds.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
 
@@ -178,7 +178,7 @@ async function putUpload(env: Env, key: string, upload: Upload): Promise<Respons
 const VERSION_COLUMNS = 'kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout, github_repo, github_branch, github_path, github_sha, github_commit'
 
 /** 版の表に入れる値（場の番号と版の番号の後ろ）。source は、GitHub から取り込んだ版の出どころ（端末のファイルは null） */
-function versionValues(upload: Upload, key: string, now: string, layout: Layout | null, source: CheckedSource | null = null) {
+function versionValues(upload: Upload, key: string, now: string, layout: Layout | null, source: VersionSource | null = null) {
   return [
     upload.isHtml ? 'html' : 'image',
     upload.contentType,
@@ -216,7 +216,7 @@ async function readFromPlace(request: Request, env: Env): Promise<FromPlace | nu
  * 添えられた出どころを確かめる。X-Github-Build（組み立ての頼んだ番号）がある時は、Web のアプリの版なので、
  * 組み立ての結果と比べる（決まり「Web のアプリの組み立て」）。無い時は、GitHub のファイルか Kotlin
  */
-function checkNamedSource(request: Request, env: Env, upload: Upload) {
+function checkNamedSource(request: Request, env: Env, upload: Upload): Promise<VersionSource | null | Response> {
   return request.headers.get('X-Github-Build') === null ? checkSource(request, env, upload) : checkBuild(request, env, upload)
 }
 
@@ -297,7 +297,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
  * Kotlin（まとめた HTML が版になる）は、ここでは比べられないので、前の版の印（previousSha）を返し、呼ぶ側が、置いた中身の印と比べる。
  * Web のアプリの版は、組み立ての結果（X-Github-Build）でしか足せない（無い時は、400 と bad_build）。組み立てたコミットが前と同じ時も unchanged
  */
-async function checkLatestSource(placeId: string, request: Request, env: Env, upload: Upload): Promise<(CheckedSource & { previousSha: string }) | null | Response> {
+async function checkLatestSource(placeId: string, request: Request, env: Env, upload: Upload): Promise<(VersionSource & { previousSha: string }) | null | Response> {
   const named = namedSource(request)
   if (!named) return null
   // GitHub へ確かめに行く前に、この場の出どころかを見る（ほかの出どころを添えた送りで、GitHub を読みに行かないように）
@@ -519,7 +519,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
       ...(version.html_width ? { htmlWidth: version.html_width } : {}),
       // GitHub から取り込んだ版だけに付く（決まり「版の出どころ」）。取り込んだ時刻は createdAt
       ...(version.github_repo && version.github_branch && version.github_path
-        ? { github: { repo: version.github_repo, branch: version.github_branch, path: version.github_path, ...(version.github_commit ? { commit: version.github_commit } : {}) } }
+        ? { github: { repo: version.github_repo, branch: version.github_branch, path: version.github_path, ...(version.github_commit ? { webApp: true } : {}) } }
         : {}),
     })),
     notices,
