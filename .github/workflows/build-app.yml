@@ -1,0 +1,118 @@
+# 公開のリポジトリの Web のアプリ（React など）を、HTML 1つにする（決まり「Web のアプリの組み立て」）。
+# この道具（Worker の worker/builds.ts）が動かし、できた成果物（artifact）を、Worker の側から取りに来る。
+# 知らない人のコードが動くので、権限も鍵も持たせない。置き場所の URL も鍵も、ここには書かない。Actions のキャッシュは使わない。
+name: build-app
+# Worker は、この名前で実行を探す
+run-name: build ${{ inputs.build_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: 頼んだ番号（小文字と数字 16 字）
+        required: true
+        type: string
+      repo:
+        description: 公開のリポジトリ（持ち主/名前）
+        required: true
+        type: string
+      commit:
+        description: コミット（40 桁の16進）
+        required: true
+        type: string
+      path:
+        description: アプリのフォルダ（終わりが /。いちばん上は /）
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUILD_ID: ${{ inputs.build_id }}
+      APP_REPO: ${{ inputs.repo }}
+      APP_COMMIT: ${{ inputs.commit }}
+      APP_PATH: ${{ inputs.path }}
+    steps:
+      # 入力は、命令の中に埋めず、env から読む
+      - name: 入力の形を確かめる
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_ID" =~ ^[a-z0-9]{16}$ ]]
+          [[ "$APP_REPO" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$ ]]
+          [[ "${APP_REPO#*/}" != "." && "${APP_REPO#*/}" != ".." ]]
+          [[ "$APP_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$APP_PATH" != "/" ]]; then
+            [[ "$APP_PATH" == */ && "$APP_PATH" != /* && "$APP_PATH" != *//* && "$APP_PATH" != *[[:cntrl:]]* ]]
+            [[ "/$APP_PATH" != */./* && "/$APP_PATH" != */../* ]]
+          fi
+      - uses: actions/checkout@v7
+        with:
+          path: tool
+          sparse-checkout: templates/screens
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repo }}
+          ref: ${{ inputs.commit }}
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # npm run build は動かさない。アプリの Vite で、型（single-html.mjs）が組み立てる
+      - name: 依存物を入れて、HTML 1つにする
+        env:
+          START_URL: /
+          BUILD_DIR: ''
+          NO_COLOR: '1'
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+          # yarn 2 以上でも、node_modules を作る（型が、アプリの Vite を探せるように）
+          YARN_NODE_LINKER: node-modules
+        run: |
+          set -euo pipefail
+          {
+            cd "app/$APP_PATH"
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund
+            elif [ -f pnpm-lock.yaml ]; then
+              corepack enable
+              # 新しい pnpm は、依存の組み立てのスクリプトを飛ばすと失敗にするので、止める
+              pnpm install --config.strict-dep-builds=false
+            elif [ -f yarn.lock ]; then
+              corepack enable
+              yarn install
+            else
+              npm install --no-audit --no-fund
+            fi
+            node "$GITHUB_WORKSPACE/tool/templates/screens/single-html.mjs" . "$RUNNER_TEMP/out/app.html"
+          } 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: html
+          path: ${{ runner.temp }}/out/app.html
+          if-no-files-found: error
+          retention-days: 1
+      # 失敗した時は、記録の終わりの方を残す（画面に出る）。呼び出しの順や、Node の中の行は、読んでも分からないので除く
+      - name: 記録の終わりの方を残す
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/log"
+          node -e '
+            const fs = require("fs")
+            let text = ""
+            try { text = fs.readFileSync(process.argv[1], "utf8") } catch {}
+            const noise = /^\s+at |^Node\.js v|^node:internal|triggerUncaughtException|^\s*\^+$|^\s*errors: \[|^\s*\}$/
+            const lines = text.replace(/\x1b\[[0-9;]*m/g, "").split("\n").filter((line) => line.trim() && !noise.test(line))
+            fs.writeFileSync(process.argv[2], [...lines.join("\n")].slice(-300).join(""))
+          ' "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/log/log.txt"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: log
+          path: ${{ runner.temp }}/log/log.txt
+          retention-days: 1
