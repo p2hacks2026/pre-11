@@ -1,5 +1,6 @@
-import { type PointerEvent, useRef, useState } from 'react'
+import { type PointerEvent, useEffect, useId, useRef, useState } from 'react'
 import type { Line } from '../../shared/notices.ts'
+import { isTypingField, isUndoKey } from './keys.ts'
 import { type DrawEvent, type Drawing, draw, noDrawing, toPoint } from './review-lines.ts'
 import {
   type MemoTool,
@@ -7,9 +8,13 @@ import {
   afterPostFailed,
   afterPosted,
   firstMemoTool,
+  forgetDrawn,
+  isLastDrawn,
+  markDrawn,
   memoColors,
   penOf,
   postFailedMessage,
+  undoLine,
   viewPoints,
   viewWidth,
   withMemoColor,
@@ -18,6 +23,7 @@ import styles from './mini-memo.module.css'
 
 // 決まり「ミニメモ」: カードの「かく」を押すと、カードの下に出る、絵を描く所。気づき1つに1つ。誰でも描き足せる。
 // なぞると、選んだ色で線が出る。消しゴムは、紙の色の太い線を足す。「のせる」で、描いた線が、みんなのミニメモに足される。
+// 「もどす」と ⌘／Ctrl＋Z は、のせる前の線を1本ずつ消す。「とじる」で閉じると、のせる前の線は消える（部品ごと無くなる）。
 // 足した線は、消せない。横4・縦3の四角。点は、ミニメモの左上からの、幅と高さの割合で持つ（どの端末でも、同じ形で出る）。
 
 /** ミニメモの絵（描いた線の全部）。カードの「ひろげる」と、解決した後の詳細でも、これで出す */
@@ -53,12 +59,17 @@ type Props = {
   sketch: Line[]
   /** 「のせる」を押した時。描いた線を送る。断られた時は、理由の語を持ったエラーを投げる（200本を超える時は memo_full） */
   onPost: (lines: Line[]) => Promise<void>
+  /** 「とじる」を押した時 */
+  onClose: () => void
 }
 
-export default function MiniMemo({ number, sketch, onPost }: Props) {
+export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   const [tool, setTool] = useState<MemoTool>(firstMemoTool)
   const [drawing, setDrawing] = useState<Drawing>(noDrawing)
-  const [posting, setPosting] = useState(false)
+  // 送っている途中の線（無い時は空）
+  const [sending, setSending] = useState<Line[]>([])
+  const posting = sending.length > 0
+  const id = useId()
   const [message, setMessage] = useState('')
   // なぞっている間は、描画のたびに作り直さず、今の状態から次を決める（描いた線を変える時は、いつも、ここと drawing の両方を変える）
   const latest = useRef(drawing)
@@ -66,12 +77,30 @@ export default function MiniMemo({ number, sketch, onPost }: Props) {
   function send(event: DrawEvent) {
     const next = draw(latest.current, event)
     if (next === latest.current) return
+    if (next.lines.length > latest.current.lines.length) markDrawn(id)
+    change(next)
+  }
+  function change(next: Drawing) {
     latest.current = next
     setDrawing(next)
   }
+  const undo = () => change(undoLine(latest.current, sending))
+  useEffect(() => () => forgetDrawn(id), [id])
+  // ⌘／Ctrl＋Z（字を打つ欄の中では、字を戻すキーのまま）
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isUndoKey(event) || isTypingField(event.target) || !isLastDrawn(id)) return
+      event.preventDefault()
+      undo()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
   const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
   const handlers = {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      // 指やペンでは、字を打つ欄から離れないことがあるので、離す（描いた後の ⌘／Ctrl＋Z が、ミニメモに効くように）
+      if (isTypingField(document.activeElement)) (document.activeElement as HTMLElement).blur()
       send({ type: 'down', pointerId: event.pointerId, point: pointOf(event), pen: penOf(tool), canDraw: true, mainButton: event.button === 0, onMark: false })
       try {
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -88,21 +117,17 @@ export default function MiniMemo({ number, sketch, onPost }: Props) {
   async function post() {
     const sent = latest.current.lines
     if (sent.length === 0 || posting) return
-    setPosting(true)
+    setSending(sent)
     setMessage('')
     try {
       await onPost(sent)
-      const next = afterPosted(latest.current, sent)
-      latest.current = next
-      setDrawing(next)
+      change(afterPosted(latest.current, sent))
     } catch (error) {
       const reason = error instanceof Error ? error.message : ''
-      const next = afterPostFailed(latest.current, sent, reason)
-      latest.current = next
-      setDrawing(next)
+      change(afterPostFailed(latest.current, sent, reason))
       setMessage(postFailedMessage(reason))
     } finally {
-      setPosting(false)
+      setSending([])
     }
   }
 
@@ -133,9 +158,17 @@ export default function MiniMemo({ number, sketch, onPost }: Props) {
         <button type="button" className={styles.eraser} aria-pressed={tool.kind === 'eraser'} data-part="memo-eraser" onClick={() => setTool({ kind: 'eraser' })}>
           消しゴム
         </button>
-        <button type="button" className={styles.post} data-part="memo-post" disabled={posting || drawing.lines.length === 0} onClick={post}>
-          のせる
-        </button>
+        <div className={styles.actions}>
+          <button type="button" className={styles.undo} data-part="memo-undo" disabled={undoLine(drawing, sending) === drawing} onClick={undo}>
+            もどす
+          </button>
+          <button type="button" className={styles.post} data-part="memo-post" disabled={posting || drawing.lines.length === 0} onClick={post}>
+            のせる
+          </button>
+          <button type="button" className={styles.close} data-part="memo-close" onClick={onClose}>
+            とじる
+          </button>
+        </div>
       </div>
       <p className={styles.message} role="alert" data-part="memo-message">
         {message}

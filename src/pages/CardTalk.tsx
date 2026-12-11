@@ -3,10 +3,11 @@ import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { hasBanged, latestReplyLine, replyText } from './card-talk.ts'
 import styles from './card-talk.module.css'
+import { isSendKey } from './keys.ts'
 import { MemoPicture } from './MiniMemo.tsx'
 import type { CardTalk } from './use-card-talk.ts'
 
-// カードの「たしかに」「へんしん」「ひろげる」の部品（決まり「気づきのカード」）。
+// カードの「たしかに」「返信」「ひろげる」の部品（決まり「気づきのカード」）。
 // レビューの場の card() が、本文の下（CardTalkBody）、ボタンの並び（BangButton、ReplyButton、OpenButton）、並びの下（CardReplyForm）に置く。
 
 type Props = { notice: Notice; talk: CardTalk }
@@ -22,11 +23,11 @@ export function BangButton({ notice, talk, disabled }: ButtonProps) {
   )
 }
 
-/** 「へんしん」と返信の数 */
+/** 「返信」と返信の数 */
 export function ReplyButton({ notice, talk, disabled }: ButtonProps) {
   return (
     <button type="button" className={styles.tool} data-part="card-reply" aria-expanded={talk.isReplying(notice.number)} disabled={disabled} onClick={() => talk.toggleReplying(notice.number)}>
-      へんしん <b data-part="card-reply-count">{notice.answers.length}</b>
+      返信 <b data-part="card-reply-count">{notice.answers.length}</b>
     </button>
   )
 }
@@ -74,7 +75,7 @@ export function CardTalkBody({ notice, talk }: Props) {
   )
 }
 
-/** ボタンの並びの下。文と、「へんしん」を押した時の、返信を書く欄と「そうしん」 */
+/** ボタンの並びの下。文と、「返信」を押した時の、返信を書く欄と「送信」 */
 export function CardReplyForm({ notice, talk }: Props) {
   const message = talk.message(notice.number)
   const replying = talk.isReplying(notice.number)
@@ -105,9 +106,15 @@ export function CardReplyForm({ notice, talk }: Props) {
             readOnly={busy}
             autoFocus
             onChange={(event) => talk.write(notice.number, event.target.value)}
+            onKeyDown={(event) => {
+              // ⌘／Ctrl＋Enter は「送信」と同じ（決まり「一言」）
+              if (!isSendKey(event.nativeEvent)) return
+              event.preventDefault()
+              void talk.reply(notice)
+            }}
           />
           <button type="submit" className={styles.send} data-part="reply-send" disabled={busy}>
-            そうしん
+            送信
           </button>
         </form>
       )}

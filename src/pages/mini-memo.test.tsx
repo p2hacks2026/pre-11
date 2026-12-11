@@ -7,10 +7,14 @@ import {
   afterPostFailed,
   afterPosted,
   firstMemoTool,
+  forgetDrawn,
+  isLastDrawn,
+  markDrawn,
   memoColors,
   newerSketch,
   penOf,
   postFailedMessage,
+  undoLine,
   viewPoints,
   viewWidth,
   withMemoColor,
@@ -86,12 +90,43 @@ describe('「のせる」の後', () => {
   })
 })
 
+describe('「もどす」', () => {
+  const [a, b] = [line('#212121'), line('#e53935')]
+
+  it('のせる前の線を、最後の1本ずつ消す。線が無い時は、何も変えない', () => {
+    const one = undoLine({ lines: [a, b], stroke: null }, [])
+    expect(one.lines).toEqual([a])
+    expect(undoLine(one, []).lines).toEqual([])
+    expect(undoLine(noDrawing, [])).toBe(noDrawing)
+  })
+
+  it('送っている途中の線は、消さない（送っている間に描いた線は、戻せる）', () => {
+    const drawing = { lines: [a, b], stroke: null }
+    expect(undoLine(drawing, [a]).lines).toEqual([a])
+    expect(undoLine(drawing, [a, b])).toBe(drawing)
+  })
+
+  it('ミニメモが2つ以上開いている時は、最後に描いた方。閉じると、その前に描いた方', () => {
+    markDrawn('一')
+    markDrawn('二')
+    expect([isLastDrawn('一'), isLastDrawn('二')]).toEqual([false, true])
+    markDrawn('一')
+    expect(isLastDrawn('一')).toBe(true)
+    forgetDrawn('一')
+    expect(isLastDrawn('二')).toBe(true)
+    forgetDrawn('二')
+    expect(isLastDrawn('二')).toBe(false)
+  })
+})
+
 describe('ミニメモの見た目（MiniMemo）', () => {
-  it('今の絵と、色5つ、消しゴム、「のせる」が出る。線を消すボタンは無い', () => {
-    const html = renderToString(<MiniMemo number={3} sketch={[line('#1e88e5')]} onPost={async () => {}} />)
+  it('今の絵と、色5つ、消しゴム、「もどす」「のせる」「とじる」が出る。のせた線を消すボタンは無い', () => {
+    const html = renderToString(<MiniMemo number={3} sketch={[line('#1e88e5')]} onPost={async () => {}} onClose={() => {}} />)
     expect(html.split('data-part="memo-color"').length - 1).toBe(5)
     expect(html).toContain('消しゴム')
-    expect(html).toContain('のせる')
+    expect(html.replace(/<[^>]*>/g, '')).toContain('もどすのせるとじる')
+    // 描く前は、「もどす」は押せない（のせた線は、戻せない）
+    expect(html).toMatch(/data-part="memo-undo" disabled=""/)
     expect(html.split('data-part="memo-line"').length - 1).toBe(1)
     expect(html).not.toMatch(/消す|元に戻す|1つ戻す|クリア/)
     expect(noDrawing.lines).toEqual([])

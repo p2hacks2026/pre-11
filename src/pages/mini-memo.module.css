@@ -50,7 +50,9 @@
 }
 
 .eraser,
-.post {
+.undo,
+.post,
+.close {
   min-height: 36px;
   padding: 0 8px;
   border: 0;
@@ -60,12 +62,19 @@
   font: inherit;
 }
 
-.post {
+/* 「もどす」「のせる」「とじる」は、右にまとめる（入りきらない時は、次の行） */
+.actions {
+  display: flex;
+  gap: 8px;
   margin-left: auto;
+}
+
+.post {
   background: #ffe933;
   font-weight: 600;
 }
 
+.undo:disabled,
 .post:disabled {
   opacity: 0.5;
 }

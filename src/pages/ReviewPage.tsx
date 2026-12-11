@@ -333,8 +333,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     reload()
   }
 
-  // ミニメモ（決まり「ミニメモ」）。openMemos は、一度「かく」を押したカード（true なら出ている）。
-  // 閉じても、部品は残して隠すだけにする（まだ「のせる」を押していない線が、消えないように）
+  // ミニメモ（決まり「ミニメモ」）。openMemos は、ミニメモを出しているカード。
+  // 閉じると、部品ごと無くす（まだ「のせる」を押していない線は、足されずに消える）
   const [openMemos, setOpenMemos] = useState<Record<number, boolean>>({})
   function toggleMemo(number: number) {
     setHot(number)
@@ -393,7 +393,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} />
-        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「へんしん」「かく」「ひろげる」「取り組む」「解決」。「解決」は右の端 */}
+        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は右の端 */}
         <div className={styles.cardTools} data-part="card-tools">
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />
           <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
@@ -409,10 +409,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </button>
         </div>
         <CardReplyForm notice={notice} talk={talk} />
-        {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度押すと、隠れる */}
-        {openMemos[notice.number] !== undefined && (
-          <div className={styles.cardMemo} hidden={!openMemos[notice.number]}>
-            <MiniMemo number={notice.number} sketch={notice.sketch ?? []} onPost={(lines) => postMemo(notice.number, lines)} />
+        {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度「かく」か、「とじる」で閉じる */}
+        {openMemos[notice.number] && (
+          <div className={styles.cardMemo}>
+            <MiniMemo number={notice.number} sketch={notice.sketch ?? []} onPost={(lines) => postMemo(notice.number, lines)} onClose={() => toggleMemo(notice.number)} />
           </div>
         )}
       </li>
