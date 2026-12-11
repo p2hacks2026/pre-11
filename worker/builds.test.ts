@@ -55,11 +55,13 @@ type Fake = {
   run: { status: string; conclusion: string | null } | null
   html: string
   log: string
+  /** 組み立て用のリポジトリ */
+  host: string
 }
 
 /** GitHub の代わり */
 function stubGithub(over: Partial<Fake> = {}) {
-  const fake: Fake = { commit: 'a'.repeat(40), refs: 200, files: ['package.json', 'index.html'], dispatch: 204, run: null, html: HTML, log: '', ...over }
+  const fake: Fake = { commit: 'a'.repeat(40), refs: 200, files: ['package.json', 'index.html'], dispatch: 204, run: null, html: HTML, log: '', host: 'p2hacks2026/pre-11', ...over }
   const dispatched: { build_id: string; repo: string; commit: string; path: string }[] = []
   const calls: { url: string; authorization: string | null }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -73,7 +75,7 @@ function stubGithub(over: Partial<Fake> = {}) {
     if (url.startsWith('https://raw.githubusercontent.com/')) {
       return new Response(null, { status: fake.files.some((file) => url.endsWith(`/${fake.commit}/${file}`)) ? 200 : 404 })
     }
-    const api = url.replace('https://api.github.com/repos/p2hacks2026/pre-11/actions', '')
+    const api = url.replace(`https://api.github.com/repos/${fake.host}/actions`, '')
     if (api === '/workflows/build-app.yml/dispatches') {
       if (fake.dispatch < 300) dispatched.push((JSON.parse(String(init.body)) as { inputs: (typeof dispatched)[number] }).inputs)
       return new Response(fake.dispatch === 204 ? null : '{}', { status: fake.dispatch })
@@ -244,6 +246,46 @@ describe('組み立てを頼んで、受け取る', () => {
     await ask(env)
     expect(DB.rows('SELECT id FROM builds')).not.toContainEqual({ id: old })
     expect(FILES.files.has(`builds/${old}.html`)).toBe(false)
+  })
+})
+
+describe('組み立て用のリポジトリ（GITHUB_BUILD_REPO）', () => {
+  const actionsCalls = (calls: { url: string }[]) => calls.map((call) => call.url).filter((url) => url.includes('/actions/'))
+
+  it('設定がある時は、頼む・様子を聞く・成果物を取るのが、全部そのリポジトリ', async () => {
+    const github = stubGithub({ host: 'someone/app-build' })
+    const base = setup()
+    const env = { ...base.env, GITHUB_BUILD_REPO: ' someone/app-build\n' } as Env
+    const id = await built(env, github)
+    // 2回目は、覚えた実行の番号で聞く
+    github.fake.commit = 'b'.repeat(40)
+    github.fake.run = { status: 'in_progress', conclusion: null }
+    const second = (await ask(env)).body.buildId
+    await poll(env, second)
+    await poll(env, second)
+    const urls = actionsCalls(github.calls)
+    expect(urls.every((url) => url.startsWith('https://api.github.com/repos/someone/app-build/actions/'))).toBe(true)
+    for (const part of ['/dispatches', '/runs?', '/runs/2', '/artifacts/1/zip']) expect(urls.some((url) => url.includes(part)), part).toBe(true)
+    expect((await poll(env, id)).status).toBe('done')
+  })
+
+  it('設定が無い時と、形が違う時は、この道具のリポジトリ', async () => {
+    for (const named of [undefined, '', 'app-build', 'a/b/c', 'o/..', 'https://github.com/o/r', 'o/r?x=1']) {
+      const github = stubGithub()
+      const base = setup()
+      const env = { ...base.env, GITHUB_BUILD_REPO: named } as Env
+      expect((await ask(env)).status, String(named)).toBe(200)
+      expect(actionsCalls(github.calls), String(named)).toEqual(['https://api.github.com/repos/p2hacks2026/pre-11/actions/workflows/build-app.yml/dispatches'])
+    }
+  })
+
+  it('組み立ての設定は、写して置くだけで動く（型は、この道具のリポジトリの main から読む）', () => {
+    const text = readFileSync('.github/workflows/build-app.yml', 'utf8').replaceAll('\r\n', '\n')
+    expect(text).toContain('repository: p2hacks2026/pre-11\n          ref: main\n          path: tool\n')
+    // 置いたリポジトリの中身には、頼らない
+    expect(text).not.toMatch(/uses: \.\/|github\.repository|github\.sha|vars\./)
+    expect(text.split('actions/checkout@').length - 1).toBe(2)
+    expect(text.split('\n          repository: ').length - 1).toBe(2)
   })
 })
 

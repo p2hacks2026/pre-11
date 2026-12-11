@@ -6,14 +6,14 @@ import { blobSha, publicWebApp } from './github-public.ts'
 import { refuse, withLength } from './requests.ts'
 import { unzipEntry } from './unzip.ts'
 
-// 決まり「Web のアプリの組み立て」。公開のリポジトリの Web のアプリを、この道具のリポジトリの GitHub Actions
+// 決まり「Web のアプリの組み立て」。公開のリポジトリの Web のアプリを、組み立て用のリポジトリの GitHub Actions
 // （.github/workflows/build-app.yml）で HTML 1つにする。Actions には、置き場所の URL も鍵も渡さない。
 // この Worker が、鍵 GITHUB_BUILD_TOKEN で実行を頼み、状態を読み、成果物（artifact）を取りに行く。
 // 鍵は、GitHub に渡すだけ。返事にも、ログにも出さない。
 
-type BuildEnv = Env & { GITHUB_BUILD_TOKEN?: string }
+type BuildEnv = Env & { GITHUB_BUILD_TOKEN?: string; GITHUB_BUILD_REPO?: string }
 
-const BUILD_REPO = 'p2hacks2026/pre-11'
+const TOOL_REPO = 'p2hacks2026/pre-11'
 const WORKFLOW = 'build-app.yml'
 
 const MINUTE = 60 * 1000
@@ -60,6 +60,12 @@ type Build = {
 export type VersionSource = CheckedSource & { commit?: string }
 
 const buildToken = (env: Env) => (env as BuildEnv).GITHUB_BUILD_TOKEN?.trim() || null
+
+/** 組み立て用のリポジトリの Actions の URL の頭。置き場所の設定 GITHUB_BUILD_REPO が無い時と、形が違う時は、この道具のリポジトリ */
+function actionsPath(env: Env): string {
+  const named = (env as BuildEnv).GITHUB_BUILD_REPO?.trim()
+  return `/repos/${named && isRepoName(named) ? named : TOOL_REPO}/actions`
+}
 const isOpen = (status: Status) => status === 'queued' || status === 'running'
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
 const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 16)
@@ -191,7 +197,7 @@ async function requestBuild(request: Request, env: Env): Promise<Response> {
   const forget = () => env.DB.prepare('DELETE FROM builds WHERE id = ?').bind(id).run()
   let response: Response
   try {
-    response = await fetch(`https://api.github.com/repos/${BUILD_REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+    response = await fetch(`https://api.github.com${actionsPath(env)}/workflows/${WORKFLOW}/dispatches`, {
       method: 'POST',
       headers: githubHeaders(token),
       body: JSON.stringify({ ref: 'main', inputs: { build_id: id, repo, commit, path } }),
@@ -278,8 +284,8 @@ async function finish(env: Env, id: string, status: Status, error: string | null
 
 /** 実行を、名前（組み立ての設定の run-name）で探す。まだ出ていない時は null */
 async function findRun(env: Env, build: Build, token: string): Promise<Run | null> {
-  if (build.run_id !== null) return (await readGithub(`/repos/${BUILD_REPO}/actions/runs/${build.run_id}`, token)) as Run
-  const list = (await readGithub(`/repos/${BUILD_REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`, token)) as {
+  if (build.run_id !== null) return (await readGithub(`${actionsPath(env)}/runs/${build.run_id}`, token)) as Run
+  const list = (await readGithub(`${actionsPath(env)}/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`, token)) as {
     workflow_runs?: Run[]
   }
   const run = list.workflow_runs?.find((one) => one.display_title === `build ${build.id}`) ?? null
@@ -304,7 +310,7 @@ async function progress(env: Env, build: Build, token: string): Promise<void> {
     .run()
   if (claimed.meta.changes !== 1) return
   try {
-    const { artifacts = [] } = (await readGithub(`/repos/${BUILD_REPO}/actions/runs/${run.id}/artifacts`, token)) as { artifacts?: Artifact[] }
+    const { artifacts = [] } = (await readGithub(`${actionsPath(env)}/runs/${run.id}/artifacts`, token)) as { artifacts?: Artifact[] }
     if (run.conclusion === 'success') await storeHtml(env, build, token, artifacts)
     else await storeFailure(env, build, token, artifacts)
   } catch (error) {
@@ -322,7 +328,7 @@ async function withArtifact<T>(
   take: (entry: { stream: ReadableStream<Uint8Array>; size: number } | null) => Promise<T>,
 ): Promise<T> {
   // GitHub は、置き場所の URL（鍵が要らない）へ移すだけなので、移る先には、鍵を付けずに読みに行く
-  const moved = await fetch(`https://api.github.com/repos/${BUILD_REPO}/actions/artifacts/${artifact.id}/zip`, {
+  const moved = await fetch(`https://api.github.com${actionsPath(env)}/artifacts/${artifact.id}/zip`, {
     headers: githubHeaders(token),
     redirect: 'manual',
   })

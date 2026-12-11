@@ -1,6 +1,7 @@
 # 公開のリポジトリの Web のアプリ（React など）を、HTML 1つにする（決まり「Web のアプリの組み立て」）。
 # この道具（Worker の worker/builds.ts）が動かし、できた成果物（artifact）を、Worker の側から取りに来る。
 # 知らない人のコードが動くので、権限も鍵も持たせない。置き場所の URL も鍵も、ここには書かない。Actions のキャッシュは使わない。
+# 組み立て用のリポジトリ（Worker の設定 GITHUB_BUILD_REPO）には、このファイル1つだけを、同じ場所に写して置く。
 name: build-app
 # Worker は、この名前で実行を探す
 run-name: build ${{ inputs.build_id }}
@@ -49,8 +50,11 @@ jobs:
             [[ "$APP_PATH" == */ && "$APP_PATH" != /* && "$APP_PATH" != *//* && "$APP_PATH" != *[[:cntrl:]]* ]]
             [[ "/$APP_PATH" != */./* && "/$APP_PATH" != */../* ]]
           fi
+      # 型は、どのリポジトリに置いた時も、この道具の公開のリポジトリの main から読む
       - uses: actions/checkout@v7
         with:
+          repository: p2hacks2026/pre-11
+          ref: main
           path: tool
           sparse-checkout: templates/screens
           persist-credentials: false
