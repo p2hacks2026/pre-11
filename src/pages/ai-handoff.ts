@@ -33,6 +33,8 @@ export type HandoffNotice = {
   working: boolean
   position: { x: number; y: number }
   part: PartRatio | null
+  /** part を囲む、押せる部品（ある時だけ） */
+  enclosingPart?: PartRatio
   /** ミニメモの線（点は、ミニメモの左上からの割合） */
   sketch: Line[]
 }
@@ -52,20 +54,24 @@ export function handoffOf(place: Place, { parts }: PartsData): Handoff | null {
     // 位置は、画面に出ている電球と同じ所。並びは、番号の順
     notices: bulbsOnLatest(place.notices, latest.number)
       .sort((a, b) => a.notice.number - b.notice.number)
-      .map(({ notice, point: [x, y] }) => ({
-        number: notice.number,
-        word: notice.word,
-        // 線だけの返信（7版より前の物）は、一言が無いので出さない
-        answers: [...notice.answers]
-          .sort((a, b) => a.number - b.number)
-          .map((answer) => answer.word)
-          .filter((word) => word !== ''),
-        bangs: notice.bangs,
-        working: Boolean(notice.workingBy),
-        position: { x: roundRatio(x), y: roundRatio(y) },
-        part: parts.find((one) => one.number === notice.number)?.part ?? null,
-        sketch: (notice.sketch ?? []).map(({ color, width, points }) => ({ color, width, points })),
-      })),
+      .map(({ notice, point: [x, y] }) => {
+        const found = parts.find((one) => one.number === notice.number)
+        return {
+          number: notice.number,
+          word: notice.word,
+          // 線だけの返信（7版より前の物）は、一言が無いので出さない
+          answers: [...notice.answers]
+            .sort((a, b) => a.number - b.number)
+            .map((answer) => answer.word)
+            .filter((word) => word !== ''),
+          bangs: notice.bangs,
+          working: Boolean(notice.workingBy),
+          position: { x: roundRatio(x), y: roundRatio(y) },
+          part: found?.part ?? null,
+          ...(found?.enclosingPart ? { enclosingPart: found.enclosingPart } : {}),
+          sketch: (notice.sketch ?? []).map(({ color, width, points }) => ({ color, width, points })),
+        }
+      }),
   }
 }
 
@@ -74,7 +80,14 @@ const inItem = (text: string, indent = '  ') => text.replace(/\r\n?|\n/g, `\n${i
 
 const widthNames: Record<HtmlWidth, string> = { phone: 'スマホの幅', pc: 'PC の幅' }
 
-function noticeText({ number, word, answers, bangs, working, position, part, sketch }: HandoffNotice): string[] {
+/** 部品1つの箇条。label は「部品」か「囲む部品」 */
+const partText = (label: string, part: PartRatio) => [
+  `- ${label}の種類: ${part.tag}`,
+  `  - 中の文字: ${part.text || '（なし）'}`,
+  `  - 位置と大きさ: 左から ${part.x}%、上から ${part.y}%、幅 ${part.width}%、高さ ${part.height}%`,
+]
+
+function noticeText({ number, word, answers, bangs, working, position, part, enclosingPart, sketch }: HandoffNotice): string[] {
   return [
     `## 気づき ${number}`,
     `- 一言: ${word ? inItem(word) : '（なし）'}`,
@@ -82,13 +95,8 @@ function noticeText({ number, word, answers, bangs, working, position, part, ske
     `- 「たしかに」の数: ${bangs}`,
     `- 取り組み中: ${working ? 'はい' : 'いいえ'}`,
     `- 位置: 左から ${position.x}%、上から ${position.y}%`,
-    ...(part
-      ? [
-          `- 部品の種類: ${part.tag}`,
-          `  - 中の文字: ${part.text || '（なし）'}`,
-          `  - 位置と大きさ: 左から ${part.x}%、上から ${part.y}%、幅 ${part.width}%、高さ ${part.height}%`,
-        ]
-      : []),
+    ...(part ? partText('部品', part) : []),
+    ...(enclosingPart ? partText('囲む部品', enclosingPart) : []),
     ...(sketch.length ? ['- ミニメモの絵あり'] : []),
   ]
 }
