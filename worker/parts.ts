@@ -1,5 +1,5 @@
 import { anchorPart } from '../shared/follow.ts'
-import { type PartsData, partRatio } from '../shared/parts.ts'
+import { type PartsData, enclosingPart, partRatio } from '../shared/parts.ts'
 import { openNoticesOn } from './notices.ts'
 import { parseLayout } from './places.ts'
 import { refuse } from './requests.ts'
@@ -7,7 +7,8 @@ import { refuse } from './requests.ts'
 /**
  * 解決していない気づきに結び付いた部品を読む（決まり「AI に渡す」）。GET /api/places/:placeId/parts
  * 部品は、決まり「気づきが付いてくる」と同じ物（付いてきた気づきは、付いてきた先の部品。分からない時は、線から決める）。
- * 画像の版と、地図の無い版と、背景だけに置いた気づきは null。読むだけで、履歴にも Discord にも出さない
+ * 画像の版と、地図の無い版と、背景だけに置いた気づきは null。部品を囲む押せる部品がある時は、enclosingPart も付く。
+ * 読むだけで、履歴にも Discord にも出さない
  */
 export async function getParts(placeId: string, env: Env): Promise<Response> {
   const latest = await env.DB.prepare('SELECT number, kind, layout FROM versions WHERE place_id = ? ORDER BY number DESC LIMIT 1')
@@ -22,7 +23,9 @@ export async function getParts(placeId: string, env: Env): Promise<Response> {
   if (after?.number !== latest.number) return getParts(placeId, env)
   const parts = open.map(({ number, lines, anchor }) => {
     const part = !layout ? null : anchor !== undefined ? anchor : anchorPart(layout, lines)
-    return { number, part: layout && part ? partRatio(part, layout) : null }
+    if (!layout || !part) return { number, part: null }
+    const around = enclosingPart(layout, part)
+    return { number, part: partRatio(part, layout), ...(around ? { enclosingPart: partRatio(around, layout) } : {}) }
   })
   return Response.json({ versionNumber: latest.number, parts } satisfies PartsData)
 }

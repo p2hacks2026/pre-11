@@ -118,6 +118,18 @@ describe('書き出す文', () => {
     expect(text).not.toContain('#1e88e5')
   })
 
+  it('部品を囲む押せる部品がある時は、部品の後に「囲む部品」。無い時は、行も JSON の項目も出ない', () => {
+    const icon = { tag: 'svg', text: '', x: 40, y: 12, width: 5, height: 2 }
+    const wrapped = handoffOf(place([notice(1)]), parts([{ number: 1, part: icon, enclosingPart: button }]))!
+    expect(wrapped.notices[0]).toMatchObject({ part: icon, enclosingPart: button })
+    expect(handoffText(wrapped)).toContain(
+      '- 部品の種類: svg\n  - 中の文字: （なし）\n  - 位置と大きさ: 左から 40%、上から 12%、幅 5%、高さ 2%\n- 囲む部品の種類: button\n  - 中の文字: 送る',
+    )
+    const alone = handoffOf(place([notice(1)]), parts([{ number: 1, part: button }]))!
+    expect(alone.notices[0]).not.toHaveProperty('enclosingPart')
+    expect(handoffText(alone)).not.toContain('囲む部品')
+  })
+
   it('一言の中の改行は、字下げする（見出しや別の箇条に見えないように）', () => {
     const text = handoffText(handoffOf(place([notice(1, { word: '1行目\n## 2行目' })]), parts())!)
     expect(text).toContain('- 一言: 1行目\n  ## 2行目')

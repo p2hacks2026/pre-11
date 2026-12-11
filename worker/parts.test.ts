@@ -90,6 +90,20 @@ describe('結び付いた部品を読む', () => {
     expect((await read(env, placeId)).parts).toEqual([{ number: 1, part: { ...ratio(10), text: '別のボタン' } }])
   })
 
+  it('ボタンの中の絵に置いた気づきは、絵と、囲むボタン。付いてきた先でも同じ', async () => {
+    // ボタン（y は top〜top+100）の中の、小さい絵（x 135〜165、y は top+30〜top+60）
+    const icon = (top: number) => ({ tag: 'svg', text: '', x: 135, y: top + 30, w: 30, h: 30 })
+    const { env, placeId } = await makePlace(layoutWith(button(100), icon(100)))
+    await put(env, placeId, 40, 14.5)
+    expect((await read(env, placeId)).parts).toEqual([
+      { number: 1, part: { tag: 'svg', text: '', x: 36, y: 13, width: 8, height: 3 }, enclosingPart: ratio(10) },
+    ])
+    await handle(upload(`/api/places/${placeId}/versions`, layoutWith(button(400), icon(400)), solving(env, placeId)), env)
+    expect((await read(env, placeId)).parts).toEqual([
+      { number: 1, part: { tag: 'svg', text: '', x: 36, y: 43, width: 8, height: 3 }, enclosingPart: ratio(40) },
+    ])
+  })
+
   it('読んでも、履歴は増えない。無い場は 404', async () => {
     const { env, placeId } = await makePlace()
     const history = async () => (await (await handle(new Request(`https://example.test/api/places/${placeId}/history`), env)).json()) as { rows: unknown[] }
