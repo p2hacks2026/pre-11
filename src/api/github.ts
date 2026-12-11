@@ -1,6 +1,6 @@
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { type GithubSource, fileNameOfPath, fileTypeOfPath } from '../../shared/github.ts'
-import { folderFiles, listedFiles } from '../../shared/github-tree.ts'
+import { folderFiles, listedChoices } from '../../shared/github-tree.ts'
 import { publicBranches, publicHead, publicRaw, publicTree } from './github-public.ts'
 
 // Worker の /api/github を呼ぶ所（決まり「GitHub でログイン」）。
@@ -105,18 +105,22 @@ async function workerBranches(repo: string, signal?: AbortSignal): Promise<Branc
   return { defaultBranch: typeof data.defaultBranch === 'string' ? data.defaultBranch : null, branches }
 }
 
-/** ブランチの中の、PNG、JPEG、HTML のファイルと、Kotlin（.kt と、終わりに / が付くフォルダ）の場所（決まり「ファイルを選ぶ」） */
-export function fetchGithubFiles(repo: string, branch: string, signal?: AbortSignal): Promise<string[]> {
+/** ブランチの中の、取り込める物の一覧。webApps は、files のうちの Web のアプリのフォルダ */
+export type GithubList = { files: string[]; webApps: string[] }
+
+/** ブランチの中の、PNG、JPEG、HTML のファイルと、Kotlin と、Web のアプリのフォルダの場所（決まり「ファイルを選ぶ」） */
+export function fetchGithubFiles(repo: string, branch: string, signal?: AbortSignal): Promise<GithubList> {
   return orPublic(
     () => workerFiles(repo, branch, signal),
-    async () => listedFiles((await publicTree(repo, await publicHead(repo, branch, signal), signal)).entries),
+    async () => listedChoices((await publicTree(repo, await publicHead(repo, branch, signal), signal)).entries),
   )
 }
 
-async function workerFiles(repo: string, branch: string, signal?: AbortSignal): Promise<string[]> {
+async function workerFiles(repo: string, branch: string, signal?: AbortSignal): Promise<GithubList> {
   const query = `repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`
-  const data = await readJson<{ files?: unknown }>(`/api/github/files?${query}`, signal)
-  return Array.isArray(data.files) ? data.files.filter((path): path is string => typeof path === 'string') : []
+  const data = await readJson<{ files?: unknown; webApps?: unknown }>(`/api/github/files?${query}`, signal)
+  const paths = (value: unknown) => (Array.isArray(value) ? value.filter((path): path is string => typeof path === 'string') : [])
+  return { files: paths(data.files), webApps: paths(data.webApps) }
 }
 
 /**

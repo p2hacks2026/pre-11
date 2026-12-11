@@ -3,8 +3,8 @@ import { HTML_TYPE } from './files.ts'
 // 画面と Worker の両方で使う、GitHub から取り込む物の決まり（決まり「ファイルを選ぶ」）。
 // リポジトリの名前、ブランチ、ファイルの場所は、外から来る値なので、形を確かめてから GitHub への URL に入れる。
 
-/** GitHub から取り込むファイルの出どころ。repo は「持ち主/名前」 */
-export type GithubSource = { repo: string; branch: string; path: string }
+/** GitHub から取り込むファイルの出どころ。repo は「持ち主/名前」。webApp は、Web のアプリのフォルダ（組み立てて版にする）の時だけ true */
+export type GithubSource = { repo: string; branch: string; path: string; webApp?: boolean }
 
 /** 「持ち主/名前」の形か（GitHub の名前に使える文字だけ。.. のような、別の所を指す名前は通さない） */
 export function isRepoName(value: string): boolean {
@@ -43,7 +43,7 @@ export function isFilePath(value: string): boolean {
   return isPlainPath(value) && fileTypeOfPath(value) !== null
 }
 
-/** Kotlin のプロジェクトのフォルダの場所か。フォルダは、終わりに / を付ける（リポジトリのいちばん上は /） */
+/** フォルダ（Kotlin のプロジェクトか、Web のアプリ）の場所の形か。フォルダは、終わりに / を付ける（リポジトリのいちばん上は /） */
 export function isFolderPath(value: string): boolean {
   return value === '/' || (value.endsWith('/') && isPlainPath(value.slice(0, -1)))
 }
@@ -67,8 +67,13 @@ export function isGithubSource(value: unknown): value is GithubSource {
     typeof source.path === 'string' &&
     isRepoName(source.repo) &&
     isBranchName(source.branch) &&
-    (isFilePath(source.path) || isKotlinPath(source.path))
+    (source.webApp ? source.webApp === true && isFolderPath(source.path) : isFilePath(source.path) || isKotlinPath(source.path))
   )
+}
+
+/** Kotlin として取り込む出どころか（フォルダの場所は、Web のアプリの時もあるので、場所だけでは決めない） */
+export function isKotlinSource(source: Pick<GithubSource, 'path' | 'webApp'>): boolean {
+  return !source.webApp && isKotlinPath(source.path)
 }
 
 /** ファイルの場所の、いちばん後ろ（ファイルの名前） */

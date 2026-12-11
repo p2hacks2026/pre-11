@@ -101,6 +101,7 @@ function uploadHeaders(
   discord = '',
   github: GithubSource | null = null,
   from: string | null = null,
+  build: string | null = null,
 ): Record<string, string> {
   return {
     // ブラウザが種類を付けなかった .html も、HTML として送る
@@ -119,6 +120,8 @@ function uploadHeaders(
           'X-Github-Path': encodeURIComponent(github.path),
         }
       : {}),
+    // Web のアプリを組み立てた HTML の時の、頼んだ番号（Worker が、組み立ての結果と同じ物かを確かめる）
+    ...(build ? { 'X-Github-Build': build } : {}),
     // レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。場を作る時だけ）
     ...(from ? { 'X-From-Place': from } : {}),
   }
@@ -135,8 +138,9 @@ async function uploadBody(
   discord = '',
   github: GithubSource | null = null,
   from: string | null = null,
+  build: string | null = null,
 ): Promise<{ headers: Record<string, string>; body: Blob }> {
-  const headers = uploadHeaders(file, name, htmlWidth, discord, github, from)
+  const headers = uploadHeaders(file, name, htmlWidth, discord, github, from, build)
   const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
@@ -147,7 +151,8 @@ async function uploadBody(
 /**
  * 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい）。
  * github は、GitHub から取り込んだファイルの出どころ（端末のファイルの時は null）。
- * from は、レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。できた場が元の場とつながり、元の場の知らせ先を使う）
+ * from は、レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。できた場が元の場とつながり、元の場の知らせ先を使う）。
+ * build は、Web のアプリを組み立てた HTML の時の、頼んだ番号
  */
 export async function createPlace(
   file: File,
@@ -157,8 +162,9 @@ export async function createPlace(
   discord = '',
   github: GithubSource | null = null,
   from: string | null = null,
+  build: string | null = null,
 ): Promise<string> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github, from)
+  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github, from, build)
   const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')
@@ -178,8 +184,9 @@ export async function addVersion(
   htmlWidth: HtmlWidth,
   solve: { numbers: number[]; base: number },
   github: GithubSource | null = null,
+  build: string | null = null,
 ): Promise<number> {
-  const upload = await uploadBody(file, name, htmlWidth, '', github)
+  const upload = await uploadBody(file, name, htmlWidth, '', github, null, build)
   const headers = { ...upload.headers, 'X-Solve': solve.numbers.join(','), 'X-Base-Version': String(solve.base) }
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body: upload.body })
   const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }

@@ -24,7 +24,7 @@ describe('GitHub のブランチとファイルを読む', () => {
         : Response.json({ files: ['index.html'], truncated: false })
     })
     expect(await fetchGithubBranches('me/app')).toEqual({ defaultBranch: 'main', branches: ['main', 'feature/top'] })
-    expect(await fetchGithubFiles('me/app', 'feature/top')).toEqual(['index.html'])
+    expect(await fetchGithubFiles('me/app', 'feature/top')).toEqual({ files: ['index.html'], webApps: [] })
     expect(urls).toEqual(['/api/github/branches?repo=me%2Fapp', '/api/github/files?repo=me%2Fapp&branch=feature%2Ftop'])
   })
 
@@ -148,7 +148,7 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
   it('ブランチ、一覧（Kotlin のフォルダも）、中身を読む', async () => {
     stubPublic()
     expect(await fetchGithubBranches('me/app')).toEqual({ defaultBranch: 'main', branches: ['main'] })
-    expect(await fetchGithubFiles('me/app', 'main')).toEqual(['a.html', 'app/'])
+    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['a.html', 'app/'], webApps: [] })
     expect(await (await fetchGithubFile(at)).text()).toBe('abc')
   })
 
@@ -192,5 +192,12 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
     expect(list.map((file) => file.path)).toEqual(['src/Main.kt'])
     await fetchGithubBlob('me/app', list[0])
     expect(urls.at(-1)).toBe(`https://raw.githubusercontent.com/me/app/${commit}/app/src/Main.kt`)
+  })
+})
+
+describe('Web のアプリのフォルダ（決まり「Web のアプリの組み立て」）', () => {
+  it('Worker の返事の webApps を、そのまま渡す', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ files: ['web/'], webApps: ['web/'], truncated: false }))
+    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['web/'], webApps: ['web/'] })
   })
 })

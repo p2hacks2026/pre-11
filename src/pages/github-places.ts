@@ -1,16 +1,18 @@
 import { type HtmlWidth, IMAGE_HEAD_BYTES, IMAGE_TYPES, imageTypeOf } from '../../shared/files.ts'
-import { type GithubSource, isKotlinPath, sourceName } from '../../shared/github.ts'
+import { type GithubSource, isKotlinSource, sourceName } from '../../shared/github.ts'
+import { buildWebApps } from '../api/builds.ts'
 import { GithubError, type GithubReads, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError } from '../kotlin/to-version.ts'
 import { afterFailed, messages, refuseReason } from './new-place.ts'
+import { buildFailureText } from './web-build.ts'
 
 // GitHub から選んだファイルで、場を作る（決まり「場の作り方」の、いくつも選んだ時）。
 // 先に全部を読み、どれか1つでも取り込めない時は、場を1つも作らない。全部読めたら、一覧の順に、つながった場を作る。
 
-/** 読んだ画面1つ。kotlin は、まとめた HTML か（出る幅は、いつもスマホの幅） */
-export type GithubScreen = { source: GithubSource; file: File; kotlin: boolean }
+/** 読んだ画面1つ。kotlin は、まとめた HTML か（出る幅は、いつもスマホの幅）。build は、Web のアプリを組み立てた時の、頼んだ番号 */
+export type GithubScreen = { source: GithubSource; file: File; kotlin: boolean; build?: string }
 
 /** いくつも選んだうちの1つが取り込めず、場が1つもできていない時。message は、画面に出す「◯◯: 」＋理由の文 */
 export class ImportError extends Error {}
@@ -33,7 +35,7 @@ const reasonOf = (error: unknown) => (error instanceof CreatePlaceError || error
 /** GitHub のファイルの今の中身を読み、版にできる事を確かめる（Worker が断る物は、場を作り始める前に、ここで断る） */
 async function readScreen(source: GithubSource, signal: AbortSignal, reads: GithubReads): Promise<GithubScreen> {
   // Kotlin は、今の中身を読んで、HTML 1つにまとめる（決まり「Kotlin の取り込み」）。動かせない時は、KotlinError
-  if (isKotlinPath(source.path)) return { source, file: await githubKotlinToVersionFile(source, { signal }, reads), kotlin: true }
+  if (isKotlinSource(source)) return { source, file: await githubKotlinToVersionFile(source, { signal }, reads), kotlin: true }
   const file = await fetchGithubFile(source, signal, reads)
   const refused = refuseReason(file)
   if (refused) throw new CreatePlaceError(refused === messages.tooLarge ? 'too_large' : 'unsupported_type')
@@ -46,13 +48,32 @@ async function readScreen(source: GithubSource, signal: AbortSignal, reads: Gith
 }
 
 /**
- * 選んだ物を、順に全部読む。1つだけ選んだ時は、失敗をそのまま投げる。
+ * 選んだ物を、全部読む。Web のアプリは、先に全部を組み立てる（組み立てられない物がある時は、場は1つもできない）。
+ * onBuilt は、組み立てが済んだ時。ほかの物は、その後に、順に読む（待っている間に、GitHub の側が変わっても、古い中身を送らないように）。
+ * 1つだけ選んだ時は、失敗をそのまま投げる。
  * いくつも選んだ時は、どのファイルかが分かる文（ImportError）にする。ログインが切れた時と、GitHub が混んでいる時は、ファイルのせいではないので、そのまま
  */
-export async function readGithubScreens(sources: GithubSource[], signal: AbortSignal): Promise<GithubScreen[]> {
+export async function readGithubScreens(sources: GithubSource[], signal: AbortSignal, onBuilt?: () => void): Promise<GithubScreen[]> {
+  const webApps = sources.filter((source) => source.webApp)
+  const builds = new Map<GithubSource, GithubScreen>()
+  if (webApps.length > 0) {
+    try {
+      for (const { source, file, buildId } of await buildWebApps(webApps, { signal })) builds.set(source, { source, file, kotlin: false, build: buildId })
+    } catch (error) {
+      if (signal.aborted) throw error
+      // 組み立ての文は、1つだけ選んだ時も、頭に版の名前が付く
+      throw new ImportError(buildFailureText(error, messages.failed))
+    }
+    onBuilt?.()
+  }
   const screens: GithubScreen[] = []
   const reads: GithubReads = new Map()
   for (const source of sources) {
+    const built = builds.get(source)
+    if (built) {
+      screens.push(built)
+      continue
+    }
     try {
       screens.push(await readScreen(source, signal, reads))
     } catch (error) {
@@ -81,10 +102,10 @@ type Options = {
  */
 export async function createGithubPlaces(screens: GithubScreen[], { name, htmlWidth, discord, from, signal }: Options): Promise<string> {
   let first: string | null = null
-  for (const [index, { source, file, kotlin }] of screens.entries()) {
+  for (const [index, { source, file, kotlin, build }] of screens.entries()) {
     const joinTo: string | null = from ?? first
     try {
-      const placeId = await createPlace(file, name, signal, kotlin ? 'phone' : htmlWidth, joinTo ? '' : discord, source, joinTo)
+      const placeId = await createPlace(file, name, signal, kotlin ? 'phone' : htmlWidth, joinTo ? '' : discord, source, joinTo, build ?? null)
       first ??= placeId
     } catch (error) {
       if (signal.aborted) throw error

@@ -1,4 +1,5 @@
 import { type GithubSource, isFolderPath, isKotlinFilePath, sourceName } from '../../shared/github.ts'
+import { MAX_WEB_APPS } from '../../shared/web-app.ts'
 import type { Version } from '../api/places.ts'
 
 // 画面「GitHub から選ぶ」の、一覧の絞り込みと、「＋」から来た時に覚えているリポジトリとブランチ。
@@ -8,8 +9,17 @@ export function choiceLabel(path: string, repo: string): string {
   return path === '/' ? `${sourceName({ repo, path })}（いちばん上のフォルダ）` : path
 }
 
-/** 一覧で、Kotlin を見分けるための印。画像と HTML は null */
-export function choiceKind(path: string): string | null {
+/** Web のアプリのフォルダを4つ以上選んで「取り込む」を押した時の文（決まり「Web のアプリの組み立て」） */
+export const TOO_MANY_WEB_APPS = `Web のアプリは、一度に${MAX_WEB_APPS}つまで選べます`
+
+/** 選んだ物を、取り込めない時の文。取り込める時は '' */
+export function refuseImport(selected: string[], webApps: string[]): string {
+  return selected.filter((path) => webApps.includes(path)).length > MAX_WEB_APPS ? TOO_MANY_WEB_APPS : ''
+}
+
+/** 一覧で、Kotlin と Web のアプリを見分けるための印。画像と HTML は null */
+export function choiceKind(path: string, webApps: string[] = []): string | null {
+  if (webApps.includes(path)) return 'Web のアプリ'
   if (isFolderPath(path)) return 'Kotlin のプロジェクト'
   return isKotlinFilePath(path) ? 'Kotlin' : null
 }
@@ -38,4 +48,9 @@ export function fromBranchOf(from: GithubSource | null, repo: string | null, bra
 /** いちばん新しい「GitHub から取り込んだ版」の出どころ。GitHub の版が無い場は null。versions は古い順 */
 export function latestGithubSource(versions: Version[]): GithubSource | null {
   return [...versions].reverse().find((version) => version.github)?.github ?? null
+}
+
+/** 「取り込む」で渡す出どころ。選んだ順ではなく、一覧の順（タブの並びになる）。Web のアプリのフォルダには、印を付ける */
+export function chosenSources(repo: string, branch: string, files: string[], selected: string[], webApps: string[]): GithubSource[] {
+  return files.filter((path) => selected.includes(path)).map((path) => ({ repo, branch, path, ...(webApps.includes(path) ? { webApp: true } : {}) }))
 }

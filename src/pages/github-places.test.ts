@@ -160,3 +160,51 @@ describe('途中で失敗した後の、1つ目のファイルの場', () => {
     expect(firstPlaceOf(null)).toBeNull()
   })
 })
+
+describe('Web のアプリのフォルダ（決まり「Web のアプリの組み立て」）', () => {
+  const web = { repo: 'me/app', branch: 'main', path: 'web/', webApp: true }
+  const page = { repo: 'me/app', branch: 'main', path: 'a.html' }
+
+  /** 組み立ては、すぐ done か、断る形で返す。ほかは、今までの代わりの Worker */
+  function stubBuild(reply: () => Response) {
+    const created = stubWorker({ 'a.html': new TextEncoder().encode('<p>a</p>') })
+    const worker = globalThis.fetch
+    const urls: string[] = []
+    const places: Headers[] = []
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      urls.push(url)
+      if (url === '/api/places') places.push(new Headers(init?.headers))
+      if (url === '/api/builds') return reply()
+      if (url === '/api/builds/b1/file') return new Response('<p>built</p>')
+      return worker(input, init)
+    })
+    return { created, urls, places }
+  }
+  const done = () => Response.json({ buildId: 'b1', status: 'done', commit: 'c' })
+
+  it('組み立ててから、ほかのファイルを読み、組み立ての番号を付けて場を作る（AT-2・AT-5）', async () => {
+    const { urls, places } = stubBuild(done)
+    const onBuilt = vi.fn()
+    const screens = await readGithubScreens([page, web], new AbortController().signal, onBuilt)
+    expect(onBuilt).toHaveBeenCalledTimes(1)
+    expect(urls.indexOf('/api/builds')).toBeLessThan(urls.findIndex((url) => url.startsWith('/api/github/file')))
+    expect(screens.map((screen) => [screen.file.name, screen.build, screen.kotlin])).toEqual([
+      ['a.html', undefined, false],
+      ['web', 'b1', false],
+    ])
+    await createGithubPlaces(screens, { name: '作る人', htmlWidth: 'pc', discord: '', from: null, signal: new AbortController().signal })
+    expect(places.map((headers) => headers.get('X-Github-Build'))).toEqual([null, 'b1'])
+    expect(places[1].get('X-Github-Path')).toBe(encodeURIComponent('web/'))
+    expect(places[1].get('X-File-Name')).toBe('web')
+  })
+
+  it('組み立てられない時は、1つだけでも「名前: 」の後に文が出て、場は1つもできない（AT-4）', async () => {
+    const { created } = stubBuild(() => Response.json({ error: 'build_busy' }, { status: 429 }))
+    await expect(readGithubScreens([web], new AbortController().signal)).rejects.toThrow(
+      new ImportError('web: 組み立てが混んでいます。しばらくしてから、もう一度押してください'),
+    )
+    await expect(readGithubScreens([page, web], new AbortController().signal)).rejects.toBeInstanceOf(ImportError)
+    expect(created).toEqual([])
+  })
+})

@@ -122,6 +122,20 @@
   margin: 0;
   color: #b00020;
   font-weight: 600;
+  /* 組み立ての記録は、行が分かれていて長い */
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.building {
+  margin: 0;
+  font-weight: 600;
+}
+
+.building:empty {
+  display: none;
 }
 
 /* 進む・戻る。「場を作る」は、絵の明かりの色で目立たせる */

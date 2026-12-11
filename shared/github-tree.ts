@@ -1,6 +1,7 @@
 import { MAX_FILE_BYTES } from './files.ts'
 import { isFilePath, isKotlinPath } from './github.ts'
 import { kotlinChoices, kotlinRole } from './kotlin.ts'
+import { webAppFolders } from './web-app.ts'
 
 // ブランチの中身の一覧（GitHub の git/trees の返事）から、画面に出す物と、Kotlin のフォルダから読む物を決める。
 // ログインした人の分は Worker が、ログインしていない人の分は端末が読むので、両方で使う。
@@ -21,15 +22,22 @@ export function treeEntries(tree: unknown): TreeEntry[] {
 }
 
 /**
- * 一覧に出す、PNG、JPEG、HTML のファイルと、Kotlin（.kt と、終わりに / が付くフォルダ）の場所（名前の順）。
- * フォルダの中の .kt は、1つずつは入らない
+ * 一覧に出す物。files は、PNG、JPEG、HTML のファイルと、Kotlin（.kt と、終わりに / が付くフォルダ）と、Web のアプリのフォルダの場所（名前の順）。
+ * webApps は、そのうちの Web のアプリのフォルダ（同じフォルダが Kotlin のプロジェクトでもある時は、Kotlin）。
+ * Kotlin のフォルダの中の .kt と、Web のアプリのフォルダの index.html は、1つずつは入らない
  */
-export function listedFiles(entries: TreeEntry[]): string[] {
+export function listedChoices(entries: TreeEntry[]): { files: string[]; webApps: string[] } {
   const blobs = entries.filter((entry) => entry.type === 'blob')
-  const kotlin = kotlinChoices(blobs.filter((entry) => entry.mode !== LINK_MODE).map((entry) => entry.path))
-  return [...blobs.map((entry) => entry.path).filter(isFilePath), ...[...kotlin.folders, ...kotlin.files].filter(isKotlinPath)].sort((a, b) =>
-    a.localeCompare(b, 'en'),
-  )
+  const real = blobs.filter((entry) => entry.mode !== LINK_MODE).map((entry) => entry.path)
+  const kotlin = kotlinChoices(real)
+  const webApps = webAppFolders(real).filter((folder) => !kotlin.folders.includes(folder))
+  const hidden = new Set(webApps.map((folder) => `${folder === '/' ? '' : folder}index.html`))
+  const files = [
+    ...blobs.map((entry) => entry.path).filter((path) => isFilePath(path) && !hidden.has(path)),
+    ...[...kotlin.folders, ...kotlin.files].filter(isKotlinPath),
+    ...webApps,
+  ].sort((a, b) => a.localeCompare(b, 'en'))
+  return { files, webApps }
 }
 
 /** Kotlin のフォルダから読むファイルの数の上限（1つずつ GitHub へ読みに行くため） */

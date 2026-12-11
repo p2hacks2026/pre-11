@@ -172,6 +172,15 @@
 }
 
 /* 確かめの文に続ける文は、次の行に出す */
+/* 「取り込む」を断った時の文 */
+.refused {
+  margin: 0;
+  color: #b00020;
+  font-weight: 600;
+}
+.refused:empty {
+  display: none;
+}
 .noteLine {
   display: block;
 }
