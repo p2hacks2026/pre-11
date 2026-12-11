@@ -1,13 +1,13 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
-import { type GithubSource, isKotlinPath, sourceName } from '../../shared/github.ts'
+import { isKotlinPath, sourceName } from '../../shared/github.ts'
 import { GithubError } from '../api/github.ts'
 import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, backPath, beforeCreate, firstPlaceOf, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, reviewPath } from './new-place.ts'
 import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
 import styles from './new-page.module.css'
 
@@ -49,7 +49,7 @@ export default function NewPage() {
   // GitHub から選んだファイルの出どころ（一覧の順）。端末のファイルを選ぶと、消える
   const [github, setGithub] = useState(() => githubChoiceOf(location.state))
   // 場を作る途中で失敗した後の、やり直し。残りを作り終えた時も、1つ目のファイルの場を出す（決まり「場の作り方」）
-  const resume = useRef<{ rest: GithubSource[]; first: string } | null>(null)
+  const [first, setFirst] = useState(() => firstPlaceOf(location.state))
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
   // Discord の知らせ先（決まり「Discord への知らせ」）。入れなくてもよい
@@ -72,6 +72,7 @@ export default function NewPage() {
     const next = afterChoose(chosen, refuse)
     setFile(next.file)
     setGithub([])
+    setFirst(null)
     setMessage(next.message)
   }
 
@@ -108,7 +109,7 @@ export default function NewPage() {
     // 元の場の幅を読み終わる前に押した時も、元の場の幅で作る
     const widthFor = async (html: boolean) => (html && !widthChosen.current ? ((await originWidth.current) ?? htmlWidth) : htmlWidth)
     // 残りを、そのままやり直す時だけ（選び直した時は、新しい取り込み）
-    const resumed = resume.current?.rest === github ? resume.current.first : null
+    const resumed = github.length > 0 ? first : null
     try {
       let placeId: string
       if (github.length > 0) {
@@ -136,11 +137,12 @@ export default function NewPage() {
       if (error instanceof PartialError) {
         // できた場は残る。もう一度押した時に、同じ物が2つできないように、残りだけを、同じつながりに足す形にする
         widthChosen.current = true
-        resume.current = { rest: error.rest, first: resumed ?? error.first }
+        const firstPlace = resumed ?? error.first
+        setFirst(firstPlace)
         setGithub(error.rest)
         setMessage(error.message)
         setCreating(false)
-        navigate(newPath(error.joinTo), { replace: true, state: { github: error.rest, htmlWidth } })
+        navigate(newPath(error.joinTo), { replace: true, state: { github: error.rest, htmlWidth, first: firstPlace } })
         return
       }
       const reason = error instanceof CreatePlaceError || error instanceof GithubError ? error.reason : ''
