@@ -271,23 +271,47 @@ function emit(I, tag, o, content, cargs) {
     comp.builder.push(node.children);
     try { runContent(I, content, cargs); } finally { comp.builder.pop(); }
     fixFill(node);
+    keepSize(node);
   }
   return node;
+}
+// 送る向きには、「いっぱい」にする大きさが無いので、中身の大きさに戻す（Compose と同じ）。
+// 中の方の指定で、途中の入れ物に付いた分も戻す。大きさを決めた入れ物の中は、そのまま
+function unfill(node, side) {
+  const fill = side === 'height' ? 'fillH' : 'fillW';
+  if (node[fill]) { delete node.style[side]; node[fill] = false; }
+  if (node.grown === side) { delete node.style.flex; delete node.style[side === 'height' ? 'minHeight' : 'minWidth']; }
+  if (!node.style[side]) for (const ch of node.children) unfill(ch, side);
+}
+// 並べる向きに送れる箱か
+function scrollsAlong(st) {
+  return st.display === 'flex' && (st.flexDirection === 'column' ? st.overflowY : st.overflowX) === 'auto';
+}
+// 送れる箱（LazyColumn、LazyRow、verticalScroll、horizontalScroll）の中の子は、縮めない。
+// 縮められると、はみ出しを隠す子（Card など）が、高さ 0 までつぶれて、中身が見えなくなる
+function keepSize(node) {
+  if (!scrollsAlong(node.style)) return;
+  for (const ch of node.children) if (!ch.style.flex) ch.style.flexShrink = '0';
 }
 // Compose では「幅いっぱい」の子は、幅の決まっていない親を突き抜けて広がる。CSS で同じにする
 function fixFill(node) {
   const st = node.style;
   const dir = st.display === 'flex' ? (st.flexDirection || 'row') : (st.display === 'grid' ? 'grid' : null);
   if (!dir) return;
+  const along = scrollsAlong(st);
   for (const ch of node.children) {
     const cs = ch.style;
+    if (along) {
+      if (dir === 'row' && ch.fillW && cs.alignSelf === 'stretch' && !ch.fillH) delete cs.alignSelf;
+      unfill(ch, dir === 'row' ? 'width' : 'height');
+    }
     if (ch.fillW) {
       if (dir === 'column') { delete cs.width; cs.alignSelf = 'stretch'; }
-      else if (dir === 'row') { delete cs.width; cs.flex = cs.flex || '1 1 0px'; cs.minWidth = '0'; if (cs.alignSelf === 'stretch' && !ch.fillH) delete cs.alignSelf; }
+      else if (dir === 'row') { delete cs.width; if (!cs.flex) { ch.grown = 'width'; cs.flex = '1 1 0px'; } cs.minWidth = '0'; if (cs.alignSelf === 'stretch' && !ch.fillH) delete cs.alignSelf; }
       else cs.justifySelf = 'stretch';
     }
     if (ch.fillH) {
-      if (dir === 'column') { delete cs.height; cs.flex = cs.flex || '1 1 0px'; cs.minHeight = '0'; }
+      if (dir === 'column') { delete cs.height; if (!cs.flex) { ch.grown = 'height'; cs.flex = '1 1 0px'; } cs.minHeight = '0'; }
       else if (dir === 'row') { delete cs.height; cs.alignSelf = 'stretch'; }
       else cs.alignSelf = 'stretch';
     }
@@ -454,7 +478,10 @@ function installCompose(I) {
     radialGradient: B('radialGradient', a => new KBrush(`radial-gradient(${(a.pos[0] || a.named.colors || a.pos).map(css).join(', ')})`)),
   }));
   const iconSet = new NS('IconSet', nm => new KIcon(nm));
-  def('Icons', new NS('Icons', { Default: iconSet, Filled: iconSet, Outlined: iconSet, Rounded: iconSet, Sharp: iconSet, TwoTone: iconSet, AutoMirrored: new NS('AutoMirrored', { Filled: iconSet, Outlined: iconSet, Rounded: iconSet, Default: iconSet }) }));
+  const icons = { Default: iconSet, Filled: iconSet, Outlined: iconSet, Rounded: iconSet, Sharp: iconSet, TwoTone: iconSet, AutoMirrored: new NS('AutoMirrored', { Filled: iconSet, Outlined: iconSet, Rounded: iconSet, Default: iconSet }) };
+  def('Icons', new NS('Icons', icons));
+  // import …Icons.Filled のように読み込んで、Filled.Add と書く形
+  for (const n of ['Filled', 'Outlined', 'Rounded', 'Sharp', 'TwoTone', 'AutoMirrored']) def(n, icons[n]);
   const resKind = kind => new NS('R.' + kind, nm => new KRes(kind, nm));
   def('R', new NS('R', { drawable: resKind('drawable'), mipmap: resKind('mipmap'), string: resKind('string'), color: resKind('color'), raw: resKind('raw'), layout: resKind('layout') }));
   fn('painterResource', a => { const r = G(a).get('id', 0); return new KImg(r instanceof KRes ? r.name : kstr(r)); });
@@ -479,6 +506,8 @@ function installCompose(I) {
   def('KeyboardActions', new NS('KeyboardActions', { Default: {} }, () => ({})));
   def('GridCells', new NS('GridCells', { Fixed: B('Fixed', a => ({ grid: `repeat(${N(a.pos[0])}, minmax(0, 1fr))` })), Adaptive: B('Adaptive', a => ({ grid: `repeat(auto-fill, minmax(${px(a.pos[0])}px, 1fr))` })) }));
   def('StaggeredGridCells', new NS('StaggeredGridCells', { Fixed: B('Fixed', a => ({ grid: `repeat(${N(a.pos[0])}, minmax(0, 1fr))` })), Adaptive: B('Adaptive', a => ({ grid: `repeat(auto-fill, minmax(${px(a.pos[0])}px, 1fr))` })) }));
+  // アニメーションは動かさないので、Spring の数は、どれも 0
+  def('Spring', new NS('Spring', () => 0));
   for (const n of ['fadeIn', 'fadeOut', 'slideInVertically', 'slideOutVertically', 'slideInHorizontally', 'slideOutHorizontally', 'expandVertically', 'shrinkVertically', 'expandHorizontally', 'shrinkHorizontally', 'scaleIn', 'scaleOut', 'tween', 'spring', 'keyframes', 'expandIn', 'shrinkOut']) fn(n, () => new KAnim());
   def('Toast', new NS('Toast', {
     LENGTH_SHORT: 0, LENGTH_LONG: 1,
@@ -486,6 +515,15 @@ function installCompose(I) {
   }));
   const ctx = { kstr() { return 'Context'; }, callMember(n, a) { if (n === 'getString') { const r = a.pos[0]; return r instanceof KRes ? (I.strings.get(r.name) || r.name) : kstr(r); } return UNIT; }, prop() { return null; } };
   def('LocalContext', new NS('LocalContext', { current: ctx }));
+  // isInEditMode を true にすると、ステータスバーの色を変える所（Android の窓の操作）が飛ばされる
+  const view = {
+    kstr() { return 'View'; },
+    callMember(n) { return n === 'performHapticFeedback' || n === 'playSoundEffect' ? UNIT : NOTFOUND; },
+    prop(n) { return n === 'isInEditMode' ? true : n === 'context' ? ctx : undefined; },
+  };
+  def('LocalView', new NS('LocalView', { current: view }));
+  // 振動と音は出さないので、番号は、どれも 0
+  for (const n of ['HapticFeedbackConstants', 'SoundEffectConstants']) def(n, new NS(n, () => 0));
   def('LocalConfiguration', new NS('LocalConfiguration', { current: new NS('Configuration', { screenWidthDp: 360, screenHeightDp: 720, orientation: 1 }) }));
   def('LocalDensity', new NS('LocalDensity', { current: new NS('Density', { density: D(1) }) }));
   def('LocalContentColor', new NS('LocalContentColor', { current: I2 => I2.scheme.onSurface }));
@@ -856,7 +894,7 @@ function installCompose(I) {
   const grid = name => fn(name, a => {
     const gg = G(a);
     const cols = gg.get('columns', 0);
-    const st = Object.assign({ display: 'grid', gridTemplateColumns: cols && cols.grid ? cols.grid : 'repeat(2, minmax(0,1fr))', alignContent: 'start', overflowY: 'auto', minHeight: '0' }, base);
+    const st = Object.assign({ display: 'grid', gridTemplateColumns: cols && cols.grid ? cols.grid : 'repeat(2, minmax(0,1fr))', alignContent: 'start', gridAutoRows: 'max-content', overflowY: 'auto', minHeight: '0' }, base);
     const va = gg.get('verticalArrangement'), ha = gg.get('horizontalArrangement');
     if (va && va.gap) st.rowGap = va.gap + 'px';
     if (ha && ha.gap) st.columnGap = ha.gap + 'px';
