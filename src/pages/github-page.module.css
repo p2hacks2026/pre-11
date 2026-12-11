@@ -171,3 +171,8 @@
   font-size: 0.75rem;
   font-weight: 600;
 }
+
+/* 確かめの文に続ける文は、次の行に出す */
+.noteLine {
+  display: block;
+}

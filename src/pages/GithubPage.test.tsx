@@ -3,7 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGithubRepos, fetchGithubSession } from '../api/github.ts'
 import App from '../App.tsx'
-import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_NOTE } from './GithubPage.tsx'
+import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_CODE_NOTE, PRIVATE_NOTE } from './GithubPage.tsx'
 import { CANNOT_OPEN, NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
 import type { GithubLoad } from './use-github-load.ts'
 import type { GithubLogin } from './use-github-login.ts'
@@ -323,5 +323,24 @@ describe('画面「GitHub から選ぶ」: URL で開く', () => {
     expect(openFailedMessage('not_logged_in')).toBe('そのリポジトリは、開けません')
     expect(openFailedMessage('rate_limited')).toBe('GitHub が混んでいます。ログインすると読めます')
     expect(NOT_GITHUB_URL).toBe('GitHub のリポジトリの URL を貼ってください')
+  })
+})
+
+describe('非公開のリポジトリで Kotlin を選んだ時の文（決まり「リポジトリを選ぶ」）', () => {
+  const chosen = (repoId: number, selectedPaths: string[]) =>
+    render('in', sampleList, repoId, { files: { status: 'ready', value: ['android/', 'index.html', 'src/Main.kt'] }, selectedPaths })
+
+  it('フォルダか .kt を1つ以上選んでいると、確かめの文に続けて出る', () => {
+    for (const paths of [['android/'], ['src/Main.kt'], ['index.html', 'android/']]) {
+      const html = chosen(2, paths)
+      expect(count(html, 'private-code-note'), paths.join()).toBe(1)
+      expect(html.indexOf(PRIVATE_NOTE), paths.join()).toBeLessThan(html.indexOf(PRIVATE_CODE_NOTE))
+    }
+  })
+
+  it('HTML だけの時、何も選んでいない時、公開のリポジトリの時は、出ない', () => {
+    expect(count(chosen(2, ['index.html']), 'private-code-note')).toBe(0)
+    expect(count(chosen(2, []), 'private-code-note')).toBe(0)
+    expect(count(chosen(1, ['android/', 'src/Main.kt']), 'private-code-note')).toBe(0)
   })
 })
