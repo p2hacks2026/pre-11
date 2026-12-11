@@ -11,7 +11,7 @@
   margin: 0 auto;
   padding: 16px;
   font-family: system-ui, sans-serif;
-  color: #222;
+  color: #efe9dc;
 }
 
 .page *,
@@ -27,22 +27,32 @@
   justify-content: center;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid #888;
+  border: 0;
   border-radius: 8px;
-  background: #fff;
-  color: inherit;
+  background: #6268ce;
+  color: #fff;
   font: inherit;
+  font-weight: 700;
   text-decoration: none;
   cursor: pointer;
+}
+
+/* 「使い方」は、枠だけのボタン（「新しく始める」より弱く） */
+.page [data-part='help'] {
+  border: 1.5px solid #efe9dc;
+  background: transparent;
+  color: #efe9dc;
+  font-weight: 400;
 }
 
 .open {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #efe9dc;
+  color: #343857;
 }
 
 .field {
@@ -50,7 +60,7 @@
   flex-direction: column;
   gap: 2px;
   font-size: 0.85rem;
-  color: #555;
+  color: #343857;
 }
 
 .field input {

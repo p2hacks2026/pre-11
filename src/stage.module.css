@@ -12,7 +12,8 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  background: linear-gradient(180deg, var(--night) 0%, #474b86 60%, #5a7fd6 100%);
+  /* 地は、夜空（src/night-sky.css）を透かして見せる */
+  background: transparent;
   font-family: system-ui, sans-serif;
   color: var(--night);
 }

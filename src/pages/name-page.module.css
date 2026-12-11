@@ -11,7 +11,7 @@
   margin: 0 auto;
   padding: 16px;
   font-family: system-ui, sans-serif;
-  color: #222;
+  color: #efe9dc;
 }
 
 .page *,
@@ -24,6 +24,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #efe9dc;
+  color: #343857;
 }
 
 /* 「名前を入れてください」などの断りの文。出ていない時も、高さを取っておく（ボタンが動かないように） */
@@ -39,7 +43,7 @@
   flex-direction: column;
   gap: 2px;
   font-size: 0.85rem;
-  color: #555;
+  color: #343857;
 }
 
 .field input {
@@ -57,10 +61,11 @@
   align-self: stretch;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid #888;
+  border: 0;
   border-radius: 8px;
-  background: #fff;
-  color: inherit;
+  background: #6268ce;
+  color: #fff;
   font: inherit;
+  font-weight: 700;
   cursor: pointer;
 }

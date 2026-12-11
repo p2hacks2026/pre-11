@@ -17,7 +17,8 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  background: var(--night);
+  /* 地は、夜空（src/night-sky.css）を透かして見せる。夜の色の1色に、星だけが乗る */
+  background: transparent;
   font-family: system-ui, sans-serif;
   color: var(--paper);
 }

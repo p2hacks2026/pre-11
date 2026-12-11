@@ -8,6 +8,8 @@ import NamePage from './pages/NamePage.tsx'
 import NewPage from './pages/NewPage.tsx'
 import ReviewPage from './pages/ReviewPage.tsx'
 import RequireName from './RequireName.tsx'
+// どの画面も、地は夜空（決まり「見た目」）。動く HTML（scripts/live/）も、ここから読む
+import './night-sky.css'
 
 // レビューの場。気づきの詳細を直接開いた時は、今までどおり、開いた時には名前を聞かない
 function ReviewRoute() {
