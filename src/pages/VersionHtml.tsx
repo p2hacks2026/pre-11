@@ -1,7 +1,8 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { HTML_SIZES, HTML_TYPE, type HtmlWidth, htmlContentType } from '../../shared/files.ts'
 import { FRAME_HASH_NAME } from '../../shared/frame.ts'
-import { htmlParts, isPong, isPressed, isTouched, layerShift, pingOrder, readFrameReport, scrollOrder } from './html-frame.ts'
+import { type Layout } from '../../shared/layout.ts'
+import { htmlParts, isMeasured, isPong, isPressed, isTouched, layerShift, measureOrder, pingOrder, readFrameReport, readLayoutReport, scrollOrder } from './html-frame.ts'
 import { type MoveReport, readMoveReport, samePageHash } from './link-move.ts'
 import styles from './review-page.module.css'
 
@@ -36,6 +37,10 @@ type Props = {
   onMove?: (report: MoveReport) => boolean
   /** 利用者が、HTML の中を押した時（決まり「触った後」。送るだけの時は呼ばない） */
   onPress?: () => void
+  /** 変わると、枠に部品の地図を測ってもらう（決まり「部品の枠と透ける電球」。0 の時は測らない） */
+  measureAt?: number
+  /** 測った部品の地図（測れなかった時は null） */
+  onMeasured?: (layout: Layout | null) => void
 }
 
 /** 見える所から、どれだけ手前で読み始めるか（左右の px） */
@@ -55,7 +60,7 @@ async function toLocalUrl(src: string, signal: AbortSignal): Promise<string | nu
   return URL.createObjectURL(new Blob(htmlParts(bytes), { type: htmlContentType(bytes) }))
 }
 
-export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null, onMove, onPress }: Props) {
+export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null, onMove, onPress, measureAt = 0, onMeasured }: Props) {
   const size = HTML_SIZES[width]
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -75,6 +80,9 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   const latestOnLoad = useRef(onLoad)
   const latestOnMove = useRef(onMove)
   const latestOnPress = useRef(onPress)
+  const latestOnMeasured = useRef(onMeasured)
+  // 部品の地図を測ってもらって、まだ返事が来ていないか
+  const measuring = useRef(false)
   // スクリプトで移った枠を、元の HTML に戻す回数と、戻した後に飛ぶ所（同じ画面の中へ移った時の # から後ろ）
   const [back, setBack] = useState({ count: 0, hash: '', resetKey })
   // 今の枠が、何を読み込んだか。同じ枠が、もう一度読み込んだら、中が移った
@@ -89,6 +97,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
     latestOnLoad.current = onLoad
     latestOnMove.current = onMove
     latestOnPress.current = onPress
+    latestOnMeasured.current = onMeasured
     heightNow.current = height
   })
 
@@ -178,6 +187,14 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
         return
       }
       if (isPong(event.data)) return window.clearTimeout(pongTimer.current)
+      if (isMeasured(event.data)) {
+        // 頼んだ後の、最初の返事だけを受け取る（頼んでいない物と、2つ目以降は捨てる）
+        if (!measuring.current) return
+        measuring.current = false
+        const layout = readLayoutReport(event.data, size.width, size.height)
+        // 線と枠の位置は、層の高さの割合なので、地図の高さも層の高さに合わせる（部品の位置は、測った px のまま）
+        return latestOnMeasured.current?.(layout && { ...layout, height: heightNow.current ?? layout.height })
+      }
       if (isPressed(event.data)) return latestOnPress.current?.()
       if (isTouched(event.data)) {
         touched.current = true
@@ -207,7 +224,16 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
     }
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
-  }, [size.height, src, frameLeft])
+  }, [size.width, size.height, src, frameLeft])
+
+  // 部品の地図を測ってもらう。送れない形で出している時と、高さを測る前は、何もしない
+  useEffect(() => {
+    if (!measureAt || noReport || heightNow.current === null) return
+    measuring.current = true
+    frame.current?.contentWindow?.postMessage(measureOrder(), '*')
+    // measureAt が変わった時だけ見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measureAt])
 
   // 見せたい所まで、中身を送る。送れない形で出している時と、高さを測る前は、何もしない
   const revealAt = reveal?.at

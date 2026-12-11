@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { FRAME_MESSAGE, htmlParts, isPressed } from './html-frame.ts'
 
-type Report = { height?: number; scroll?: number; parts?: { y: number }[] }
+type Report = { height?: number; scroll?: number; measured?: boolean; parts?: { y: number }[] }
 type Box = {
   nodeType: 1
   isConnected: boolean
@@ -71,6 +71,7 @@ function open(boxes: unknown[], options: Options = {}) {
     fire,
     tick: () => timers.forEach((timer) => timer()),
     order: (scrollTo: number) => fire('message', { source: parent, data: { kind: FRAME_MESSAGE, scrollTo } }),
+    measure: (source: unknown = parent) => fire('message', { source, data: { kind: FRAME_MESSAGE, measure: true } }),
   }
 }
 
@@ -231,5 +232,23 @@ describe('画面の中を押した知らせ（決まり「触った後」）', (
     page.fire('pointerdown', at(100, 100, { target: Object.assign(page.documentElement, { nodeType: 1, clientWidth: 1280, clientHeight: 800 }), offsetX: 100, offsetY: 900 }))
     page.fire('pointerup', at(100, 100))
     expect(presses(page)).toBe(1)
+  })
+})
+
+describe('部品の地図を測る知らせ（決まり「部品の枠と透ける電球」）', () => {
+  const part = { tagName: 'BUTTON', textContent: 'ok', firstChild: null, getBoundingClientRect: () => ({ left: 10, top: 20, width: 30, height: 40 }) }
+
+  it('開き終えた時は測らず、外から言われた時だけ、部品の地図を知らせる', () => {
+    const page = open([part])
+    expect(page.sent[0].parts).toBeUndefined()
+    page.measure()
+    expect(page.sent.at(-1)).toMatchObject({ measured: true, height: 800, parts: [{ tag: 'button', text: 'ok', x: 10, y: 20, w: 30, h: 40 }] })
+  })
+
+  it('親でない所からの言い付けには、答えない', () => {
+    const page = open([part])
+    const before = page.sent.length
+    page.measure({ postMessage: () => {} })
+    expect(page.sent.length).toBe(before)
   })
 })

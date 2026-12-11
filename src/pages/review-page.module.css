@@ -279,6 +279,27 @@
   line-height: 0;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
   transform: translate(-50%, -50%);
+  /* ふだんは半分透けて、下の画面が見える（決まり「部品の枠と透ける電球」）。重ねた時・目立つ時・置く途中と置いたばかりの時は、透けない */
+  opacity: 0.5;
+  transition: opacity 0.15s;
+}
+
+.bulb:hover,
+.bulb:focus-visible,
+.bulb[data-hot='true'],
+.draftBulb {
+  opacity: 1;
+}
+
+/* 置く前に、指した所の部品に出す枠（主の色の線、小さい丸み。名前の札は付けない） */
+.partFrame {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 2px solid var(--main);
+  border-radius: var(--round-small);
+  box-shadow: 0 0 0 1px #fff;
+  pointer-events: none;
 }
 
 .bulb svg {
