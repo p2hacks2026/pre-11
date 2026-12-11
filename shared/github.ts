@@ -30,14 +30,32 @@ export function fileTypeOfPath(path: string): string | null {
   return null
 }
 
-/** リポジトリの中のファイルの場所として通すか（.. で外を指す物と、取り込めない種類は通さない） */
-export function isFilePath(value: string): boolean {
+/** リポジトリの中の場所の形か（.. で外を指す物は通さない） */
+function isPlainPath(value: string): boolean {
   // 制御文字は、場所に使えない（わざと制御文字を探す）
   // oxlint-disable-next-line no-control-regex
   if (value.length < 1 || value.length > 1024 || /[\x00-\x1f\x7f]/.test(value)) return false
-  const parts = value.split('/')
-  if (parts.some((part) => part === '' || part === '.' || part === '..')) return false
-  return fileTypeOfPath(value) !== null
+  return !value.split('/').some((part) => part === '' || part === '.' || part === '..')
+}
+
+/** リポジトリの中の、画像か HTML のファイルの場所として通すか（取り込めない種類は通さない） */
+export function isFilePath(value: string): boolean {
+  return isPlainPath(value) && fileTypeOfPath(value) !== null
+}
+
+/** Kotlin のプロジェクトのフォルダの場所か。フォルダは、終わりに / を付ける（リポジトリのいちばん上は /） */
+export function isFolderPath(value: string): boolean {
+  return value === '/' || (value.endsWith('/') && isPlainPath(value.slice(0, -1)))
+}
+
+/** .kt のファイルの場所か */
+export function isKotlinFilePath(value: string): boolean {
+  return isPlainPath(value) && /\.kt$/i.test(value)
+}
+
+/** Kotlin として取り込む場所（フォルダか .kt のファイル）か。版は、端末でまとめた HTML になる */
+export function isKotlinPath(value: string): boolean {
+  return isFolderPath(value) || isKotlinFilePath(value)
 }
 
 /** 出どころ全部が、決めた形か */
@@ -49,13 +67,19 @@ export function isGithubSource(value: unknown): value is GithubSource {
     typeof source.path === 'string' &&
     isRepoName(source.repo) &&
     isBranchName(source.branch) &&
-    isFilePath(source.path)
+    (isFilePath(source.path) || isKotlinPath(source.path))
   )
 }
 
 /** ファイルの場所の、いちばん後ろ（ファイルの名前） */
 export function fileNameOfPath(path: string): string {
   return path.split('/').at(-1) ?? path
+}
+
+/** 版の名前。ファイルはファイルの名前、フォルダはフォルダの名前（リポジトリのいちばん上の時は、リポジトリの名前） */
+export function sourceName({ repo, path }: Pick<GithubSource, 'repo' | 'path'>): string {
+  if (path === '/') return fileNameOfPath(repo)
+  return fileNameOfPath(isFolderPath(path) ? path.slice(0, -1) : path)
 }
 
 /** ファイルの場所を、URL に入れる形にする（区切りの / は残し、それぞれを encodeURIComponent する） */

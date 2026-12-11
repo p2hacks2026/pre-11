@@ -159,3 +159,15 @@
   color: #343857;
   font-size: 0.9rem;
 }
+
+/* Kotlin（.kt とプロジェクトのフォルダ）を、ほかのファイルと見分ける印。一覧の行の右端に置く */
+.kind {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid #6268ce;
+  border-radius: 999px;
+  color: #343857;
+  font-size: 0.75rem;
+  font-weight: 600;
+}

@@ -7,6 +7,15 @@ export class GithubUnauthorized extends Error {}
 /** GitHub に無い時と、ログインした人が見られない時（GitHub は、どちらも 404 を返す） */
 export class GithubNotFound extends Error {}
 
+/** 短い間に読みすぎて、GitHub が読ませない時（回数の上限） */
+export class GithubBusy extends Error {}
+
+/** 上限の時、GitHub は 429 か、403 に「残り 0」か「待つ秒数」を付けて返す */
+function isBusy(response: Response): boolean {
+  if (response.status === 429) return true
+  return response.status === 403 && (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'))
+}
+
 // 1回で読む数（GitHub の上限）と、読む回数の上限（100 × 10 で、1000 まで）
 export const PER_PAGE = 100
 export const MAX_PAGES = 10
@@ -26,6 +35,7 @@ async function call(path: string, token: string, accept?: string): Promise<Respo
   const response = await fetch(`https://api.github.com${path}`, { headers: headers(token, accept) })
   if (response.status === 401) throw new GithubUnauthorized()
   if (response.status === 404) throw new GithubNotFound()
+  if (isBusy(response)) throw new GithubBusy()
   // ログに出すのは、どこを読んだかと、答えの番号だけ（トークンは出さない）
   if (!response.ok) throw new Error(`github ${path.split('?')[0]} ${response.status}`)
   return response

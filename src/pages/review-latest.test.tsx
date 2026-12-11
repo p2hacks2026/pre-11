@@ -42,6 +42,7 @@ describe('取り込めなかった時', () => {
   it('ほかの時の文', () => {
     expect(afterImportFailed('too_large').message).toBe(messages.tooLarge)
     expect(afterImportFailed('github_changed').message).toBe(messages.changed)
+    expect(afterImportFailed('github_busy').message).toBe('GitHub が混んでいます。しばらくしてから、もう一度押してください')
     expect(afterImportFailed('failed').message).toBe(messages.failed)
   })
 })

@@ -55,7 +55,7 @@ export async function fetchGithubBranches(repo: string, signal?: AbortSignal): P
   return { defaultBranch: typeof data.defaultBranch === 'string' ? data.defaultBranch : null, branches }
 }
 
-/** ブランチの中の、PNG、JPEG、HTML のファイルの場所（決まり「ファイルを選ぶ」） */
+/** ブランチの中の、PNG、JPEG、HTML のファイルと、Kotlin（.kt と、終わりに / が付くフォルダ）の場所（決まり「ファイルを選ぶ」） */
 export async function fetchGithubFiles(repo: string, branch: string, signal?: AbortSignal): Promise<string[]> {
   const query = `repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`
   const data = await readJson<{ files?: unknown }>(`/api/github/files?${query}`, signal)
@@ -68,10 +68,30 @@ export async function fetchGithubFiles(repo: string, branch: string, signal?: Ab
  */
 export async function fetchGithubFile(source: GithubSource, signal?: AbortSignal): Promise<File> {
   const query = `repo=${encodeURIComponent(source.repo)}&branch=${encodeURIComponent(source.branch)}&path=${encodeURIComponent(source.path)}`
-  const response = await fetch(`/api/github/file?${query}`, { signal })
+  const response = await readRaw(`/api/github/file?${query}`, signal)
+  return new File([await response.blob()], fileNameOfPath(source.path), { type: fileTypeOfPath(source.path) ?? '' })
+}
+
+async function readRaw(url: string, signal?: AbortSignal): Promise<Response> {
+  const response = await fetch(url, { signal })
   if (!response.ok) {
     const data = (await response.json().catch(() => ({}))) as { error?: string }
     throw new GithubError(data.error ?? 'failed')
   }
-  return new File([await response.blob()], fileNameOfPath(source.path), { type: fileTypeOfPath(source.path) ?? '' })
+  return response
+}
+
+/** Kotlin のプロジェクトのフォルダの中の、まとめるのに読むファイル。path は、フォルダからの場所 */
+export type GithubFolderFile = { path: string; sha: string; size: number }
+
+export async function fetchGithubFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
+  const query = `repo=${encodeURIComponent(source.repo)}&branch=${encodeURIComponent(source.branch)}&path=${encodeURIComponent(source.path)}`
+  const data = await readJson<{ files?: unknown }>(`/api/github/folder?${query}`, signal)
+  if (!Array.isArray(data.files)) throw new GithubError('failed')
+  return data.files as GithubFolderFile[]
+}
+
+export async function fetchGithubBlob(repo: string, sha: string, signal?: AbortSignal): Promise<Uint8Array> {
+  const response = await readRaw(`/api/github/blob?repo=${encodeURIComponent(repo)}&sha=${encodeURIComponent(sha)}`, signal)
+  return new Uint8Array(await response.arrayBuffer())
 }
