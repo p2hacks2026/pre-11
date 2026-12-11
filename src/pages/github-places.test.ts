@@ -18,6 +18,8 @@ function stubWorker(files: Record<string, Uint8Array<ArrayBuffer> | string>, fai
   const created: Created[] = []
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://example.test')
+    // Worker で見つからない時は、GitHub に直に読み直す。非公開のリポジトリは 404
+    if (url.hostname !== 'example.test') return Response.json({}, { status: 404 })
     if (url.pathname === '/api/github/file') {
       const found = files[url.searchParams.get('path') ?? '']
       if (found === undefined) return Response.json({ error: 'not_found' }, { status: 404 })

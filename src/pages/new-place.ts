@@ -18,6 +18,8 @@ export const messages = {
   githubNotFound: 'ファイルが見つかりません',
   // 仕様書に文が無いので、仮の文（GitHub の回数の上限）
   githubBusy: 'GitHub が混んでいます。しばらくしてから、もう一度押してください',
+  // ログインしないで GitHub を読める回数を超えた時（決まり「URL で開く」）
+  githubRateLimited: 'GitHub が混んでいます。ログインすると読めます',
   githubChanged: 'GitHub の側でファイルが変わりました。もう一度、場を作ってください',
 }
 
@@ -110,6 +112,7 @@ export function afterFailed(reason: string): { message: string; keepFile: boolea
   if (reason === 'not_found') return { message: messages.githubNotFound, keepFile: true }
   if (reason === 'github_changed') return { message: messages.githubChanged, keepFile: true }
   if (reason === 'github_busy') return { message: messages.githubBusy, keepFile: true }
+  if (reason === 'rate_limited') return { message: messages.githubRateLimited, keepFile: true }
   return { message: messages.failed, keepFile: true }
 }
 

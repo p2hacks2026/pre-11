@@ -64,6 +64,7 @@ const blocked = [
   ['[data-part="choose-kotlin"]', 'Kotlin の取り込み'],
   ['[data-part="create-place"]', '場を作ること'],
   ['a[href^="/api/"]', 'GitHub'],
+  ['[data-part="open-url"]', 'GitHub'],
 ]
 
 document.addEventListener(

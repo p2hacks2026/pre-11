@@ -5,7 +5,7 @@ import { historyStatement, historyStatementIfVersion } from './history.ts'
 import { isDiscordWebhook } from '../shared/discord.ts'
 import { normalizePassword } from '../shared/password.ts'
 import { notifyDiscord } from './discord.ts'
-import { type CheckedSource, checkSource, matchSource } from './github-files.ts'
+import { type CheckedSource, checkSource, matchSource, namedSource } from './github-files.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
@@ -297,14 +297,17 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
  * Kotlin（まとめた HTML が版になる）は、ここでは比べられないので、前の版の印（previousSha）を返し、呼ぶ側が、置いた中身の印と比べる
  */
 async function checkLatestSource(placeId: string, request: Request, env: Env, upload: Upload): Promise<(CheckedSource & { previousSha: string }) | null | Response> {
-  const source = await checkSource(request, env, upload)
-  if (source === null || source instanceof Response) return source
+  const named = namedSource(request)
+  if (!named) return null
+  // GitHub へ確かめに行く前に、この場の出どころかを見る（ほかの出どころを添えた送りで、GitHub を読みに行かないように）
   const last = await env.DB.prepare(
     'SELECT github_repo, github_branch, github_path, github_sha FROM versions WHERE place_id = ? AND github_repo IS NOT NULL ORDER BY number DESC LIMIT 1',
   )
     .bind(placeId)
     .first<{ github_repo: string; github_branch: string; github_path: string; github_sha: string }>()
-  if (!last || last.github_repo !== source.repo || last.github_branch !== source.branch || last.github_path !== source.path) return refuse(400, 'bad_source')
+  if (!last || last.github_repo !== named.repo || last.github_branch !== named.branch || last.github_path !== named.path) return refuse(400, 'bad_source')
+  const source = await checkSource(request, env, upload)
+  if (source === null || source instanceof Response) return source
   if (!source.bundled && last.github_sha === source.sha) return refuse(409, 'unchanged')
   return { ...source, previousSha: last.github_sha }
 }

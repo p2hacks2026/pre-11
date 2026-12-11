@@ -3,7 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.tsx'
 import { afterFailed, githubChoiceOf, githubPlaceholder, messages } from '../pages/new-place.ts'
-import { GithubError, fetchGithubBranches, fetchGithubFile, fetchGithubFiles } from './github.ts'
+import { GithubError, fetchGithubBranches, fetchGithubFile, fetchGithubFiles, fetchGithubBlob, fetchGithubFolder } from './github.ts'
 import { createPlace } from './places.ts'
 
 // 決まり「ファイルを選ぶ」の、画面の側（Worker を呼ぶ所と、新しく始める画面に戻った時）。通信は、fetch のまね。
@@ -28,8 +28,9 @@ describe('GitHub のブランチとファイルを読む', () => {
     expect(urls).toEqual(['/api/github/branches?repo=me%2Fapp', '/api/github/files?repo=me%2Fapp&branch=feature%2Ftop'])
   })
 
-  it('断られた時は、理由を持ったエラーを投げる', async () => {
-    vi.stubGlobal('fetch', async () => Response.json({ error: 'not_logged_in' }, { status: 401 }))
+  it('断られて、公開のリポジトリでもない時は、理由を持ったエラーを投げる', async () => {
+    // GitHub に直に読むと、非公開のリポジトリは 404
+    vi.stubGlobal('fetch', async (url: string) => (url.startsWith('/api/') ? Response.json({ error: 'not_logged_in' }, { status: 401 }) : Response.json({}, { status: 404 })))
     await expect(fetchGithubBranches('me/app')).rejects.toMatchObject({ reason: 'not_logged_in' })
   })
 })
@@ -116,5 +117,69 @@ describe('新しく始める画面に、GitHub から選んだファイルを持
     expect(afterFailed('not_logged_in').message).toBe(messages.githubLogin)
     expect(afterFailed('not_found').message).toBe(messages.githubNotFound)
     expect(afterFailed('github_changed').message).toBe(messages.githubChanged)
+  })
+})
+
+describe('ログインしていない時は、公開のリポジトリを GitHub から直に読む', () => {
+  const commit = 'a'.repeat(40)
+  const tree = 'b'.repeat(40)
+  /** Worker は「ログインしていない」。GitHub は、公開のリポジトリ me/app を返す */
+  function stubPublic() {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url)
+      if (url.startsWith('/api/')) return Response.json({ error: 'not_logged_in' }, { status: 401 })
+      const path = new URL(url).pathname
+      if (path === '/repos/me/app') return Response.json({ default_branch: 'main', private: false })
+      if (path === '/repos/me/app/branches') return Response.json([{ name: 'main' }])
+      if (path === '/repos/me/app/commits') return Response.json([{ sha: commit, commit: { tree: { sha: tree } } }])
+      if (path === `/repos/me/app/git/trees/${tree}`) {
+        const blob = (name: string) => ({ path: name, type: 'blob', mode: '100644', sha: tree, size: 3 })
+        const entries = [blob('a.html'), blob('note.txt'), blob('app/build.gradle'), blob('app/src/Main.kt'), { path: 'app', type: 'tree', mode: '040000', sha: tree }]
+        return Response.json({ tree: entries, truncated: false })
+      }
+      if (url.startsWith(`https://raw.githubusercontent.com/me/app/${commit}/`)) return new Response('abc')
+      return Response.json({}, { status: 404 })
+    })
+    return urls
+  }
+  const at = { repo: 'me/app', branch: 'main', path: 'a.html' }
+
+  it('ブランチ、一覧（Kotlin のフォルダも）、中身を読む', async () => {
+    stubPublic()
+    expect(await fetchGithubBranches('me/app')).toEqual({ defaultBranch: 'main', branches: ['main'] })
+    expect(await fetchGithubFiles('me/app', 'main')).toEqual(['a.html', 'app/'])
+    expect(await (await fetchGithubFile(at)).text()).toBe('abc')
+  })
+
+  it('1回の取り込みの中では、いくつ読んでも、ブランチの問い合わせは1回', async () => {
+    const urls = stubPublic()
+    const reads = new Map()
+    await fetchGithubFile(at, undefined, reads)
+    await fetchGithubFile({ ...at, path: 'b.html' }, undefined, reads)
+    await fetchGithubFolder({ ...at, path: 'app/' }, undefined, reads)
+    await fetchGithubFolder({ ...at, path: 'app/' }, undefined, reads)
+    expect(urls.filter((url) => url.includes('/commits'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/git/trees/'))).toHaveLength(1)
+    // 次に取り込む時は、読み直す
+    await fetchGithubFile(at, undefined, new Map())
+    expect(urls.filter((url) => url.includes('/commits'))).toHaveLength(2)
+  })
+
+  it('回数を超えた時、ログインしていない人は rate_limited、ログインしている人は github_busy', async () => {
+    const limited = (error: string, status: number) =>
+      vi.stubGlobal('fetch', async (url: string) => (url.startsWith('/api/') ? Response.json({ error }, { status }) : Response.json({}, { status: 429 })))
+    limited('not_logged_in', 401)
+    await expect(fetchGithubBranches('me/app')).rejects.toMatchObject({ reason: 'rate_limited' })
+    limited('not_found', 404)
+    await expect(fetchGithubBranches('me/app')).rejects.toMatchObject({ reason: 'github_busy' })
+  })
+
+  it('Kotlin のフォルダの中身は、コミットと場所で raw から読む（API の回数を使わない）', async () => {
+    const urls = stubPublic()
+    const list = await fetchGithubFolder({ ...at, path: 'app/' })
+    expect(list.map((file) => file.path)).toEqual(['src/Main.kt'])
+    await fetchGithubBlob('me/app', list[0])
+    expect(urls.at(-1)).toBe(`https://raw.githubusercontent.com/me/app/${commit}/app/src/Main.kt`)
   })
 })

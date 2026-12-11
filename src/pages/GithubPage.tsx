@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import type { GithubSource } from '../../shared/github.ts'
+import { type GithubUrl, listedPath, parseGithubUrl, splitBranch } from '../../shared/github-url.ts'
 import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
 import { choiceKind, choiceLabel, fromBranchOf, matchingNames, shownNames } from './github-choice.ts'
 import styles from './github-page.module.css'
+import { NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
+import GithubUrlForm from './GithubUrlForm.tsx'
 import { fromPlaceOf, newPath } from './new-place.ts'
 import { useFromSource } from './use-from-source.ts'
 import { type GithubLoad, useGithubLoad } from './use-github-load.ts'
@@ -13,6 +16,8 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 
 // 画面「GitHub から選ぶ」。仕様書の表の「見える物」を、レイアウトの絵の並び（src/Stage.tsx の吹き出しの枠の中）で置く。
 // GitHub でログインしていない時は、「GitHub でログイン」ボタンが出て、一覧は出ない（決まり「GitHub でログイン」と、Issue #40 の AT-3）。
+// ログインしていてもいなくても、GitHub の URL を貼って「開く」と、そのリポジトリ（とブランチ、ファイル）が選ばれる（決まり「URL で開く」）。
+// 公開のリポジトリは、ログインしていなくても、ブランチとファイルが出る（読み方は src/api/github.ts）。
 // ログインすると、この道具を入れたリポジトリの一覧が出る（決まり「リポジトリを選ぶ」）。
 // リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルと、Kotlin（.kt とプロジェクトのフォルダ）が出る。
 // ファイルは、いくつでも選べる。「取り込む」を押すと、選んだファイルの出どころ（一覧の順）を持って、新しく始める画面に戻る（決まり「ファイルを選ぶ」）。
@@ -47,31 +52,59 @@ export default function GithubPage() {
   const [picked, setPicked] = useState<{ key: string; paths: string[] } | null>(null)
   const [branchQuery, setBranchQuery] = useState('')
   const [fileQuery, setFileQuery] = useState('')
+  // 「開く」を押した URL。times は押した回数（同じ URL をもう一度開いた時も、読み直す）
+  const [opened, setOpened] = useState<(GithubUrl & { times: number }) | null>(null)
+  const [badUrl, setBadUrl] = useState(false)
 
-  // 自分で選ぶまでは、「＋」の元の場のリポジトリ（一覧に無い時は、何も選ばない）
+  const list = repos.status === 'ready' ? repos.repos : []
+  const inList = (name: string | undefined) => list.find((one) => one.fullName.toLowerCase() === name?.toLowerCase())
+  // 自分で選ぶまでは、「＋」の元の場のリポジトリ（開いた人が見られない時は、何も選ばない）
   const fromSource = useFromSource(from)
-  const fromRepo = fromSource?.repo.toLowerCase()
-  const rememberedRepoId = repos.status === 'ready' ? (repos.repos.find((one) => one.fullName.toLowerCase() === fromRepo)?.id ?? null) : null
-  const selectedRepoId = pickedRepoId ?? rememberedRepoId
+  const chosenId = opened ? (inList(opened.repo)?.id ?? null) : (pickedRepoId ?? inList(fromSource?.repo)?.id ?? null)
+  // 一覧に無いリポジトリ（公開の物）。URL で開いた物か、「＋」の元の場の物（一覧を読み終わるまでは、決めない）
+  const listSettled = login !== 'loading' && (login !== 'in' || repos.status !== 'loading')
+  const outsideRepo = chosenId !== null ? null : opened ? opened.repo : pickedRepoId === null && listSettled ? (fromSource?.repo ?? null) : null
 
-  const repo = repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? null) : null
-  const branches = useGithubLoad<Branches>(repo, (signal) => fetchGithubBranches(repo ?? '', signal))
-  // 選び直していない時は、元の場のリポジトリなら、元の場のブランチ（もう無い時と、ほかのリポジトリは、既定のブランチ）
-  const fromBranch = fromBranchOf(fromSource, repo, branches.status === 'ready' ? branches.value.branches : [])
-  const branch = chosenBranch ?? fromBranch ?? (branches.status === 'ready' ? branches.value.defaultBranch : null)
-  const filesKey = repo && branch ? JSON.stringify([repo, branch]) : null
+  const repo = list.find((one) => one.id === chosenId)?.fullName ?? outsideRepo
+  const branches = useGithubLoad<Branches>(repo ? JSON.stringify([repo, opened?.times ?? 0]) : null, (signal) => fetchGithubBranches(repo ?? '', signal))
+  const names = branches.status === 'ready' ? branches.value.branches : []
+  const defaultBranch = branches.status === 'ready' ? branches.value.defaultBranch : null
+  // URL の中のブランチと、ファイルかフォルダの場所
+  const target = opened?.rest ? splitBranch(opened.rest, defaultBranch ? [...names, defaultBranch] : names) : null
+  // 選び直していない時は、URL のブランチ。URL で開いていなくて、元の場のリポジトリなら、元の場のブランチ。ほかは、既定のブランチ
+  const branch = chosenBranch ?? (opened ? target?.branch : fromBranchOf(fromSource, repo, names)) ?? defaultBranch
+  const filesKey = repo && branch ? JSON.stringify([repo, branch, opened?.times ?? 0]) : null
   const files = useGithubLoad<string[]>(filesKey, (signal) => fetchGithubFiles(repo ?? '', branch ?? '', signal))
-  const selectedPaths = picked && picked.key === filesKey ? picked.paths : []
+  // 選び直していない時は、URL が指すファイルかフォルダ（一覧に無い時は、何も選ばない）
+  const pointed = target && branch === target.branch && files.status === 'ready' ? listedPath(target.path, files.value) : null
+  const selectedPaths = picked && picked.key === filesKey ? picked.paths : pointed ? [pointed] : []
 
   // GitHub がログインを受け付けなかった時（期限切れ・取り消し）は、ログインしていない時と同じ出し方
   const loggedOut = repos.status === 'logged_out' || [branches, files].some((load) => load.status === 'failed' && load.reason === 'not_logged_in')
+  const failed = opened ? [branches, files].find((load) => load.status === 'failed') : undefined
 
   return (
     <GithubView
-      login={loggedOut ? 'out' : login}
+      login={loggedOut && login === 'in' ? 'out' : login}
       repos={repos}
-      selectedRepoId={selectedRepoId}
+      selectedRepoId={chosenId}
+      // 開けなかったリポジトリは、出さない
+      openedRepo={branches.status === 'failed' ? null : outsideRepo}
+      onOpenUrl={(url) => {
+        const next = parseGithubUrl(url)
+        setBadUrl(next === null)
+        if (!next) return
+        setOpened({ ...next, times: (opened?.times ?? 0) + 1 })
+        setSelectedRepoId(null)
+        setChosenBranch(null)
+        setPicked(null)
+        setBranchQuery('')
+        setFileQuery('')
+      }}
+      urlMessage={badUrl ? NOT_GITHUB_URL : failed?.status === 'failed' ? openFailedMessage(failed.reason) : ''}
       onSelectRepo={(repoId) => {
+        setOpened(null)
+        setBadUrl(false)
         setSelectedRepoId(repoId)
         setChosenBranch(null)
         setPicked(null)
@@ -82,6 +115,8 @@ export default function GithubPage() {
       branch={branch}
       onSelectBranch={(name) => {
         setChosenBranch(name)
+        // ブランチを選び直した後は、URL の場所は使わない
+        if (opened) setOpened({ ...opened, rest: null })
         setPicked(null)
         setFileQuery('')
       }}
@@ -115,6 +150,12 @@ type ViewProps = {
   /** 選んだリポジトリの id。選んでいない時は null */
   selectedRepoId: number | null
   onSelectRepo: (repoId: number) => void
+  /** 選んでいる、一覧に無いリポジトリ（URL で開いた公開の物など）。無い時は null */
+  openedRepo?: string | null
+  /** URL の欄で「開く」を押した時 */
+  onOpenUrl?: (url: string) => void
+  /** URL で開けなかった時の文 */
+  urlMessage?: string
   /** 選んだリポジトリのブランチ */
   branches: GithubLoad<Branches>
   /** 選んでいるブランチ */
@@ -140,7 +181,7 @@ type ViewProps = {
 
 /** 画面の中身（テストから、それぞれの時の出方を見るため、分けてある） */
 export function GithubView(props: ViewProps) {
-  const { login, repos, selectedRepoId, selectedPaths, onImport, back = '/new' } = props
+  const { login, repos, selectedRepoId, openedRepo = null, onOpenUrl, urlMessage = '', selectedPaths, onImport, back = '/new' } = props
   const selected = repos.status === 'ready' ? repos.repos.find((repo) => repo.id === selectedRepoId) : undefined
   return (
     <main data-screen="github" className={styles.page}>
@@ -164,12 +205,15 @@ export function GithubView(props: ViewProps) {
           </>
         )}
 
-        {login === 'in' && (
-          <>
-            <Repos {...props} />
-            <BranchAndFiles {...props} />
-          </>
+        <GithubUrlForm onOpen={(url) => onOpenUrl?.(url)} message={urlMessage} />
+
+        {login === 'in' && <Repos {...props} />}
+        {openedRepo && (
+          <p className={styles.note} data-part="opened-repo">
+            リポジトリ: {openedRepo}
+          </p>
         )}
+        {(login === 'in' || openedRepo || selected) && <BranchAndFiles {...props} />}
 
         {/* 確かめの文。非公開のリポジトリを選んだ時だけ出る */}
         <p className={styles.note} role="status" data-part="private-note">
@@ -178,7 +222,7 @@ export function GithubView(props: ViewProps) {
 
         <section className={styles.actions} aria-label="取り込む・閉じる">
           {/* ファイルを選ぶと、押せる。押すと、新しく始める画面に戻る */}
-          <button type="button" data-part="import" disabled={login !== 'in' || !selected || selectedPaths.length === 0} onClick={onImport}>
+          <button type="button" data-part="import" disabled={(!selected && !openedRepo) || selectedPaths.length === 0} onClick={onImport}>
             取り込む
           </button>
           <Link to={back} className={`${styles.linkButton} ${styles.close}`} data-part="close">
@@ -246,8 +290,8 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
 }
 
 /** ブランチを選ぶ所と、ファイルを選ぶ所（リポジトリを選ぶと、選べる） */
-function BranchAndFiles({ repos, selectedRepoId, branches, branch, onSelectBranch, files, selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
-  const repo = repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? '') : ''
+function BranchAndFiles({ repos, selectedRepoId, openedRepo, branches, branch, onSelectBranch, files, selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
+  const repo = openedRepo ?? (repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? '') : '')
   const label = (path: string) => choiceLabel(path, repo)
   const names = branches.status === 'ready' ? branches.value.branches : []
   const defaultBranch = branches.status === 'ready' ? branches.value.defaultBranch : null

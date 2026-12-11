@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGithubRepos, fetchGithubSession } from '../api/github.ts'
 import App from '../App.tsx'
 import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_NOTE } from './GithubPage.tsx'
+import { CANNOT_OPEN, NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
 import type { GithubLoad } from './use-github-load.ts'
 import type { GithubLogin } from './use-github-login.ts'
 import type { GithubRepos } from './use-github-repos.ts'
@@ -24,6 +25,8 @@ type Extra = {
   selectedPaths?: string[]
   branchQuery?: string
   fileQuery?: string
+  openedRepo?: string | null
+  urlMessage?: string
 }
 
 const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, selectedRepoId: number | null = null, extra: Extra = {}) =>
@@ -43,6 +46,8 @@ const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, sel
         onImport={() => {}}
         branchQuery={extra.branchQuery}
         fileQuery={extra.fileQuery}
+        openedRepo={extra.openedRepo}
+        urlMessage={extra.urlMessage}
       />
     </StaticRouter>,
   )
@@ -141,10 +146,10 @@ describe('画面「GitHub から選ぶ」', () => {
   })
 
   it('リポジトリに書き込む操作（コミット、PR を作る）のボタンは、出ない', () => {
-    expect(controls(render('out'))).toEqual(['GitHub でログイン', '取り込む', '閉じる'].sort())
-    expect(controls(render('in', sampleList))).toEqual([INSTALL_MORE, '取り込む', '閉じる'].sort())
+    expect(controls(render('out'))).toEqual(['GitHub でログイン', '開く', '取り込む', '閉じる'].sort())
+    expect(controls(render('in', sampleList))).toEqual([INSTALL_MORE, '開く', '取り込む', '閉じる'].sort())
     expect(controls(render('in', { status: 'ready', repos: [], installUrl: 'https://github.com/apps/a/installations/new' }))).toEqual(
-      ['GitHub で、この道具を入れる', '取り込む', '閉じる'].sort(),
+      ['GitHub で、この道具を入れる', '開く', '取り込む', '閉じる'].sort(),
     )
   })
 
@@ -285,5 +290,38 @@ describe('Kotlin の出方（決まり「ファイルを選ぶ」）', () => {
     const html = render('in', sampleList, 1, { files, fileQuery: 'public' })
     expect(count(html, 'file')).toBe(1)
     expect(html).toContain('value="/"')
+  })
+})
+
+describe('画面「GitHub から選ぶ」: URL で開く', () => {
+  const opened: Extra = {
+    openedRepo: 'other/public',
+    branches: { status: 'ready', value: { defaultBranch: 'main', branches: ['main'] } },
+    branch: 'main',
+    files: { status: 'ready', value: ['a.html'] },
+  }
+
+  it('ログインしていてもいなくても、URL の欄と「開く」が出る', () => {
+    for (const login of ['out', 'in', 'unavailable', 'loading'] as const) {
+      const html = render(login)
+      for (const part of ['url', 'open-url']) expect(count(html, part), `${login} ${part}`).toBe(1)
+    }
+  })
+
+  it('ログインしていなくても、開いたリポジトリのブランチとファイルが出て、選ぶと「取り込む」を押せる', () => {
+    const html = render('out', { status: 'idle' }, null, { ...opened, selectedPaths: ['a.html'] })
+    expect(html).toContain('other/public')
+    expect(count(html, 'branch')).toBe(1)
+    expect(count(html, 'file')).toBe(1)
+    expect(count(html, 'repos')).toBe(0)
+    expect(html).toMatch(/data-part="import"(?![^>]*disabled)/)
+  })
+
+  it('開けなかった時の文を出す', () => {
+    expect(render('out', { status: 'idle' }, null, { urlMessage: CANNOT_OPEN })).toContain(CANNOT_OPEN)
+    expect(openFailedMessage('closed')).toBe('そのリポジトリは、開けません')
+    expect(openFailedMessage('not_logged_in')).toBe('そのリポジトリは、開けません')
+    expect(openFailedMessage('rate_limited')).toBe('GitHub が混んでいます。ログインすると読めます')
+    expect(NOT_GITHUB_URL).toBe('GitHub のリポジトリの URL を貼ってください')
   })
 })

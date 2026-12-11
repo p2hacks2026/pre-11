@@ -27,7 +27,7 @@ export function afterSolveFailed(reason: string, github: boolean): { message: st
   if (reason === 'too_large') return { message: placeMessages.tooLarge, login: false }
   if (reason === 'unsupported_type') return { message: placeMessages.nothingChosen, login: false }
   // GitHub から取り込んだ時の理由（変わっていない、ログインが切れた、など）
-  if (github && ['not_logged_in', 'unchanged', 'not_found', 'github_changed', 'github_busy'].includes(reason)) return afterImportFailed(reason)
+  if (github && ['not_logged_in', 'unchanged', 'not_found', 'github_changed', 'github_busy', 'rate_limited'].includes(reason)) return afterImportFailed(reason)
   return { message: solveMessages.failed, login: false }
 }
 

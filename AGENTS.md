@@ -58,6 +58,7 @@
 - `shared/`: 画面と Worker の両方で使う物
 - `src/kotlin/`: Kotlin の取り込み（決まり「Kotlin の取り込み」）。zip か `.kt` を版にする関数は `to-version.ts` の `kotlinToVersionFile`、GitHub の `.kt` かフォルダは `from-github.ts` の `githubKotlinToVersionFile`。Kotlin を動かす仕組みは `src/kotlin/runtime/`（素の JavaScript。まとめる時に、文字として HTML に入れる。`import` と `export` は書かない）。試験の材料は `src/kotlin/testdata/`
 - `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
+- 公開のリポジトリは、ログインしなくても読める（決まり「URL で開く」）。画面は、先に `/api/github/` で読み、401 か 404 の時は、端末から `api.github.com`（読める回数は、端末の IP ごとに1時間 60 回）と `raw.githubusercontent.com` を直に読む（`src/api/github.ts` と `src/api/github-public.ts`）。GitHub へ送るのは、リポジトリ、ブランチ、場所だけ。`raw` には、余分なヘッダーを足さない（足すと、ブラウザが読めない）。一覧の作り方は、Worker と端末で同じ `shared/github-tree.ts`
 - 鍵（GitHub App の `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET`）: 手元は `.dev.vars`（`.dev.vars.example` を写して値を入れる。git に入らない）、置き場所は `npx wrangler secret put <名前>`。値は、どこにも書かない
 - GitHub App の名前 `GITHUB_APP_SLUG`（`https://github.com/apps/<この部分>`。この道具をリポジトリに入れる画面へのリンクに使う）: 鍵と同じく、手元は `.dev.vars`、置き場所は `npx wrangler secret put GITHUB_APP_SLUG` で入れる
 - `docs/`: 文書（仕様書、記録）
@@ -111,4 +112,5 @@
 | Kotlin のフォルダの中のファイル | `GET /api/github/folder?repo=&branch=&path=`（`path` は、終わりに `/` が付くフォルダの場所。まとめるのに読むファイルの一覧 `{ files: [{ path, sha, size }] }`。`path` はフォルダからの場所。500個か 75MB（画像は、まとめる時の大きさ＝約 8/3 倍で数える）を超える時は、413 と `too_large`。GitHub の回数の上限に当たった時は、`/api/github/` の読む受け口と出どころの確かめが、429 と `github_busy`） | `worker/github-files.ts` |
 | Kotlin のフォルダの中のファイルの中身 | `GET /api/github/blob?repo=&sha=`（上の `sha` の中身そのもの。同じ時の中身がそろう。`sha` の形が違う時は、400 と `bad_path`） | `worker/github-files.ts` |
 | GitHub の Kotlin の版 | 場を作る時・版を足す時の出どころ `X-Github-Path` は、`.kt` かフォルダの場所。本文は、端末でまとめた HTML。Worker は、その場所があるかだけを確かめ（中身は GitHub と突き合わせない）、版の印は、送られた HTML から測る。「最新を取り込む」で、HTML が前と同じ時は、409 と `unchanged` | `worker/github-files.ts` |
+| ログインしていない人の出どころの確かめ | 場を作る時・版を足す時の `X-Github-*` は、ログインしていない時（と、トークンで 404・401 の時）、公開のリポジトリの物なら認める。Worker は、回数の少ない GitHub の API を使わず、git の入口（`github.com/持ち主/名前.git/info/refs`。ブランチの今のコミット）と `raw.githubusercontent.com` で確かめる（画像と HTML は中身の印も比べる。Kotlin のフォルダは、直下に Gradle のファイルがあるか）。公開でない時は、今まで通り 401 と `not_logged_in`。GitHub が読ませない時は、429 と `rate_limited`（ログインしていて、トークンで読めずに回った時は `github_busy`） | `worker/github-public.ts` |
 | HTML のスクリプトが移った先 | `GET /api/frame-move/…`（決まり「リンクで移る」。枠の中の HTML に足した `<base>` で、相対の行き先がここになる。どの場所でも同じ小さなページを返し、移った先の URL を、枠の外へ `{ moved }` で知らせる。`/` で始まる行き先は画面の `index.html` が開くので、その中の短いスクリプトが同じ知らせを送る） | `worker/frame-move.ts` |

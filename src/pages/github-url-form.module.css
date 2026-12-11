@@ -1,0 +1,33 @@
+/* 画面「GitHub から選ぶ」の、URL の欄と「開く」。色と形は、github-page.module.css の欄とボタンにそろえる */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.row input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #343857;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.message {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
