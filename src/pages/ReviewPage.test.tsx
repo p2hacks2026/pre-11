@@ -185,10 +185,8 @@ describe('数と、場の情報（決まり「数」「見た目」「場の URL
   it('帯で URL が省かれても読めるように、URL の全部を持つ。「変更の履歴」と「AI に渡す」は、まとめて置く', () => {
     const shown = view(placeWith([]))
     expect(shown).toMatch(/data-part="place-url" title="[^"]*\/review\/abc123"/)
-    // 2つの間に、ほかの箱が閉じたり始まったりしない
-    const between = shown.slice(shown.indexOf('data-part="history"'), shown.indexOf('data-part="ai-handoff"'))
-    expect(between).not.toBe('')
-    expect(between).not.toMatch(/<\/?div/)
+    // 2つだけを入れた箱がある
+    expect(shown).toMatch(/<div[^>]*><a [^>]*data-part="history"[^>]*>[^<]*<\/a><button [^>]*data-part="ai-handoff"[^>]*>[^<]*<\/button><\/div>/)
   })
 
   it('「画面が新しくなりました」は、ほかの人が版を足した時だけ出る', () => {

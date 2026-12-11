@@ -93,6 +93,7 @@
 .barActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px 16px;
   margin-left: auto;
@@ -100,6 +101,7 @@
 
 .barLinks {
   display: flex;
+  align-items: center;
   gap: 8px 16px;
 }
 
@@ -122,6 +124,7 @@
 }
 
 /* 幅が 900px 以上の時は、場の URL を、帯に入りきらない分だけ省いて出し、帯を1行に収める。
+   省いても入らない幅では、右のボタンが、まとまったまま次の行へ移る。
    320px は、帯に残っている幅がこれより狭い時に、次の行へ移る目安 */
 @media (min-width: 900px) {
   .bar > .place {
