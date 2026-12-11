@@ -83,6 +83,13 @@ describe('結び付いた部品を読む', () => {
     expect(await read(env, placeId)).toEqual({ versionNumber: 2, parts: [{ number: 1, part: ratio(40) }, { number: 2, part: null }] })
   })
 
+  it('結び付いた部品が新しい版に無い時は、次の版へ付いてくる時と同じに、その版の上の所から決める', async () => {
+    const { env, placeId } = await makePlace(layoutWith(button(100)))
+    await put(env, placeId, 40, 15)
+    await handle(upload(`/api/places/${placeId}/versions`, layoutWith(button(100, '別のボタン')), solving(env, placeId)), env)
+    expect((await read(env, placeId)).parts).toEqual([{ number: 1, part: { ...ratio(10), text: '別のボタン' } }])
+  })
+
   it('読んでも、履歴は増えない。無い場は 404', async () => {
     const { env, placeId } = await makePlace()
     const history = async () => (await (await handle(new Request(`https://example.test/api/places/${placeId}/history`), env)).json()) as { rows: unknown[] }

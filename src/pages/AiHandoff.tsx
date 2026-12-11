@@ -6,6 +6,9 @@ import styles from './ai-handoff.module.css'
 // 決まり「AI に渡す」。上の帯の「AI に渡す」を押すと、書き出した文と「文をコピー」「JSON を保存」「閉じる」が、
 // レビューの場の上に重ねて出る。道具は AI に何も送らない（コピーと保存だけ）。書き出す中身と文は ai-handoff.ts。
 
+/** 重ねて出ているか。出ている間は、HTML が移ろうとしても、タブを替えない（決まり「リンクで移る」） */
+export const handoffOpen = () => document.querySelector('[data-part="handoff"]') !== null
+
 /** 上の帯のボタンと、押した時に重ねて出る物。placeId は、今のタブの場 */
 export default function AiHandoff({ placeId }: { placeId: string }) {
   const [open, setOpen] = useState(false)
@@ -31,6 +34,10 @@ function HandoffDialog({ placeId, onClose }: { placeId: string; onClose: () => v
     // showModal で出すと、後ろの場には、キーボードでも触れない
     if (dialog.current && !dialog.current.open) dialog.current.showModal()
     closeButton.current?.focus()
+    // 後ろの場の Esc（気づきを置くのをやめる）は、動かさない。重ねた物の文字を押した後は、キーの届く先が body になるので、window で先に受ける
+    const stop = (event: KeyboardEvent) => event.key === 'Escape' && event.stopPropagation()
+    window.addEventListener('keydown', stop, true)
+    return () => window.removeEventListener('keydown', stop, true)
   }, [])
   useEffect(() => {
     let current = true
@@ -50,13 +57,8 @@ function HandoffDialog({ placeId, onClose }: { placeId: string; onClose: () => v
       className={styles.dialog}
       aria-label="AI に渡す"
       data-part="handoff"
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
+      // Esc でも「閉じる」でも、dialog を閉じてから外す（ブラウザが、キーボードの位置を「AI に渡す」ボタンに戻す）
       onClose={onClose}
-      // 後ろの場の Esc（気づきを置くのをやめる）は、動かさない
-      onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
     >
       <HandoffBody
         loaded={loaded}
@@ -70,7 +72,7 @@ function HandoffDialog({ placeId, onClose }: { placeId: string; onClose: () => v
           setMessage(copied ? handoffMessages.copied : handoffMessages.copyFailed)
         }}
         onSave={() => handoff && saveFile(handoffFileName(handoff), handoffJson(handoff))}
-        onClose={onClose}
+        onClose={() => dialog.current?.close()}
       />
     </dialog>
   )

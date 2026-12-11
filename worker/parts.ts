@@ -16,7 +16,11 @@ export async function getParts(placeId: string, env: Env): Promise<Response> {
   if (!latest) return refuse(404, 'not_found')
 
   const layout = latest.kind === 'html' ? parseLayout(latest.layout) : null
-  const parts = (await openNoticesOn(env, placeId, latest.number)).map(({ number, lines, anchor }) => {
+  const open = await openNoticesOn(env, placeId, latest.number)
+  // 読む間にほかの人が版を足した時は、気づきの所が新しい版の物になるので、地図から読み直す
+  const after = await env.DB.prepare('SELECT MAX(number) AS number FROM versions WHERE place_id = ?').bind(placeId).first<{ number: number }>()
+  if (after?.number !== latest.number) return getParts(placeId, env)
+  const parts = open.map(({ number, lines, anchor }) => {
     const part = !layout ? null : anchor !== undefined ? anchor : anchorPart(layout, lines)
     return { number, part: layout && part ? partRatio(part, layout) : null }
   })
