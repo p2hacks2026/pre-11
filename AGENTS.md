@@ -62,6 +62,7 @@
 - GitHub App の名前 `GITHUB_APP_SLUG`（`https://github.com/apps/<この部分>`。この道具をリポジトリに入れる画面へのリンクに使う）: 鍵と同じく、手元は `.dev.vars`、置き場所は `npx wrangler secret put GITHUB_APP_SLUG` で入れる
 - `docs/`: 文書（仕様書、記録）
 - `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
+- `scripts/screens.mjs`: 今の画面の写し（スクリプトの無い HTML）を8つ作る（`node scripts/screens.mjs [出す先]`。パソコンの Chrome か Edge を使う）。main に入ると、CI（`.github/workflows/screens.yml`）が `screens` ブランチに置くので、この道具の「GitHub から取り込む」で、今の画面をレビューできる。`screens` ブランチは写しだけで、手では書かない
 - 1つの Worker が、画面と `/api/` の両方を出す。`package.json` は1つ
 - 動かし方: `npm install` → `npm run dev`（手元）。置き場所に出すのは `npm run deploy`
 - D1 の表は、`npm run dev` と `npm run deploy` が、動く前に `migrations/` から作る（`dev` は手元の D1、`deploy` は置き場所の D1）。手元の表だけを作り直すのは `npm run db:migrate`
