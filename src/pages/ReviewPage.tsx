@@ -206,6 +206,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 触った状態（決まり「触った後」）。HTML の中を押した版のファイル。画面が別の版に差し替わると終わる（タブを替えた時は、この部品ごと作り直す）
   const [touchedFile, setTouchedFile] = useState<string | null>(null)
   const htmlTouched = touchedFile !== null && touchedFile === latest?.fileUrl
+  // 電球と線の表示（決まり「電球と線の表示」）。押した人の画面だけで、覚えない（場を開いた時とタブを替えた時は、どちらも出る）
+  const [showBulbs, setShowBulbs] = useState(true)
+  const [showLinks, setShowLinks] = useState(true)
   // 出ている画面のファイル。画面が出るまでは、電球を置けない（HTML は、読み直し終わるまで）
   const [readySrc, setReadySrc] = useState('')
   const ready = Boolean(latest) && readySrc === latest?.fileUrl
@@ -227,6 +230,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     if (adding) return stopAdding()
     setAdding(true)
     setDraft(null)
+    // 置く電球を見せるため、電球は出る状態に戻る
+    setShowBulbs(true)
     // 開いていたカードは、全部しまう（置く所を広く見せるため。「やめる」の後も、しまったまま。決まり「気づきの置き方」）
     keepY.current = null
     setOpenCards(new Set())
@@ -333,6 +338,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       // 置いたばかりの気づきのカードは、開いて出る
       openCard(notice.number)
       setHot(notice.number)
+      // 置いた電球を見せる（置いている途中に「電球」を隠していた時も）
+      setShowBulbs(true)
     } catch (error) {
       // 置けなかった時は、電球と一言を残して、もう一度押せるようにする
       setMessage(error instanceof Error && error.message === 'stale_version' ? bulbMessages.stale : bulbMessages.failed)
@@ -533,7 +540,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 画面の上の電球。HTML の版では、中身と一緒に動く層に置く（決まり「電球と画面の位置」）
   const overlay = (
     <>
-      {!htmlTouched && bulbs.map(({ notice, point: [x, y] }) => (
+      {showBulbs && !htmlTouched && bulbs.map(({ notice, point: [x, y] }) => (
         <button
           key={notice.number}
           type="button"
@@ -652,6 +659,15 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             ) : (
               roomy && <span data-part="cards-hint">電球を押すと、気づきが開きます</span>
             )}
+            {/* 電球と線の切り替え（決まり「電球と線の表示」）。押すと、出る・消えるが替わる。「線」は、線が出る幅の広い時だけ */}
+            <span className={styles.viewSwitch} data-part="view-switch">
+              <button type="button" data-part="toggle-bulbs" aria-pressed={showBulbs} title={showBulbs ? '電球と線を隠す' : '電球と線を出す'} onClick={() => setShowBulbs((now) => !now)}>
+                電球
+              </button>
+              <button type="button" className={styles.linksToggle} data-part="toggle-links" aria-pressed={showBulbs && showLinks} title={showLinks ? '線を隠す' : '線を出す'} onClick={() => setShowLinks((now) => !now)}>
+                線
+              </button>
+            </span>
           </div>
         )}
 
@@ -736,7 +752,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             ))}
           </ol>
 
-          <BulbLinks work={work} hot={hot} />
+          {showBulbs && showLinks && <BulbLinks work={work} hot={hot} />}
         </section>
 
         {/* 夜の街（決まり「夜の街」）。灯った窓の数は、解決した気づきの数 */}

@@ -353,6 +353,27 @@
   color: #fff;
 }
 
+/* 電球と線の切り替え（出ている時は塗り、消している時は取り消し線）。「線」は、線が出る幅の広い時だけ */
+.viewSwitch {
+  display: flex;
+  gap: 8px;
+  margin-left: 16px;
+}
+
+.page .cardSwitch .viewSwitch button[aria-pressed='true'] {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.page .cardSwitch .viewSwitch button[aria-pressed='false'] {
+  color: #cfd2ee;
+  text-decoration: line-through;
+}
+
+.page .cardSwitch .linksToggle {
+  display: none;
+}
+
 /* カードの列 */
 .cards {
   display: flex;
@@ -615,6 +636,10 @@
 @media (min-width: 900px) and (orientation: landscape) {
   .cardSwitch {
     padding-left: 32px;
+  }
+
+  .page .cardSwitch .linksToggle {
+    display: inline-block;
   }
 
   .work {
