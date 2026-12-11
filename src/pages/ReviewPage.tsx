@@ -227,6 +227,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     if (adding) return stopAdding()
     setAdding(true)
     setDraft(null)
+    // 開いていたカードは、全部しまう（置く所を広く見せるため。「やめる」の後も、しまったまま。決まり「気づきの置き方」）
+    keepY.current = null
+    setOpenCards(new Set())
     setHot(null)
     setMessage('')
     setMoveNote(null)
