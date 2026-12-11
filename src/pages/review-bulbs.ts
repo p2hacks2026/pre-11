@@ -1,6 +1,9 @@
 import { moveLines } from '../../shared/follow.ts'
-import type { Line, NoticeInput, Point } from '../../shared/notices.ts'
+import { type Line, type NoticeInput, type Point, bulbPoint, clampPoint } from '../../shared/notices.ts'
 import { type Appearance, type Notice, appearancesOf } from '../api/places.ts'
+
+// 電球の所の計算は、Worker（クラメちゃんの提案）も使うので、shared/ にある
+export { bulbPoint, clampPoint }
 
 // レビューの場の、電球とカードの計算（7版。決まり「気づきの置き方」「レビューの場の並び」「電球と画面の位置」「数」）。
 // 判断は、画面の部品（ReviewPage.tsx）の外に置く。計算だけなので、テストで確かめられる。
@@ -26,15 +29,6 @@ export function bulbLine(point: Point): Line {
   return { ...BULB_LINE, points: [point, point] }
 }
 
-/** 電球を出す所。線の全部を囲む四角の真ん中。線が無い時は、左上 */
-export function bulbPoint(lines: Line[]): Point {
-  const points = lines.flatMap((line) => line.points)
-  if (points.length === 0) return [0, 0]
-  const xs = points.map(([x]) => x)
-  const ys = points.map(([, y]) => y)
-  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
-}
-
 /** 画面の上の電球1つ。point は、いちばん新しい版の上の所（割合） */
 export type BulbOnScreen = { notice: Notice; point: Point }
 
@@ -58,8 +52,6 @@ export function bulbsOnLatest(notices: Notice[], latestNumber: number | undefine
   return bulbs.sort((a, b) => a.point[1] - b.point[1] || a.point[0] - b.point[0] || a.notice.number - b.notice.number)
 }
 
-/** 割合を、画面の中（0〜100）に収める（動かした先が、画面の外に出た時も、電球は画面の端に出す） */
-export const clampPoint = ([x, y]: Point): Point => [Math.min(100, Math.max(0, x)), Math.min(100, Math.max(0, y))]
 
 /** 気づきの数（解決していない物）と、灯った明かりの数（解決した物）。いくつもの版に出ている気づきも、1つと数える */
 export function countNotices(notices: Notice[]): { open: number; lit: number } {

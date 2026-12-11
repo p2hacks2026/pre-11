@@ -1,0 +1,94 @@
+import { renderToString } from 'react-dom/server'
+import { StaticRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { askSuggestions, suggestMessages } from '../api/suggestions.ts'
+import type { Place } from '../api/places.ts'
+import Kurame, { KurameBubble, type Talk } from './Kurame.tsx'
+import { ReviewView } from './ReviewPage.tsx'
+
+// 決まり「クラメちゃんの提案」の画面の側
+
+const bubble = (talk: Talk) => renderToString(<KurameBubble talk={talk} onAsk={() => {}} onClose={() => {}} />)
+const place: Place = { id: 'abc123', createdAt: '', createdBy: '作る人', notices: [], versions: [{ number: 1, kind: 'image', fileName: 'a.png', fileUrl: '/a.png', createdAt: '', createdBy: '作る人' }] }
+const review = (shown: Place | null) =>
+  renderToString(
+    <StaticRouter location="/review/abc123">
+      <ReviewView placeId="abc123" place={shown} loading={false} />
+    </StaticRouter>,
+  )
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('顔と吹き出し', () => {
+  it('場を開いただけでは、顔だけ。吹き出しも提案も出ず、何も送らない', () => {
+    const fetched = vi.fn()
+    vi.stubGlobal('fetch', fetched)
+    const html = review(place)
+    expect(html).toContain('data-part="kurame"')
+    expect(html).not.toContain('data-part="kurame-bubble"')
+    expect(renderToString(<Kurame placeId="abc123" />)).toContain('aria-expanded="false"')
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
+  it('無い場には出ない', () => {
+    expect(review(null)).not.toContain('data-part="kurame"')
+  })
+
+  it('開いた時は、聞くボタンと、送る物の文と、閉じる', () => {
+    const html = bubble({ kind: 'idle' })
+    expect(html).toContain('この画面の提案を聞く')
+    expect(html).toContain('押すと、画面と気づきの一言を、AI（Claude）に送ります。名前は送りません')
+    expect(html).toContain('閉じる')
+  })
+
+  it('考えている間は、その文が出て、もう一度は押せない', () => {
+    const html = bubble({ kind: 'thinking' })
+    expect(html).toContain('クラメちゃんが考えています…')
+    expect(html).toMatch(/data-part="kurame-ask"[^>]*aria-disabled="true"/)
+  })
+
+  it('提案は、題・文・基にした考え方と、気づきに触れた物には番号', () => {
+    const html = bubble({
+      kind: 'done',
+      suggestions: [
+        { title: 'ボタンを大きく', body: '指で押せる大きさにします。', basis: 'Apple HIG: 押せる物の大きさ', noticeNumber: 2 },
+        { title: '見出しに段を', body: '文字の大きさを分けます。', basis: 'Material Design 3: 文字の段', noticeNumber: null },
+      ],
+    })
+    for (const text of ['ボタンを大きく', '指で押せる大きさにします。', 'Apple HIG: 押せる物の大きさ', '気づき 2 について', 'Material Design 3: 文字の段']) expect(html).toContain(text)
+    expect(html.match(/について/g)).toHaveLength(1)
+    // 押すたびに聞き直せる
+    expect(html).toMatch(/data-part="kurame-ask"[^>]*aria-disabled="false"/)
+  })
+})
+
+describe('聞く', () => {
+  const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status })))
+
+  it('名前などは送らず、POST するだけ', async () => {
+    answer(200, { suggestions: [{ title: 't', body: 'b', basis: 'k', noticeNumber: null }] })
+    expect(await askSuggestions('abc123')).toMatchObject({ ok: true })
+    const [url, init] = vi.mocked(fetch).mock.calls[0]
+    expect(url).toBe('/api/places/abc123/suggestions')
+    expect(init).toMatchObject({ method: 'POST' })
+    expect(init?.body).toBeUndefined()
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
+  })
+
+  it.each([
+    [503, 'suggest_not_configured', suggestMessages.notConfigured],
+    [429, 'suggest_busy', suggestMessages.busy],
+    [413, 'too_large', suggestMessages.tooLarge],
+    [502, 'suggest_failed', suggestMessages.failed],
+    [500, 'failed', suggestMessages.failed],
+    [503, 'other', suggestMessages.failed],
+  ])('%i %s の時の文', async (status, error, message) => {
+    answer(status, { error })
+    expect(await askSuggestions('abc123')).toEqual({ ok: false, message })
+  })
+
+  it('つながらない時も、同じ文', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))))
+    expect(await askSuggestions('abc123')).toEqual({ ok: false, message: suggestMessages.failed })
+  })
+})

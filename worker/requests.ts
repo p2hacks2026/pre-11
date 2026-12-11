@@ -26,3 +26,20 @@ export function withLength(stream: ReadableStream<Uint8Array>, length: number): 
   stream.pipeTo(fixed.writable).catch(() => {})
   return fixed.readable
 }
+
+/** IPv6 は、1つの回線が /64 の中のアドレスをいくつでも使えるので、頭の 64 ビットでまとめる */
+function network(ip: string): string {
+  if (!ip.includes(':')) return ip
+  const [head, tail] = ip.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const all = tail === undefined ? left : [...left, ...Array<string>(Math.max(8 - left.length - right.length, 0)).fill('0'), ...right]
+  return all.slice(0, 4).map((part) => Number.parseInt(part, 16).toString(16)).join(':')
+}
+
+/** 頼んだ端末の印。IP そのものは残さない（鍵を混ぜるので、印から IP を当てられない） */
+export async function deviceMark(request: Request, token: string): Promise<string> {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${token}:${network(ip)}`))
+  return [...new Uint8Array(digest)].slice(0, 16).map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}

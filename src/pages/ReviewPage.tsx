@@ -6,6 +6,7 @@ import type { Line, Point } from '../../shared/notices.ts'
 import { type Notice, type Place, type Version, addMemo, placeNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import AiHandoff, { handoffOpen } from './AiHandoff.tsx'
+import Kurame from './Kurame.tsx'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
@@ -719,6 +720,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <Bulb lit size={40} />
           <span>気づきを追加</span>
         </button>
+
+        {/* 決まり「クラメちゃんの提案」。左下の端の顔と吹き出し（Kurame.tsx）。場（タブ）が替わると、提案は消える */}
+        {place && <Kurame key={place.id} placeId={place.id} />}
 
         {/* 電球を運ぶ案内役（決まり「案内役」）。運び終えると消える */}
         {carry && (

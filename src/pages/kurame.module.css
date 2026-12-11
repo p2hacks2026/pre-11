@@ -1,0 +1,185 @@
+/* 決まり「クラメちゃんの提案」。左下の端の顔と、吹き出し。右下は「気づきを追加」 */
+
+/* 下の縁から顔を出す形。絵は、どんな縦横でも、丸く切り抜いて上の方を出す */
+.face {
+  position: fixed;
+  left: 16px;
+  bottom: 0;
+  z-index: 5;
+  width: 76px;
+  height: 84px;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid #ffe933;
+  border-bottom: 0;
+  border-radius: var(--round-pill) var(--round-pill) 0 0;
+  background: #efe9dc;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.bubble {
+  position: fixed;
+  left: 16px;
+  bottom: 96px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100vw - 32px);
+  max-height: calc(100dvh - 120px);
+  border-radius: var(--round-large);
+  background: #efe9dc;
+  color: #22243a;
+  font-size: 15px;
+  line-height: 1.6;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  animation: appear 0.16s ease-out;
+}
+
+.bubble p,
+.bubble h2,
+.bubble h3 {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #d5cdb9;
+}
+
+.head img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.head h2 {
+  flex: 1;
+  font-size: 16px;
+}
+
+/* 押せる物は、44 四方より大きく */
+.bubble .close,
+.bubble .ask {
+  min-width: 64px;
+  min-height: 48px;
+  font-size: 15px;
+}
+
+.bubble .close {
+  flex: none;
+  padding: 0 16px;
+  border: 1.5px solid #6268ce;
+  background: transparent;
+  color: #4b50ab;
+}
+
+/* 提案が長い時は、ここだけを送る */
+.body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.body > p {
+  padding: 16px 16px 4px;
+}
+
+.list {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+}
+
+.list li {
+  padding: 12px 0;
+  border-bottom: 1px solid #d5cdb9;
+  overflow-wrap: anywhere;
+}
+
+.list h3 {
+  font-size: 16px;
+}
+
+.bubble .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tags span {
+  padding: 2px 10px;
+  border-radius: var(--round-pill);
+  background: #e0d9c6;
+  font-size: 14px;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+
+.bubble .ask {
+  border: 0;
+  background: #6268ce;
+  color: #fff;
+  font-weight: 600;
+}
+
+.bubble .ask[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.foot p {
+  font-size: 14px;
+}
+
+/* 幅が狭い時は、下から出る欄 */
+@media (width < 840px) {
+  .bubble {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 75dvh;
+    border-radius: var(--round-large) var(--round-large) 0 0;
+    animation-name: rise;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}

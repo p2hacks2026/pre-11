@@ -121,6 +121,8 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
     if (method === 'GET' && path === `${base}/history`) return json({ rows })
     // 見本の版は画像なので、結び付いた部品は無い（決まり「AI に渡す」）
     if (method === 'GET' && path === `${base}/parts`) return json({ versionNumber: latest(), parts: [] })
+    // クラメちゃんの提案は、AI を呼べないので、鍵の無い置き場所と同じ返事（決まり「クラメちゃんの提案」）
+    if (method === 'POST' && path === `${base}/suggestions`) return refuse(503, 'suggest_not_configured')
     if (method === 'GET' && path.startsWith('/api/places/')) return refuse(404, 'not_found')
     if (method === 'POST' && path === `${base}/notices`) return placeNotice(headers, init.body)
     const action = new RegExp(`^${base}/notices/(\\d+)/(bangs|answers|memo|work)$`).exec(path)

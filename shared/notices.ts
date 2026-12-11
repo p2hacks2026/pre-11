@@ -106,3 +106,15 @@ function checkLine(value: unknown): Line | null {
   }
   return { color, width, points: checked }
 }
+
+/** 電球を出す所。線の全部を囲む四角の真ん中。線が無い時は、左上 */
+export function bulbPoint(lines: Line[]): Point {
+  const points = lines.flatMap((line) => line.points)
+  if (points.length === 0) return [0, 0]
+  const xs = points.map(([x]) => x)
+  const ys = points.map(([, y]) => y)
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+}
+
+/** 割合を、画面の中（0〜100）に収める（動かした先が、画面の外に出た時も、電球は画面の端に出す） */
+export const clampPoint = ([x, y]: Point): Point => [Math.min(100, Math.max(0, x)), Math.min(100, Math.max(0, y))]

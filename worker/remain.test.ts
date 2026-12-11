@@ -165,9 +165,9 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
       .filter((name) => name.endsWith('.sql'))
       .map((name) => readFileSync(`migrations/${name}`, 'utf8').replace(/--.*$/gm, ''))
       .join('\n')
-    // 置いた物の表は、GitHub でログインした印（github_logins。期限が来たら消してよい）と、組み立ての結果（builds。仕様書で7日残して消す。版になった HTML は、版の側に残る）のほかの、全部の表
+    // 置いた物の表は、GitHub でログインした印（github_logins。期限が来たら消してよい）と、組み立ての結果（builds。仕様書で7日残して消す。版になった HTML は、版の側に残る）と、クラメちゃんの提案の回数（suggestion_requests。時刻と印だけで、1時間で消す）のほかの、全部の表
     const tables = [...migrations.matchAll(/CREATE TABLE(?: IF NOT EXISTS)?\s+(\w+)/gi)].map(([, table]) => table)
-    const kept = tables.filter((table) => table !== 'github_logins' && table !== 'builds')
+    const kept = tables.filter((table) => !['github_logins', 'builds', 'suggestion_requests'].includes(table))
     expect(kept).toEqual(expect.arrayContaining(['places', 'versions', 'notices']))
     const keptPattern = kept.join('|')
 

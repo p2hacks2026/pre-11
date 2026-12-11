@@ -5,6 +5,7 @@ import { getHistory } from './history.ts'
 import { addBang, addMemo, placeAnswer, placeNotice, setWorking } from './notices.ts'
 import { getParts } from './parts.ts'
 import { addVersion, countPlaces, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
+import { askSuggestions } from './suggestions.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
 // D1 は env.DB、R2 は env.FILES で使う。
@@ -82,6 +83,10 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
   // /api/places/:placeId/versions（解決にする。修正後の画面を、新しい版にする）
   if (sub === 'versions' && number === undefined) {
     return request.method === 'POST' ? addVersion(placeId, request, env, ctx && ((work) => ctx.waitUntil(work))) : notFound()
+  }
+  // /api/places/:placeId/suggestions（決まり「クラメちゃんの提案」）
+  if (sub === 'suggestions' && number === undefined) {
+    return request.method === 'POST' ? askSuggestions(placeId, request, env) : notFound()
   }
   if (request.method !== 'GET') return notFound()
 

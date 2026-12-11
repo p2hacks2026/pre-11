@@ -60,6 +60,9 @@
   flex: 0 0 auto;
   width: 96px;
   height: 96px;
+  /* 絵の縦横が変わっても、つぶれないように（立ち絵なら、上の顔を出す） */
+  object-fit: cover;
+  object-position: center top;
 }
 
 .bubble {
