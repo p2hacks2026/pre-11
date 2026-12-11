@@ -219,7 +219,7 @@ export default function NewPage() {
           ほかのファイルを読む HTML は、崩れて出ることがあります
         </p>
 
-        <fieldset className={styles.group} data-part="html-width" disabled={kotlin}>
+        <fieldset className={styles.group} data-part="html-width" disabled={kotlin || creating}>
           <legend>HTML の幅</legend>
           <label>
             <input type="radio" name="html-width" value="phone" checked={kotlin || htmlWidth === 'phone'} onChange={chooseWidth} onClick={markWidthChosen} />

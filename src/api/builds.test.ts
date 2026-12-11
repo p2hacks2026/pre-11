@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildFailureText, buildingText } from '../pages/web-build.ts'
+import { afterBuildFailed, buildFailureText, buildingText } from '../pages/web-build.ts'
 import { BuildError, GIVE_UP_MS, MAX_MISSES, POLL_MS, buildWebApps } from './builds.ts'
+import { addVersion } from './places.ts'
 
 // 決まり「Web のアプリの組み立て」の、画面の側（頼む、待つ、受け取る）。Worker の /api/builds は、差し替える。
 
@@ -149,6 +150,26 @@ describe('組み立てられない時の文（頭に、版の名前）', () => {
     stubBuilds([queued('b1')], { b1: [state('running')] })
     const { error } = await finish(build(), GIVE_UP_MS + POLL_MS)
     expect(textOf(error)).toBe('web: 組み立てが、時間内に終わりませんでした')
+  })
+
+  it('頼む時の通信の失敗にも、版の名前が付く', async () => {
+    expect(await failing(['offline'])).toBe('web: 場を作れませんでした')
+  })
+
+  it('「最新を取り込む」の文。同じコミットは「変わっていません」', () => {
+    expect(afterBuildFailed(new BuildError(app, 'unchanged'))).toEqual({ message: '変わっていません', login: false })
+    expect(afterBuildFailed(new BuildError(app, 'build_busy')).message).toBe('web: 組み立てが混んでいます。しばらくしてから、もう一度押してください')
+    expect(afterBuildFailed(new BuildError(app, 'unreachable')).message).toBe('web: 最新を取り込めませんでした')
+  })
+
+  it('版を足す時は、組み立ての番号を添える', async () => {
+    const sent: Headers[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(new Headers(init.headers))
+      return Response.json({ number: 2 })
+    })
+    await addVersion('abc123', new File(['<p></p>'], 'web', { type: 'text/html' }), '直す人', 'phone', { numbers: [1], base: 1 }, app, 'b1')
+    expect(sent[0].get('X-Github-Build')).toBe('b1')
   })
 
   it('待つ文は、版の名前を「、」でつなぐ', () => {

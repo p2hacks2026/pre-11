@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { type GithubSource, isKotlinPath } from '../../shared/github.ts'
+import { isKotlinPath } from '../../shared/github.ts'
 import { type GithubUrl, listedPath, parseGithubUrl, splitBranch } from '../../shared/github-url.ts'
 import { GITHUB_LOGIN_URL, type GithubList, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
-import { choiceKind, choiceLabel, fromBranchOf, matchingNames, refuseImport, shownNames } from './github-choice.ts'
+import { choiceKind, choiceLabel, chosenSources, fromBranchOf, matchingNames, refuseImport, shownNames } from './github-choice.ts'
 import styles from './github-page.module.css'
 import { NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
 import GithubUrlForm from './GithubUrlForm.tsx'
@@ -143,10 +143,7 @@ export default function GithubPage() {
       onImport={() => {
         if (!repo || !branch || files.status !== 'ready') return
         if (refuseImport(selectedPaths, webApps)) return setRefused(selectedPaths)
-        // 選んだ順ではなく、一覧の順（タブの並びになる）
-        const github: GithubSource[] = files.value
-          .filter((path) => selectedPaths.includes(path))
-          .map((path) => ({ repo, branch, path, ...(webApps.includes(path) ? { webApp: true } : {}) }))
+        const github = chosenSources(repo, branch, files.value, selectedPaths, webApps)
         if (github.length > 0) navigate(back, { state: { github } })
       }}
       back={back}

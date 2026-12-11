@@ -49,3 +49,8 @@ export function fromBranchOf(from: GithubSource | null, repo: string | null, bra
 export function latestGithubSource(versions: Version[]): GithubSource | null {
   return [...versions].reverse().find((version) => version.github)?.github ?? null
 }
+
+/** 「取り込む」で渡す出どころ。選んだ順ではなく、一覧の順（タブの並びになる）。Web のアプリのフォルダには、印を付ける */
+export function chosenSources(repo: string, branch: string, files: string[], selected: string[], webApps: string[]): GithubSource[] {
+  return files.filter((path) => selected.includes(path)).map((path) => ({ repo, branch, path, ...(webApps.includes(path) ? { webApp: true } : {}) }))
+}

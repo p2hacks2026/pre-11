@@ -42,14 +42,26 @@ type State = { status: string; error: string }
 
 const errorWord = async (response: Response) => ((await response.json().catch(() => ({}))) as { error?: string }).error
 
+/** 通信の失敗も、どれの失敗かが分かる形（BuildError）にする。待つのをやめた時は、そのまま */
+async function reach<T>(source: GithubSource, signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    if (signal.aborted || error instanceof BuildError) throw error
+    throw new BuildError(source, 'unreachable')
+  }
+}
+
 /** 組み立てを頼む。前の結果を使う時は、初めから done */
 async function ask(source: GithubSource, { signal, placeId }: Options): Promise<{ buildId: string; status: string }> {
-  const response = await fetch('/api/builds', {
-    method: 'POST',
-    signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repo: source.repo, branch: source.branch, path: source.path, ...(placeId ? { placeId } : {}) }),
-  })
+  const response = await reach(source, signal, () =>
+    fetch('/api/builds', {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repo: source.repo, branch: source.branch, path: source.path, ...(placeId ? { placeId } : {}) }),
+    }),
+  )
   const data = (await response.json().catch(() => ({}))) as { buildId?: unknown; status?: unknown; error?: string }
   const buildId = typeof data.buildId === 'string' || typeof data.buildId === 'number' ? String(data.buildId) : ''
   if (!response.ok || !buildId) throw new BuildError(source, data.error ?? 'unreachable')
@@ -109,9 +121,12 @@ async function receive(source: GithubSource, buildId: string, status: string, si
     throw new BuildError(source, 'build_failed', state.error)
   }
   if (state.status !== 'done') throw new BuildError(source, 'unreachable')
-  const response = await fetch(`/api/builds/${encodeURIComponent(buildId)}/file`, { signal })
-  if (!response.ok) throw new BuildError(source, (await errorWord(response)) ?? 'unreachable')
-  return { source, buildId, file: new File([await response.blob()], sourceName(source), { type: HTML_TYPE }) }
+  const html = await reach(source, signal, async () => {
+    const response = await fetch(`/api/builds/${encodeURIComponent(buildId)}/file`, { signal })
+    if (!response.ok) throw new BuildError(source, (await errorWord(response)) ?? 'unreachable')
+    return response.blob()
+  })
+  return { source, buildId, file: new File([html], sourceName(source), { type: HTML_TYPE }) }
 }
 
 /**

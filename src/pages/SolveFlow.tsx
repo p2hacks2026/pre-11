@@ -15,7 +15,7 @@ import { afterSolveFailed, isChosen, sameBytes, solveMessages } from './review-s
 import { beforeAdd, htmlWidthFor } from './review-versions.ts'
 import SolveScreen from './SolveScreen.tsx'
 import styles from './solve.module.css'
-import { buildFailureText, buildingText } from './web-build.ts'
+import { afterBuildFailed, buildingText } from './web-build.ts'
 import { useFileUrl } from './use-file-url.ts'
 import { type AfterScreen, useSolveCompare } from './use-solve-compare.ts'
 
@@ -160,12 +160,7 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     } catch (error) {
       if (!open.current) return
       if (error instanceof KotlinError) return setMessage(error.message)
-      if (error instanceof BuildError) {
-        setMessage(error.reason === 'unchanged' ? latestMessages.unchanged : buildFailureText(error, latestMessages.failed))
-        setLogin(error.reason === 'rate_limited')
-        return
-      }
-      const failed = afterImportFailed(error instanceof GithubError ? error.reason : 'failed')
+      const failed = error instanceof BuildError ? afterBuildFailed(error) : afterImportFailed(error instanceof GithubError ? error.reason : 'failed')
       setMessage(failed.message)
       setLogin(failed.login)
     } finally {

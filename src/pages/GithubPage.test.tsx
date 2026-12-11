@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGithubRepos, fetchGithubSession } from '../api/github.ts'
 import App from '../App.tsx'
 import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_CODE_NOTE, PRIVATE_NOTE } from './GithubPage.tsx'
-import { choiceKind, refuseImport } from './github-choice.ts'
+import { choiceKind, chosenSources, refuseImport } from './github-choice.ts'
 import { CANNOT_OPEN, NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
 import type { GithubLoad } from './use-github-load.ts'
 import type { GithubLogin } from './use-github-login.ts'
@@ -375,5 +375,14 @@ describe('Web のアプリのフォルダ', () => {
   it('4つ以上は、取り込めない（AT-9）。3つまでは、ほかのファイルがいくつあってもよい', () => {
     expect(refuseImport(apps, apps)).toBe('Web のアプリは、一度に3つまで選べます')
     expect(refuseImport(['a/', 'b/', 'c/', 'x.html', 'android/'], apps)).toBe('')
+  })
+})
+
+describe('「取り込む」で渡す出どころ', () => {
+  it('一覧の順で、Web のアプリのフォルダにだけ印が付く', () => {
+    expect(chosenSources('me/app', 'main', ['a.html', 'android/', 'web/'], ['web/', 'android/'], ['web/'])).toEqual([
+      { repo: 'me/app', branch: 'main', path: 'android/' },
+      { repo: 'me/app', branch: 'main', path: 'web/', webApp: true },
+    ])
   })
 })

@@ -1,6 +1,7 @@
 import { sourceName } from '../../shared/github.ts'
 import { BuildError } from '../api/builds.ts'
 import { messages as placeMessages } from './new-place.ts'
+import { messages as latestMessages } from './review-latest.ts'
 
 // 決まり「Web のアプリの組み立て」の、画面に出す文（新しく始める画面と、解決の「GitHub の最新を取り込む」で使う）。
 
@@ -32,4 +33,10 @@ function reasonText({ reason, log }: BuildError, fallback: string): string {
 /** 組み立てられなかった時の文。頭に「◯◯: 」（版の名前）が付く。組み立ての失敗でない時は、fallback */
 export function buildFailureText(error: unknown, fallback: string): string {
   return error instanceof BuildError ? `${sourceName(error.source)}: ${reasonText(error, fallback)}` : fallback
+}
+
+/** 「GitHub の最新を取り込む」で、組み立てられなかった時の文と、「GitHub でログイン」ボタンを出すか */
+export function afterBuildFailed(error: BuildError): { message: string; login: boolean } {
+  if (error.reason === 'unchanged') return { message: latestMessages.unchanged, login: false }
+  return { message: buildFailureText(error, latestMessages.failed), login: error.reason === 'rate_limited' }
 }
