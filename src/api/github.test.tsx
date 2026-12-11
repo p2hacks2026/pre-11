@@ -173,6 +173,17 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
     await expect(fetchGithubBranches('me/app')).rejects.toMatchObject({ reason: 'rate_limited' })
     limited('not_found', 404)
     await expect(fetchGithubBranches('me/app')).rejects.toMatchObject({ reason: 'github_busy' })
+    await expect(fetchGithubFile(at, undefined, new Map())).rejects.toMatchObject({ reason: 'github_busy' })
+    await expect(fetchGithubFolder({ ...at, path: 'app/' }, undefined, new Map())).rejects.toMatchObject({ reason: 'github_busy' })
+  })
+
+  it('覚えたコミットは、別のブランチや別のリポジトリには使わない', async () => {
+    const urls = stubPublic()
+    const reads = new Map()
+    await fetchGithubFile(at, undefined, reads)
+    await fetchGithubFile({ ...at, branch: 'dev' }, undefined, reads)
+    await expect(fetchGithubFile({ ...at, repo: 'me/other' }, undefined, reads)).rejects.toBeInstanceOf(Error)
+    expect(urls.filter((url) => url.includes('/commits'))).toHaveLength(3)
   })
 
   it('Kotlin のフォルダの中身は、コミットと場所で raw から読む（API の回数を使わない）', async () => {

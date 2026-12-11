@@ -108,6 +108,18 @@ describe('いくつも選んで、場を作る', () => {
     await expect(readGithubScreens([source('a.html'), source('b.html')], signal)).rejects.toThrow(new GithubError('not_logged_in'))
   })
 
+  it('GitHub が混んでいる時は、読む時も、1つ目を作る時も、ファイルの名前を付けない', async () => {
+    stubWorker({ 'a.html': html, 'b.html': 'github_busy' })
+    await expect(readGithubScreens([source('a.html'), source('b.html')], signal)).rejects.toThrow(new GithubError('github_busy'))
+
+    stubWorker({ 'a.html': html, 'c.html': html })
+    const screens = await readGithubScreens([source('a.html'), source('c.html')], signal)
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'github_busy' }, { status: 429 }))
+    const error = await createGithubPlaces(screens, options).catch((caught: unknown) => caught)
+    expect(error).not.toBeInstanceOf(ImportError)
+    expect(error).toMatchObject({ reason: 'github_busy' })
+  })
+
   it('途中で作れなかった時は、残りと、つなぐ先を持って知らせる', async () => {
     const created = stubWorker({ 'a.html': html, 'b.html': html, 'c.html': html }, 1)
     const screens = await readGithubScreens([source('a.html'), source('b.html'), source('c.html')], signal)
