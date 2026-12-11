@@ -249,10 +249,14 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
-  if (matching && !(await matching)) {
-    // 端末が読んだ物と、GitHub の側の中身が違う（読んだ後に変わった、別の中身を送った）時は、出どころと中身がずれるので、置いた物を片付けて断る
-    await env.FILES.delete(key)
-    return refuse(409, 'github_changed')
+  if (source && matching) {
+    const sha = await matching
+    if (sha === null) {
+      // 端末が読んだ物と、GitHub の側の中身が違う（読んだ後に変わった、別の中身を送った）時は、出どころと中身がずれるので、置いた物を片付けて断る
+      await env.FILES.delete(key)
+      return refuse(409, 'github_changed')
+    }
+    source.sha = sha
   }
   try {
     await env.DB.batch([
@@ -284,9 +288,10 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 /**
  * 「最新を取り込む」で添えられた出どころを確かめる（決まり「最新を取り込む」）。添えていない時は null（端末のファイル）。
  * 出どころは、その場のいちばん新しい「GitHub から取り込んだ版」と、同じリポジトリ、ブランチ、ファイルでないといけない（ほかの所からは、版を足せない）。
- * GitHub の側の中身の印が、その版と同じ時は、版を増やさず、409 と unchanged
+ * GitHub の側の中身の印が、その版と同じ時は、版を増やさず、409 と unchanged。
+ * Kotlin（まとめた HTML が版になる）は、ここでは比べられないので、前の版の印（previousSha）を返し、呼ぶ側が、置いた中身の印と比べる
  */
-async function checkLatestSource(placeId: string, request: Request, env: Env, upload: Upload): Promise<CheckedSource | null | Response> {
+async function checkLatestSource(placeId: string, request: Request, env: Env, upload: Upload): Promise<(CheckedSource & { previousSha: string }) | null | Response> {
   const source = await checkSource(request, env, upload)
   if (source === null || source instanceof Response) return source
   const last = await env.DB.prepare(
@@ -295,8 +300,8 @@ async function checkLatestSource(placeId: string, request: Request, env: Env, up
     .bind(placeId)
     .first<{ github_repo: string; github_branch: string; github_path: string; github_sha: string }>()
   if (!last || last.github_repo !== source.repo || last.github_branch !== source.branch || last.github_path !== source.path) return refuse(400, 'bad_source')
-  if (last.github_sha === source.sha) return refuse(409, 'unchanged')
-  return source
+  if (!source.bundled && last.github_sha === source.sha) return refuse(409, 'unchanged')
+  return { ...source, previousSha: last.github_sha }
 }
 
 /** 版を足す時に、一緒に解決にする気づき。numbers は気づきの番号、base は、見比べた時のいちばん新しい版の番号 */
@@ -354,9 +359,14 @@ export async function addVersion(placeId: string, request: Request, env: Env, de
   const now = new Date().toISOString()
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
-  if (matching && !(await matching)) {
-    await env.FILES.delete(key)
-    return refuse(409, 'github_changed')
+  if (source && matching) {
+    const sha = await matching
+    // Kotlin は、まとめ直した物が前と同じ時に、版を増やさない
+    if (sha === null || (source.bundled && sha === source.previousSha)) {
+      await env.FILES.delete(key)
+      return refuse(409, sha === null ? 'github_changed' : 'unchanged')
+    }
+    source.sha = sha
   }
   const kind = source ? 'latest_imported' : 'version_added'
   let number: number

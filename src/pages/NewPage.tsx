@@ -1,9 +1,10 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
-import { fileNameOfPath } from '../../shared/github.ts'
+import { isKotlinPath, sourceName } from '../../shared/github.ts'
 import { GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
+import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
@@ -14,7 +15,7 @@ import styles from './new-page.module.css'
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
 // HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせ先を入れて作ると、決まり「Discord への知らせ」で、知らせが出る。
 // Kotlin（zip か .kt）は、「場を作る」を押した時に、端末の中で HTML にまとめて送る（決まり「Kotlin の取り込み」）。
-// GitHub から選んだファイルは、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、ファイルの場所）を持って戻ってくる。
+// GitHub から選んだファイル（Kotlin はフォルダも）は、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
 // レビューの場の「＋」から来た時（`?from=元の場`）は、できた場が元の場とつながる（決まり「タブ」）。Discord の欄は出さず、元の場の知らせ先を使う。「戻る」は、元のレビューの場へ。
 // HTML の幅は、元の場のいちばん新しい版の幅から始まる。
@@ -57,7 +58,8 @@ export default function NewPage() {
   useEffect(() => () => sending.current?.abort(), [])
 
   // 選んだ物が Kotlin か。Kotlin の時は、HTML の幅は選べず、スマホの幅
-  const kotlin = !github && file !== null && isKotlinFileName(file.name)
+  const githubKotlin = github !== null && isKotlinPath(github.path)
+  const kotlin = githubKotlin || (!github && file !== null && isKotlinFileName(file.name))
 
   // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す。Kotlin は、受け取れる名前が違う
   function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseNewReason) {
@@ -83,7 +85,9 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
-    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', from ? '' : discord, kotlin ? refuseKotlinReason : refuseNewReason)
+    // GitHub の Kotlin は、一覧で選べた物なので、中身は読んだ時に確かめる
+    const refuse = githubKotlin ? () => null : kotlin ? refuseKotlinReason : refuseNewReason
+    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', from ? '' : discord, refuse)
     if (step.do === 'show') {
       setMessage(step.message)
       return
@@ -100,7 +104,10 @@ export default function NewPage() {
     setMessage('')
     try {
       let sendFile = file
-      if (github) {
+      if (github && githubKotlin) {
+        // GitHub の Kotlin は、今の中身を読んで、HTML 1つにまとめる（決まり「Kotlin の取り込み」）
+        sendFile = await githubKotlinToVersionFile(github, { signal: controller.signal })
+      } else if (github) {
         // GitHub のファイルの、今の中身を読む（ログインした人のトークンで、Worker が読む）
         sendFile = await fetchGithubFile(github, controller.signal)
         const reason = refuseReason(sendFile)
@@ -108,7 +115,7 @@ export default function NewPage() {
       }
       if (!sendFile) throw new CreatePlaceError('failed')
       // Kotlin は、まとめた HTML を版にする。動かせない時は、場を作らない
-      if (kotlin) sendFile = await kotlinToVersionFile(sendFile, { signal: controller.signal })
+      if (kotlin && !githubKotlin) sendFile = await kotlinToVersionFile(sendFile, { signal: controller.signal })
       // 元の場の幅を読み終わる前に押した時も、元の場の幅で作る。画像と Kotlin は、幅を使わないので、待たない
       const waits = !kotlin && !widthChosen.current && fileTypeOf(sendFile) === HTML_TYPE
       const width = waits ? ((await originWidth.current) ?? htmlWidth) : htmlWidth
@@ -171,7 +178,7 @@ export default function NewPage() {
 
         <dl className={styles.chosen}>
           <dt>選んだ物の名前</dt>
-          <dd data-part="chosen-name">{github ? fileNameOfPath(github.path) : file?.name}</dd>
+          <dd data-part="chosen-name">{github ? sourceName(github) : file?.name}</dd>
         </dl>
 
         <p className={styles.note} data-part="html-note">

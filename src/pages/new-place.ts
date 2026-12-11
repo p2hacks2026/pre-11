@@ -1,6 +1,6 @@
 import { isDiscordWebhook } from '../../shared/discord.ts'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, MAX_FILE_BYTES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
-import { type GithubSource, fileNameOfPath, fileTypeOfPath, isGithubSource } from '../../shared/github.ts'
+import { type GithubSource, fileTypeOfPath, isGithubSource, sourceName } from '../../shared/github.ts'
 import { isKotlinFileName } from '../kotlin/to-version.ts'
 
 // 画面「新しく始める」で出す文と、「選んだ時」「押した時」に何をするかの判断（決まり「場の作り方」）。
@@ -118,7 +118,7 @@ export function githubChoiceOf(state: unknown): GithubSource | null {
 
 /** GitHub から選んだファイルを、中身を読む前に、選んだ物として扱う形（種類と名前だけ。大きさは、読んだ後に確かめる） */
 export function githubPlaceholder(source: GithubSource): ChosenFile {
-  return { size: 0, type: fileTypeOfPath(source.path) ?? '', name: fileNameOfPath(source.path) }
+  return { size: 0, type: fileTypeOfPath(source.path) ?? '', name: sourceName(source) }
 }
 
 /** 名前を入れる画面をはさんで戻ってきた時の、自分で選んでいた HTML の幅（行き先の state に入っている）。選んでいなかった時は null */

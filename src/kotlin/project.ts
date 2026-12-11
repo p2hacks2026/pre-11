@@ -1,6 +1,7 @@
 // 選んだ zip か .kt から、動かすのに要る物（Kotlin のコード、画像、strings.xml）を集める（決まり「Kotlin の取り込み」）。
 
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
+import { KOTLIN_IMAGE_TYPES, kotlinRole } from '../../shared/kotlin.ts'
 import { TooLarge, type ZipEntry, listZip } from './zip.ts'
 
 /** まとめた HTML に入れる中身 */
@@ -11,72 +12,55 @@ export type KotlinProject = {
   strings: Record<string, string>
 }
 
-const IMAGE_TYPES: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  svg: 'image/svg+xml',
-  bmp: 'image/bmp',
-}
-const TEXT_EXTENSIONS = new Set(['txt', 'json', 'csv', 'tsv', 'md', 'xml', 'yaml', 'yml'])
-
-/** 読まないフォルダ。build・test・androidTest は決まりのとおり。ほかは、道具が作る物と、Mac の zip に付く物 */
-const SKIPPED = /(^|\/)(build|test|androidtest|\.gradle|\.idea|__macosx)\//i
-
-/** java/ や kotlin/ より下の build や test は、パッケージの名前なので、読む */
-function isSkipped(path: string): boolean {
-  const packages = /(^|\/)(java|kotlin)\//i.exec(path)
-  return SKIPPED.test(packages ? path.slice(0, packages.index + packages[0].length) : path)
-}
-
 /** 取り出す中身の合計の上限。まとめた HTML は版になるので、版の上限と同じ */
 const MAX_TOTAL = MAX_FILE_BYTES
 
+/** プロジェクトの中の物1つ。path は、プロジェクトのいちばん上のフォルダからの場所。read は、left バイトまで中身を読む */
+export type ProjectFile = { path: string; read: (left: number) => Promise<Uint8Array> }
+
 export async function readProject(fileName: string, bytes: Uint8Array<ArrayBuffer>): Promise<KotlinProject> {
-  const project: KotlinProject = { sources: [], assets: {}, strings: {} }
-  if (/\.kt$/i.test(fileName)) {
-    project.sources.push({ name: fileName, text: decode(bytes) })
-    return project
-  }
+  if (/\.kt$/i.test(fileName)) return { sources: [{ name: fileName, text: decode(bytes) }], assets: {}, strings: {} }
   const entries = listZip(bytes)
   const root = commonRoot(entries)
-  const wanted = entries
-    // zip のいちばん上のフォルダ（プロジェクトの名前）が、たまたま test などでも、読めるようにする
-    .map((entry) => ({ entry, path: entry.name.slice(root.length) }))
-    .filter(({ path }) => !isSkipped(path) && !/(^|\/)\._/.test(path))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  // zip のいちばん上のフォルダ（プロジェクトの名前）が、たまたま test などでも、読めるようにする
+  return collectProject(entries.map((entry) => ({ path: entry.name.slice(root.length), read: (left) => entry.read(left) })))
+}
+
+/** 名前と中身の一覧から、動かすのに要る物を集める（zip の中身と、GitHub のフォルダの中身で、同じ決まり） */
+export async function collectProject(files: ProjectFile[]): Promise<KotlinProject> {
+  const project: KotlinProject = { sources: [], assets: {}, strings: {} }
+  const wanted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 
   let left = MAX_TOTAL
-  const read = async (entry: ZipEntry) => {
-    const data = await entry.read(left)
+  const read = async (file: ProjectFile) => {
+    const data = await file.read(left)
     left -= data.length
     if (left < 0) throw new TooLarge()
     return data
   }
   /** 言葉ごとの strings.xml は先に読み、既定（res/values/）を後に読んで、勝たせる */
-  const stringFiles: { entry: ZipEntry; isDefault: boolean }[] = []
+  const stringFiles: { file: ProjectFile; isDefault: boolean }[] = []
 
-  for (const { entry, path } of wanted) {
-    const lower = path.toLowerCase()
+  for (const file of wanted) {
+    const role = kotlinRole(file.path)
+    const lower = file.path.toLowerCase()
     const base = lower.slice(lower.lastIndexOf('/') + 1)
-    const extension = base.includes('.') ? base.slice(base.lastIndexOf('.') + 1) : ''
-    if (extension === 'kt') {
-      project.sources.push({ name: path, text: decode(await read(entry)) })
-    } else if (Object.hasOwn(IMAGE_TYPES, extension)) {
-      const asset = { url: `data:${IMAGE_TYPES[extension]};base64,${base64(await read(entry))}` }
+    if (role === 'source') {
+      project.sources.push({ name: file.path, text: decode(await read(file)) })
+    } else if (role === 'image') {
+      const extension = base.slice(base.lastIndexOf('.') + 1)
+      const asset = { url: `data:${KOTLIN_IMAGE_TYPES[extension]};base64,${base64(await read(file))}` }
       // painterResource(R.drawable.cat) は拡張子の無い名前、AsyncImage などは場所でも引く
       project.assets[base.slice(0, base.lastIndexOf('.'))] = asset
       project.assets[base] = asset
-    } else if (/(^|\/)res\/values[^/]*\/strings\.xml$/.test(lower)) {
-      stringFiles.push({ entry, isDefault: /(^|\/)res\/values\/strings\.xml$/.test(lower) })
-    } else if (/(^|\/)assets\//.test(lower) && TEXT_EXTENSIONS.has(extension)) {
-      project.assets[base] = { text: decode(await read(entry)) }
+    } else if (role === 'strings') {
+      stringFiles.push({ file, isDefault: /(^|\/)res\/values\/strings\.xml$/.test(lower) })
+    } else if (role === 'text') {
+      project.assets[base] = { text: decode(await read(file)) }
     }
   }
   stringFiles.sort((a, b) => Number(a.isDefault) - Number(b.isDefault))
-  for (const { entry } of stringFiles) Object.assign(project.strings, parseStrings(decode(await read(entry))))
+  for (const { file } of stringFiles) Object.assign(project.strings, parseStrings(decode(await read(file))))
   return project
 }
 

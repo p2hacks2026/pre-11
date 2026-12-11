@@ -35,7 +35,7 @@ let base = ''
 let failed = 0
 
 /** 画面のファイルを送る。github を付けると、GitHub から取り込んだ物として送る（sha と size は、偽物の GitHub の答え） */
-async function send(path, file, { type = 'text/html', map = false, github = null, headers = {} } = {}) {
+async function send(path, file, { type = 'text/html', map = false, github = null, headers = {}, from = null } = {}) {
   const name = type === 'text/html' ? 'index.html' : 'top.png'
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
@@ -51,8 +51,9 @@ async function send(path, file, { type = 'text/html', map = false, github = null
             Cookie: 'github_login=check',
             'X-Github-Repo': 'me%2Fapp',
             'X-Github-Branch': 'main',
-            'X-Github-Path': name,
-            'X-Check-Github': JSON.stringify({ size: file.byteLength, sha: gitSha(file), ...github }),
+            'X-Github-Path': encodeURIComponent(from ?? name),
+            // フォルダ（終わりが /）の時、GitHub は一覧（配列）を返す
+            'X-Check-Github': JSON.stringify(from?.endsWith('/') ? [] : { size: file.byteLength, sha: gitSha(file), ...github }),
           }
         : {}),
       ...headers,
@@ -140,6 +141,17 @@ try {
     expect(await send(`/api/places/${placeId}/versions`, next, { map: true, github: { sha: '0'.repeat(40) }, headers }), 409, 'github_changed')
     expect(await send(`/api/places/${placeId}/versions`, next, { map: true, github, headers }), 201)
     await same(placeId, 2, next)
+  })
+  await check('GitHub の Kotlin のフォルダで場を作り、同じ HTML は unchanged、違う HTML は版が増える（8MB、地図つき）', async () => {
+    const options = { map: true, github, from: 'app/' }
+    const first = html('Kotlin の前', 8_000_000)
+    const { placeId: kotlin } = expect(await send('/api/places', first, options), 201)
+    await same(kotlin, 1, first)
+    const headers = await withNotice(kotlin)
+    expect(await send(`/api/places/${kotlin}/versions`, first, { ...options, headers }), 409, 'unchanged')
+    const next = html('Kotlin の後', 8_000_000)
+    expect(await send(`/api/places/${kotlin}/versions`, next, { ...options, headers }), 201)
+    await same(kotlin, 2, next)
   })
 } catch (error) {
   failed += 1

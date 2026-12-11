@@ -56,7 +56,7 @@
 - `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
 - `migrations/`: D1 の表
 - `shared/`: 画面と Worker の両方で使う物
-- `src/kotlin/`: Kotlin の取り込み（決まり「Kotlin の取り込み」）。zip か `.kt` を版にする関数は `to-version.ts` の `kotlinToVersionFile`。Kotlin を動かす仕組みは `src/kotlin/runtime/`（素の JavaScript。まとめる時に、文字として HTML に入れる。`import` と `export` は書かない）。試験の材料は `src/kotlin/testdata/`
+- `src/kotlin/`: Kotlin の取り込み（決まり「Kotlin の取り込み」）。zip か `.kt` を版にする関数は `to-version.ts` の `kotlinToVersionFile`、GitHub の `.kt` かフォルダは `from-github.ts` の `githubKotlinToVersionFile`。Kotlin を動かす仕組みは `src/kotlin/runtime/`（素の JavaScript。まとめる時に、文字として HTML に入れる。`import` と `export` は書かない）。試験の材料は `src/kotlin/testdata/`
 - `wrangler.jsonc`: Cloudflare の設定。D1 は `env.DB`、R2 は `env.FILES` で使う
 - 鍵（GitHub App の `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET`）: 手元は `.dev.vars`（`.dev.vars.example` を写して値を入れる。git に入らない）、置き場所は `npx wrangler secret put <名前>`。値は、どこにも書かない
 - GitHub App の名前 `GITHUB_APP_SLUG`（`https://github.com/apps/<この部分>`。この道具をリポジトリに入れる画面へのリンクに使う）: 鍵と同じく、手元は `.dev.vars`、置き場所は `npx wrangler secret put GITHUB_APP_SLUG` で入れる
@@ -106,6 +106,9 @@
 | GitHub でログインしているか | `GET /api/github/session`（`{ configured, loggedIn }`） | `worker/github.ts` |
 | この道具を入れたリポジトリの一覧 | `GET /api/github/repos`（`{ repos: [{ id, fullName, private }], installUrl }`。名前の順。ログインしていない時は、401 と `not_logged_in`） | `worker/github-repos.ts` |
 | リポジトリのブランチ | `GET /api/github/branches?repo=持ち主/名前`（`{ defaultBranch, branches }`） | `worker/github-files.ts` |
-| ブランチの中の、取り込めるファイル | `GET /api/github/files?repo=&branch=`（`{ files, truncated }`。PNG、JPEG、HTML の場所） | `worker/github-files.ts` |
-| GitHub のファイルの中身 | `GET /api/github/file?repo=&branch=&path=`（中身そのもの。端末が地図を測ってから、場を作る道で送る。GitHub から取り込む時は、場を作る時に `X-Github-Repo`・`X-Github-Branch`・`X-Github-Path`（`encodeURIComponent` した物）を添える） | `worker/github-files.ts` |
+| ブランチの中の、取り込めるファイル | `GET /api/github/files?repo=&branch=`（`{ files, truncated }`。PNG、JPEG、HTML の場所と、Kotlin（`.kt` のファイルと、Kotlin のプロジェクトのフォルダ）の場所。フォルダは、終わりに `/` が付く（リポジトリのいちばん上は `/`）。フォルダの中の `.kt` は出ない。見分け方は `shared/kotlin.ts`） | `worker/github-files.ts` |
+| GitHub のファイルの中身 | `GET /api/github/file?repo=&branch=&path=`（中身そのもの。`.kt` も読める。端末が地図を測ってから、場を作る道で送る。GitHub から取り込む時は、場を作る時に `X-Github-Repo`・`X-Github-Branch`・`X-Github-Path`（`encodeURIComponent` した物）を添える） | `worker/github-files.ts` |
+| Kotlin のフォルダの中のファイル | `GET /api/github/folder?repo=&branch=&path=`（`path` は、終わりに `/` が付くフォルダの場所。まとめるのに読むファイルの一覧 `{ files: [{ path, sha, size }] }`。`path` はフォルダからの場所。500個か 75MB を超える時は、413 と `too_large`） | `worker/github-files.ts` |
+| Kotlin のフォルダの中のファイルの中身 | `GET /api/github/blob?repo=&sha=`（上の `sha` の中身そのもの。同じ時の中身がそろう） | `worker/github-files.ts` |
+| GitHub の Kotlin の版 | 場を作る時・版を足す時の出どころ `X-Github-Path` は、`.kt` かフォルダの場所。本文は、端末でまとめた HTML。Worker は、その場所があるかだけを確かめ（中身は GitHub と突き合わせない）、版の印は、送られた HTML から測る。「最新を取り込む」で、HTML が前と同じ時は、409 と `unchanged` | `worker/github-files.ts` |
 | HTML のスクリプトが移った先 | `GET /api/frame-move/…`（決まり「リンクで移る」。枠の中の HTML に足した `<base>` で、相対の行き先がここになる。どの場所でも同じ小さなページを返し、移った先の URL を、枠の外へ `{ moved }` で知らせる。`/` で始まる行き先は画面の `index.html` が開くので、その中の短いスクリプトが同じ知らせを送る） | `worker/frame-move.ts` |
