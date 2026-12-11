@@ -3,7 +3,7 @@
 // 置き場所に向けるのは、--remote を付けた時だけ（付けない時は、手元だけ）。
 // この道具（製品）には、場を消す機能が無いので、wrangler で表（D1）とファイル（R2）を直に消す。
 import { spawnSync } from 'node:child_process'
-import { existsSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -86,12 +86,15 @@ function conditions(group) {
   return { places, children: group ? ` WHERE place_id IN (SELECT id FROM places${places})` : '' }
 }
 
-/** 手元のサーバー（npm run dev）が、ふつうの番号で動いているか。動いていれば、その番号 */
-async function runningServer() {
-  for (let port = 5173; port <= 5177; port++) {
+/**
+ * この手元のデータを使っている、手元のサーバー（npm run dev）の番号。消す相手の場 id を返すサーバーを探すので、
+ * ほかの作業フォルダのサーバー（データが別）は、数えない
+ */
+async function serverUsing(id) {
+  for (let port = 5173; port <= 5180; port++) {
     try {
-      const response = await fetch(`http://localhost:${port}/api/github/session`, { signal: AbortSignal.timeout(1000) })
-      if ('loggedIn' in (await response.json())) return port
+      const response = await fetch(`http://localhost:${port}/api/places/${id}`, { signal: AbortSignal.timeout(2000) })
+      if (response.ok) return port
     } catch {
       // その番号では動いていない
     }
@@ -110,16 +113,30 @@ function removeLocalData() {
     if (['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) stop(STOP_SERVER)
     throw error
   }
-  rmSync(leaving, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  removeFolder(leaving)
+}
+
+function removeFolder(folder) {
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}
+
+/** 前に、手元を全部消している途中で止まった時の残り */
+function leftovers() {
+  if (!existsSync(state)) return []
+  return readdirSync(state)
+    .filter((name) => /^v3-deleting-\d+$/.test(name))
+    .map((name) => join(state, name))
 }
 
 async function main() {
-  if (!remote && yes && ownState) {
-    const port = await runningServer()
-    if (port) stop(`${STOP_SERVER}（${port} 番で動いています）`)
+  const left = remote ? [] : leftovers()
+  if (left.length > 0) {
+    if (yes && all) left.forEach(removeFolder)
+    console.log(yes && all ? '前に消し残したフォルダも消しました' : `前に消し残したフォルダがあります（--all --yes で消えます）: ${left.join('、')}`)
   }
   if (!remote && !existsSync(join(localData, 'd1'))) {
-    if (yes && all && existsSync(localData)) removeLocalData()
+    // ふだんの置き場所は、この道具の物と分かるので、残り（キャッシュなど）も消す。指定した置き場所は、D1 が無ければ触らない
+    if (yes && all && ownState && existsSync(localData)) removeLocalData()
     console.log('手元のデータは、ありません')
     return
   }
@@ -149,15 +166,23 @@ async function main() {
         console.log(`  - ${row.id}  ${row.created_at}  ${row.file_name ?? ''}`)
     }
   } catch (error) {
-    // 手元を全部消す時は、数えられなくても（古い形のデータなど）、フォルダを消せる
-    if (remote || !all) throw error
+    // ふだんの手元を全部消す時は、数えられなくても（古い形のデータなど）、フォルダを消せる。
+    // 指定した置き場所は、この道具のデータと確かめられない時は、消さない
+    if (remote || !all || !ownState) throw error
     console.log('手元のデータの中身は、数えられません')
   }
 
   if (!yes) {
-    const flags = `${remote ? '--remote ' : ''}${group ? `--place ${place}` : '--all'} --yes`
-    console.log(`まだ何も消していません。消すには（戻せません）: node scripts/clean-data.mjs ${flags}`)
+    // 命令は組み立て直さない（--persist-to などを落とすと、別のデータが消えるため）
+    const add = all || place !== undefined ? '--yes' : '--all --yes（場1つなら --place <場の番号> --yes）'
+    console.log(`まだ何も消していません。消すには（戻せません）、同じ命令の後ろに ${add} を足してください`)
     return
+  }
+
+  if (!remote) {
+    const id = group ?? (counts ? query('SELECT id FROM places LIMIT 1')[0]?.id : undefined)
+    const port = id ? await serverUsing(id) : null
+    if (port) stop(`${STOP_SERVER}（${port} 番のサーバーが、このデータを使っています）`)
   }
 
   if (!remote && all) {
