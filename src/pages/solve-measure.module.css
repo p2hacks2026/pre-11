@@ -16,21 +16,8 @@
   left: 0;
   height: 4px;
   background: var(--light);
-  box-shadow:
-    0 0 0 1px var(--night),
-    0 0 14px 5px var(--light);
+  box-shadow: 0 0 0 1px var(--night);
   animation: sweep linear both;
-}
-
-/* 線の後ろに、通った跡 */
-.sweep::before {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  left: 0;
-  height: 72px;
-  background: linear-gradient(transparent, rgba(255, 233, 51, 0.5));
 }
 
 @keyframes sweep {
@@ -66,8 +53,7 @@
   border-width: 5px;
   box-shadow:
     0 0 0 1.5px var(--night),
-    inset 0 0 0 1.5px var(--night),
-    0 0 12px 2px var(--light);
+    inset 0 0 0 1.5px var(--night);
 }
 
 @keyframes appear {
@@ -91,7 +77,7 @@
   top: max(0px, calc(var(--y) - var(--lift)));
   left: var(--x);
   transform: translateX(calc(var(--x) * -1));
-  padding: 1px 6px;
+  padding: 1px 8px;
   border-radius: 3px;
   background: var(--night);
   color: var(--light);
@@ -105,11 +91,11 @@
 }
 
 .note {
-  padding: 8px 12px;
+  padding: 8px 8px;
   border-radius: 6px;
   background: var(--night);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
 }
 

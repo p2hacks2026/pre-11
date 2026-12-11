@@ -18,8 +18,8 @@ describe('タブ（PlaceTabs）', () => {
     const html = render(<PlaceTabs tabs={tabs} placeId={a} />)
     expect(html.split('data-part="tab"').length - 1).toBe(2)
     expect(html.indexOf('a.html')).toBeLessThan(html.indexOf('b.html'))
-    expect(html).toMatch(/data-part="tab-name">a\.html<\/span><span[^>]*data-part="tab-count"[^>]*>2<\/span>/)
-    expect(html).toMatch(/data-part="tab-name">b\.html<\/span><span[^>]*data-part="tab-count"[^>]*>0<\/span>/)
+    expect(html).toMatch(/data-part="tab-name">a\.html<\/span><span[^>]*data-part="tab-count"[^>]*>2 件<\/span>/)
+    expect(html).toMatch(/data-part="tab-name">b\.html<\/span><span[^>]*data-part="tab-count"[^>]*>0 件<\/span>/)
   })
 
   it('タブを押すと、その場のレビューの場へ。今見ている場のタブだけが、目立つ（aria-current）', () => {
