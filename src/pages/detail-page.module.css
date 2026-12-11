@@ -19,7 +19,8 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: rgb(20 22 40 / 60%);
+  /* 後ろの星が、前と後の見比べの邪魔にならないように、濃く覆う */
+  background: rgb(20 22 40 / 92%);
 }
 
 .page {
