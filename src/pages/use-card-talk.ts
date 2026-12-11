@@ -4,7 +4,7 @@ import { type Notice, addBang, placeAnswer } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { beforeBang, beforeReply, remember, talkMessages } from './card-talk.ts'
 
-// カードの「たしかに」「へんしん」「ひろげる」の様子。カードごとに持つ（気づきの番号で分ける）。
+// カードの「たしかに」「返信」「ひろげる」の様子。カードごとに持つ（気づきの番号で分ける）。
 
 const without = (set: ReadonlySet<number>, number: number) => new Set([...set].filter((one) => one !== number))
 const toggled = (set: ReadonlySet<number>, number: number) => (set.has(number) ? without(set, number) : new Set(set).add(number))

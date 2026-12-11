@@ -2,7 +2,7 @@ import { MEMO_FULL_MESSAGE } from '../api/places.ts'
 import { talkMessages } from './card-talk.ts'
 import type { Drawing, Line, Pen } from './review-lines.ts'
 
-// 決まり「ミニメモ」: カードの「かく」で出る、みんなで描き足せる絵。ペンの色は5つ、消しゴムは、紙の色の太い線。
+// 決まり「ミニメモ」: カードの「かく」で出る、みんなで描き足せる絵。ペンの色は5つ、消しゴムは、紙の色の太い線。「もどす」は、のせる前の線を1本ずつ。
 // 判断は、画面の部品（MiniMemo.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 /** 紙の色（ミニメモの地と、消しゴムの線の色。決まり「見た目」） */
@@ -66,6 +66,35 @@ export function withPostedSketches<T extends { number: number; sketch?: Line[] }
 export function afterPosted(drawing: Drawing, sent: Line[]): Drawing {
   const lines = drawing.lines.filter((line) => !sent.includes(line))
   return lines.length === drawing.lines.length ? drawing : { ...drawing, lines }
+}
+
+/**
+ * 「もどす」。まだ「のせる」を押していない線のうち、最後に描いた1本を消す。
+ * sending（送っている途中の線）は、みんなのミニメモに足されるので、消さない。消す線が無い時は、同じ物を返す
+ */
+export function undoLine(drawing: Drawing, sending: Line[]): Drawing {
+  for (let index = drawing.lines.length - 1; index >= 0; index--) {
+    if (!sending.includes(drawing.lines[index])) return { ...drawing, lines: drawing.lines.filter((_, at) => at !== index) }
+  }
+  return drawing
+}
+
+// 開いているミニメモに、描いた順（後ろほど新しい）。⌘／Ctrl＋Z は、最後に描いたミニメモに効く。閉じたミニメモは、除く
+let drawnOrder: string[] = []
+
+/** そのミニメモに、線を1本描いた */
+export function markDrawn(id: string): void {
+  drawnOrder = [...drawnOrder.filter((one) => one !== id), id]
+}
+
+/** そのミニメモが閉じた */
+export function forgetDrawn(id: string): void {
+  drawnOrder = drawnOrder.filter((one) => one !== id)
+}
+
+/** 開いているミニメモの中で、最後に描いた物か */
+export function isLastDrawn(id: string): boolean {
+  return drawnOrder.at(-1) === id
 }
 
 /** のせられなかった時の文。reason は、Worker が返した error の語 */
