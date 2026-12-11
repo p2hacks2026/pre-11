@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import guide from '../../design/guide.png'
 import { HTML_SIZES } from '../../shared/files.ts'
@@ -171,6 +171,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 出ている画面のファイル。画面が出るまでは、電球を置けない（HTML は、読み直し終わるまで）
   const [readySrc, setReadySrc] = useState('')
   const ready = Boolean(latest) && readySrc === latest?.fileUrl
+  // 出ている画像の大きさ（枠を広げる時の、縦と横の割合に使う）
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const layer = useRef<HTMLDivElement>(null)
   // 案内役が運んでいる電球。from と to は、画面の上の px。point は、運び終えた所に出す電球の割合
@@ -363,6 +365,11 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     rows.splice(at === -1 ? rows.length : at, 0, { kind: 'draft', draft })
   }
 
+  // 気づきのカードが1枚も無い時（置く途中のカードも無い時）は、幅が広い画面で、画面の枠を広げる（決まり「レビューの場の並び」）
+  const roomy = Boolean(place) && rows.length === 0
+  const screenSize = htmlWidth ? HTML_SIZES[htmlWidth] : imageSize
+  const roomyStyle = roomy && screenSize ? ({ '--screen-width': `${screenSize.width}px`, '--screen-ratio': screenSize.width / screenSize.height } as CSSProperties) : undefined
+
   /** カード1枚（決まり「気づきのカード」）。ボタンは card-tools に、札は card-tags に、1行ずつ足す */
   function card({ notice }: BulbOnScreen) {
     const isHot = hot === notice.number
@@ -519,7 +526,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         </p>
 
         {/* 作業の面。画面と、カードの列と、電球とカードをつなぐ線 */}
-        <section ref={work} className={styles.work} aria-label="画面と気づき" data-part="work">
+        <section ref={work} className={styles.work} aria-label="画面と気づき" data-part="work" data-roomy={roomy} style={roomyStyle}>
           <div className={styles.screenColumn} style={htmlWidth ? { maxWidth: HTML_SIZES[htmlWidth].width } : undefined}>
             <div
               className={styles.screen}
@@ -555,7 +562,10 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                       alt={`画面（${latest.fileName}）`}
                       data-part="version-image"
                       draggable={false}
-                      onLoad={() => setReadySrc(latest.fileUrl)}
+                      onLoad={(event) => {
+                        setReadySrc(latest.fileUrl)
+                        setImageSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+                      }}
                     />
                   ) : (
                     <div className={styles.emptyScreen} />
