@@ -195,6 +195,15 @@ describe('数と、場の情報（決まり「数」「見た目」「場の URL
     expect(brand).toContain('>びっくりレビュー<')
   })
 
+  it('重ねて出る物がある間は、道具の名前に触れない（帯は、inert が付く main の中）', () => {
+    const shown = renderToString(
+      <StaticRouter location="/review/abc123/detail/1">
+        <ReviewView placeId="abc123" place={placeWith([notice(1, [bulbLine([10, 10])])])} loading={false} />
+      </StaticRouter>,
+    )
+    expect(shown).toMatch(/<main\b[^>]*data-screen="review"[^>]*\binert=""[^>]*>[\s\S]*data-part="brand"[\s\S]*<\/main>/)
+  })
+
   it('「画面が新しくなりました」は、ほかの人が版を足した時だけ出る', () => {
     expect(countIn(view(placeWith([])), 'new-version-notice')).toBe(0)
     const withNew = view(placeWith([]), { newVersion: true })

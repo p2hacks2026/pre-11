@@ -58,8 +58,10 @@
   text-underline-offset: 5px;
 }
 
+/* 重ねた時も、文字は白のまま（読みやすさ）。下線を、明かりの色で太くする */
 .brand:hover {
-  color: var(--light);
+  text-decoration-color: var(--light);
+  text-decoration-thickness: 3px;
 }
 
 .place,
