@@ -33,6 +33,7 @@ import SolveShow from './SolveShow.tsx'
 import { useCardTalk } from './use-card-talk.ts'
 import { useWork } from './use-work.ts'
 import { usePlace } from './use-place.ts'
+import { enterPlace } from '../recent-places.ts'
 import { useRefresh } from './use-refresh.ts'
 import { versionSource } from './version-source.ts'
 import VersionHtml from './VersionHtml.tsx'
@@ -53,6 +54,10 @@ export default function ReviewPage() {
   const { placeId } = useParams()
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版と気づきが出る
   const { place, loading, reload } = usePlace(placeId)
+  // 場が出たら、端末が覚える（決まり「前に入った場」。タブを替えて出た場は、覚えない）
+  useEffect(() => {
+    if (place) enterPlace(place)
+  }, [place])
   // 開いたままにしていると、1分ごとに読み直す（決まり「更新」）。ほかの人が足した版は、押すまで差し替えない
   const { shown, newVersion, showNewVersions } = useRefresh(placeId, place)
 

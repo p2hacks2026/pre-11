@@ -39,7 +39,7 @@ describe('画面「はじめ」', () => {
     expect(html).toMatch(/<a[^>]*href="\/help"[^>]*>使い方<\/a>/)
   })
 
-  it('自分が作った場の一覧は、出ない', () => {
+  it('覚えた場が無い時は、場の一覧は出ない', () => {
     // 行き先は、新しく始めると使い方の2つだけ（場へのリンクは無い）
     const links = html.match(/<a\b[^>]*href="[^"]*"/g) ?? []
     expect(links).toHaveLength(2)

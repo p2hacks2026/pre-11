@@ -1,9 +1,11 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { openPlace } from '../api/places.ts'
+import { type PlaceCounts, fetchPlaceCounts, openPlace } from '../api/places.ts'
+import { leaveReview, readRecentPlaces, removeRecentPlace } from '../recent-places.ts'
 import Bulb from './Bulb.tsx'
 import { afterFind, beforeOpen, openMessages } from './home-open.ts'
 import styles from './home-page.module.css'
+import RecentPlaces from './RecentPlaces.tsx'
 
 // 画面「はじめ」。仕様書の表の「見える物」を、仮の並びで置く。
 // 合言葉を入れて「途中の場を開く」を押すと、その合言葉の場のレビューの場へ（決まり「途中の場を開く」）。判断は home-open.ts にある。
@@ -12,6 +14,26 @@ export default function HomePage() {
   const [passphrase, setPassphrase] = useState('')
   const [message, setMessage] = useState('')
   const [opening, setOpening] = useState(false)
+  // 前に入った場（決まり「前に入った場」）。端末が覚えた物を出し、数は、この画面を開いた時にまとめて読む
+  const [recent, setRecent] = useState(readRecentPlaces)
+  const [counts, setCounts] = useState<Map<string, PlaceCounts> | null>(null)
+
+  useEffect(() => {
+    leaveReview()
+    const placeIds = readRecentPlaces().map((place) => place.placeId)
+    if (placeIds.length === 0) return
+    let current = true
+    fetchPlaceCounts(placeIds)
+      .then((found) => {
+        if (current) setCounts(new Map(found.map((one) => [one.placeId, one])))
+      })
+      .catch(() => {
+        // 読めなかった時は、数を出さずに、名前だけの行を出す（押せば入れる）
+      })
+    return () => {
+      current = false
+    }
+  }, [])
 
   // 欄で Enter を押した時も、ボタンを押した時と同じ
   async function open(event: FormEvent<HTMLFormElement>) {
@@ -78,6 +100,8 @@ export default function HomePage() {
           {message}
         </p>
       </form>
+
+      <RecentPlaces places={recent} counts={counts} onRemove={(placeId) => setRecent(removeRecentPlace(placeId))} />
 
       <Link to="/help" className={styles.linkButton} data-part="help">
         使い方

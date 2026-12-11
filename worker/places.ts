@@ -460,26 +460,31 @@ type VersionRow = {
 }
 
 /** 場を読む。GET /api/places/:placeId */
-// 合言葉の受け口に送る本文の上限（`{ "password": "…" }` だけなので、小さくてよい）
+// 合言葉と、場の数の受け口に送る本文の上限（どちらも短い JSON なので、小さくてよい）
 const MAX_OPEN_BYTES = 1024
+
+/** 短い JSON の本文を読む。読めない時は、断る返事（bad は、形が違う時の語） */
+async function readSmallJson(request: Request, bad: string): Promise<{ value: unknown } | Response> {
+  const size = Number(request.headers.get('Content-Length') ?? '')
+  if (!Number.isInteger(size) || size <= 0) return refuse(400, bad)
+  if (size > MAX_OPEN_BYTES) return refuse(413, 'too_large')
+  const body = await request.arrayBuffer()
+  if (body.byteLength > MAX_OPEN_BYTES) return refuse(413, 'too_large')
+  try {
+    return { value: JSON.parse(new TextDecoder().decode(body)) as unknown }
+  } catch {
+    return refuse(400, bad)
+  }
+}
 
 /**
  * 合言葉で場を開く（決まり「途中の場を開く」）。本文は JSON の `{ password }`。その合言葉の場の番号 `{ placeId }` を返す。
  * その合言葉の場が無い時と、合言葉の形でない時は、どちらも 404 と not_found（違いを返さない）
  */
 export async function openPlace(request: Request, env: Env): Promise<Response> {
-  const size = Number(request.headers.get('Content-Length') ?? '')
-  if (!Number.isInteger(size) || size <= 0) return refuse(400, 'bad_password')
-  if (size > MAX_OPEN_BYTES) return refuse(413, 'too_large')
-  const body = await request.arrayBuffer()
-  if (body.byteLength > MAX_OPEN_BYTES) return refuse(413, 'too_large')
-  let value: unknown
-  try {
-    value = JSON.parse(new TextDecoder().decode(body))
-  } catch {
-    return refuse(400, 'bad_password')
-  }
-  const sent = (value as { password?: unknown } | null)?.password
+  const read = await readSmallJson(request, 'bad_password')
+  if (read instanceof Response) return read
+  const sent = (read.value as { password?: unknown } | null)?.password
   if (typeof sent !== 'string') return refuse(400, 'bad_password')
   const password = normalizePassword(sent)
   if (!password) return refuse(404, 'not_found')
@@ -526,6 +531,32 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
     // つながった場ごとのタブ（決まり「タブ」）。作った順。「＋」を使っていない場では、その場の1つだけ
     tabs,
   })
+}
+
+// 一度に数える場の上限（端末が覚えるのは 20 個まで）
+const MAX_COUNT_PLACES = 20
+
+/**
+ * いくつもの場の数を、まとめて返す（決まり「前に入った場」）。本文は JSON の `{ placeIds }`（20個まで）。
+ * 返事は `{ places: [{ placeId, open, lit }] }`。無い場は、載せない。何も書き残さない（誰がどの場を見たかを、持たない）
+ */
+export async function countPlaces(request: Request, env: Env): Promise<Response> {
+  const read = await readSmallJson(request, 'bad_places')
+  if (read instanceof Response) return read
+  const placeIds = (read.value as { placeIds?: unknown } | null)?.placeIds
+  if (!Array.isArray(placeIds) || placeIds.length > MAX_COUNT_PLACES || !placeIds.every((id): id is string => typeof id === 'string')) {
+    return refuse(400, 'bad_places')
+  }
+  if (placeIds.length === 0) return Response.json({ places: [] })
+  const rows = await env.DB.prepare(
+    `SELECT p.id,
+       (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.${UNRESOLVED_NOTICE_SQL}) AS open,
+       (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND NOT n.${UNRESOLVED_NOTICE_SQL}) AS lit
+     FROM places p WHERE p.id IN (${placeIds.map(() => '?').join(', ')})`,
+  )
+    .bind(...placeIds)
+    .all<{ id: string; open: number; lit: number }>()
+  return Response.json({ places: rows.results.map((row) => ({ placeId: row.id, open: row.open, lit: row.lit })) })
 }
 
 /**
