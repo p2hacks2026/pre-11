@@ -1,0 +1,138 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_FILE_BYTES } from '../../shared/files.ts'
+import { GithubError } from '../api/github.ts'
+import { kotlinMessages } from '../kotlin/to-version.ts'
+import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
+
+// 決まり「場の作り方」の、GitHub からいくつも選んだ時。
+
+const source = (path: string) => ({ repo: 'me/app', branch: 'main', path })
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+const from = 'abcdefghij012345'
+const signal = new AbortController().signal
+
+type Created = { name: string; from: string | null; discord: string | null; width: string | null; path: string }
+
+/** 偽物の Worker。files は、GitHub のファイルの中身（文字の時は、断る理由）。failAt の番目に作る場は、断る */
+function stubWorker(files: Record<string, Uint8Array<ArrayBuffer> | string>, failAt = -1) {
+  const created: Created[] = []
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), 'https://example.test')
+    if (url.pathname === '/api/github/file') {
+      const found = files[url.searchParams.get('path') ?? '']
+      if (found === undefined) return Response.json({ error: 'not_found' }, { status: 404 })
+      return typeof found === 'string' ? Response.json({ error: found }, { status: 400 }) : new Response(found)
+    }
+    if (created.length === failAt) {
+      failAt = -1
+      return Response.json({ error: 'github_changed' }, { status: 409 })
+    }
+    const headers = new Headers(init?.headers)
+    created.push({
+      name: decodeURIComponent(headers.get('X-File-Name') ?? ''),
+      from: headers.get('X-From-Place'),
+      discord: headers.get('X-Discord-Webhook'),
+      width: headers.get('X-Html-Width'),
+      path: decodeURIComponent(headers.get('X-Github-Path') ?? ''),
+    })
+    return Response.json({ placeId: `place00000000000${created.length}`.slice(-16) }, { status: 201 })
+  })
+  return created
+}
+
+const html = new TextEncoder().encode('<p>a</p>')
+const discord = 'https://discord.com/api/webhooks/1/abc'
+const options = { name: '作る人', htmlWidth: 'pc' as const, discord, from: null, signal }
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('いくつも選んで、場を作る', () => {
+  it('渡した順に作り、2つ目からは1つ目につなぐ。知らせ先は1つ目だけ。1つ目の場を返す', async () => {
+    const created = stubWorker({ 'a.html': html, 'img/b.png': PNG, 'c.html': html })
+    const screens = await readGithubScreens([source('a.html'), source('img/b.png'), source('c.html')], signal)
+    const first = await createGithubPlaces(screens, options)
+    expect(created.map((one) => one.name)).toEqual(['a.html', 'b.png', 'c.html'])
+    expect(created.map((one) => one.from)).toEqual([null, first, first])
+    expect(created.map((one) => one.discord !== null)).toEqual([true, false, false])
+    expect(created.map((one) => one.width)).toEqual(['pc', null, 'pc'])
+    expect(created.map((one) => one.path)).toEqual(['a.html', 'img/b.png', 'c.html'])
+  })
+
+  it('「＋」から来た時は、全部を元の場につなぐ', async () => {
+    const created = stubWorker({ 'a.html': html, 'b.html': html })
+    await createGithubPlaces(await readGithubScreens([source('a.html'), source('b.html')], signal), { ...options, from })
+    expect(created.map((one) => one.from)).toEqual([from, from])
+    expect(created.map((one) => one.discord)).toEqual([null, null])
+  })
+
+  it('Kotlin の画面は、選んだ幅が PC でも、スマホの幅', async () => {
+    const created = stubWorker({})
+    const screen = (path: string, kotlin: boolean) => ({ source: source(path), file: new File([html], path, { type: 'text/html' }), kotlin })
+    await createGithubPlaces([screen('a.html', false), screen('b.html', true)], options)
+    expect(created.map((one) => one.width)).toEqual(['pc', 'phone'])
+  })
+
+  it('1つでも大きすぎる・無い・画像でない・空の時は、「ファイルの名前: 理由」。場は作らない', async () => {
+    const big = new Uint8Array(MAX_FILE_BYTES + 1)
+    const created = stubWorker({ 'a.html': html, 'pages/big.html': big, 'huge.html': 'too_large', 'fake.png': html, 'empty.html': new Uint8Array() })
+    const message = async (path: string) => {
+      const error = await readGithubScreens([source('a.html'), source(path)], signal).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(ImportError)
+      return (error as Error).message
+    }
+    expect(await message('pages/big.html')).toBe('big.html: ファイルが大きすぎます')
+    expect(await message('huge.html')).toBe('huge.html: ファイルが大きすぎます')
+    expect(await message('gone.html')).toBe('gone.html: ファイルが見つかりません')
+    expect(await message('fake.png')).toBe('fake.png: 画像か HTML か Kotlin を選んでください')
+    expect(await message('empty.html')).toBe('empty.html: 場を作れませんでした')
+    expect(created).toEqual([])
+  })
+
+  it('Kotlin のフォルダがまとめられない時は、「フォルダの名前: Kotlin の文」。場は作らない', async () => {
+    const created = stubWorker({ 'a.html': html })
+    const fetchFile = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith('/api/github/folder') ? Response.json({ files: [] }) : fetchFile(input, init),
+    )
+    const error = await readGithubScreens([source('a.html'), source('apps/counter/')], signal).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ImportError)
+    expect((error as Error).message).toBe(`counter: ${kotlinMessages.noSource}`)
+    expect(created).toEqual([])
+  })
+
+  it('1つだけの時と、ログインが切れた時は、ファイルの名前を付けない', async () => {
+    stubWorker({ 'a.html': html, 'b.html': 'not_logged_in' })
+    await expect(readGithubScreens([source('gone.html')], signal)).rejects.toThrow(new GithubError('not_found'))
+    await expect(readGithubScreens([source('a.html'), source('b.html')], signal)).rejects.toThrow(new GithubError('not_logged_in'))
+  })
+
+  it('途中で作れなかった時は、残りと、つなぐ先を持って知らせる', async () => {
+    const created = stubWorker({ 'a.html': html, 'b.html': html, 'c.html': html }, 1)
+    const screens = await readGithubScreens([source('a.html'), source('b.html'), source('c.html')], signal)
+    const error = await createGithubPlaces(screens, options).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(PartialError)
+    const partial = error as PartialError
+    expect(partial.message).toBe('b.html: GitHub の側でファイルが変わりました。もう一度、場を作ってください')
+    expect(partial.rest.map((one) => one.path)).toEqual(['b.html', 'c.html'])
+    expect(created).toHaveLength(1)
+    expect(partial.joinTo).toMatch(/1$/)
+    expect(partial.first).toBe(partial.joinTo)
+  })
+
+  it('「＋」の途中で作れなかった時は、元の場につなぎ、1つ目のファイルの場も持つ', async () => {
+    stubWorker({ 'a.html': html, 'b.html': html }, 1)
+    const screens = await readGithubScreens([source('a.html'), source('b.html')], signal)
+    const error = (await createGithubPlaces(screens, { ...options, from }).catch((caught: unknown) => caught)) as PartialError
+    expect(error.joinTo).toBe(from)
+    expect(error.first).not.toBe(from)
+  })
+
+  it('いくつもの1つ目で作れなかった時も、ファイルの名前が付く（場はできていない）', async () => {
+    const created = stubWorker({ 'a.html': html, 'b.html': html }, 0)
+    const screens = await readGithubScreens([source('a.html'), source('b.html')], signal)
+    const error = await createGithubPlaces(screens, options).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ImportError)
+    expect((error as Error).message).toMatch(/^a\.html: /)
+    expect(created).toEqual([])
+  })
+})

@@ -11,7 +11,8 @@ export function versionSource(version: Pick<Version, 'github' | 'createdAt'> | n
   return {
     repo: version.github.repo,
     branch: `ブランチ ${version.github.branch}`,
-    path: version.github.path,
+    // Kotlin のフォルダは、終わりに / が付く。リポジトリのいちばん上は / だけなので、言葉を添える
+    path: version.github.path === '/' ? '/（いちばん上のフォルダ）' : version.github.path,
     when: `${historyWhen(version.createdAt)} に取り込み`,
   }
 }

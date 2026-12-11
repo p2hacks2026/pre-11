@@ -83,20 +83,29 @@ describe('GitHub から取り込んだファイルで、場を作る（createPla
 })
 
 describe('新しく始める画面に、GitHub から選んだファイルを持って戻る', () => {
-  it('行き先の state から、出どころを読む。形が違う時は null', () => {
-    expect(githubChoiceOf({ github: source })).toEqual(source)
-    expect(githubChoiceOf({ github: { ...source, path: '../x.html' } })).toBeNull()
-    expect(githubChoiceOf({ github: { ...source, path: 'manual.pdf' } })).toBeNull()
-    expect(githubChoiceOf(null)).toBeNull()
+  it('行き先の state から、出どころを読む。形が違う物がある時は、何も選んでいない', () => {
+    expect(githubChoiceOf({ github: [source] })).toEqual([source])
+    expect(githubChoiceOf({ github: [source, { ...source, path: '../x.html' }] })).toEqual([])
+    expect(githubChoiceOf({ github: [{ ...source, path: 'manual.pdf' }] })).toEqual([])
+    expect(githubChoiceOf({ github: source })).toEqual([])
+    expect(githubChoiceOf(null)).toEqual([])
   })
 
-  it('選んだファイルの名前が出ている', () => {
-    const html = renderToString(
-      <StaticRouter location={{ pathname: '/new', state: { github: source } }}>
+  const renderNew = (github: unknown) =>
+    renderToString(
+      <StaticRouter location={{ pathname: '/new', state: { github } }}>
         <App />
       </StaticRouter>,
     )
-    expect(html).toMatch(/<dd[^>]*data-part="chosen-name"[^>]*>画面.html<\/dd>/)
+
+  it('選んだファイルの名前が出ている', () => {
+    expect(renderNew([source])).toMatch(/<dd[^>]*data-part="chosen-name"[^>]*>画面.html<\/dd>/)
+  })
+
+  it('いくつも選んだ時は、全部の名前が、選んだ順に出る', () => {
+    const html = renderNew([source, { ...source, path: 'img/top.png' }, { ...source, path: 'b.html' }])
+    const names = html.match(/<dd[^>]*data-part="chosen-name"[^>]*>([\s\S]*?)<\/dd>/)?.[1] ?? ''
+    expect([...names.matchAll(/<li>([^<]*)<\/li>/g)].map((match) => match[1])).toEqual(['画面.html', 'top.png', 'b.html'])
   })
 
   it('中身を読む前の形は、種類と名前だけ（「場を作る」で、名前と知らせ先を先に確かめる）', () => {

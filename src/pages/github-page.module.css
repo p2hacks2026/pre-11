@@ -41,7 +41,7 @@
 
 .group legend {
   width: 100%;
-  padding: 6px 12px;
+  padding: 8px 8px;
   border-radius: 8px 8px 0 0;
   background: #6268ce;
   color: #fff;
@@ -52,7 +52,7 @@
 .list {
   max-height: 168px;
   margin: 0;
-  padding: 0 12px;
+  padding: 0 8px;
   overflow-y: auto;
   border: 1px solid #c9c2b3;
   border-top: 0;
@@ -101,7 +101,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px 12px;
+  gap: 8px 8px;
 }
 
 .page .close {
@@ -116,7 +116,7 @@
   gap: 8px;
   align-items: flex-start;
   margin: 0;
-  padding: 12px;
+  padding: 8px;
   border: 1px solid #c9c2b3;
   border-top: 0;
   border-radius: 0 0 8px 8px;
@@ -158,4 +158,16 @@
   min-height: 44px;
   color: #343857;
   font-size: 0.9rem;
+}
+
+/* Kotlin（.kt とプロジェクトのフォルダ）を、ほかのファイルと見分ける印。一覧の行の右端に置く */
+.kind {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid #6268ce;
+  border-radius: 999px;
+  color: #343857;
+  font-size: 0.75rem;
+  font-weight: 600;
 }

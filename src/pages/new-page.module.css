@@ -30,7 +30,7 @@
 .choose {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   width: min(100%, 320px);
   margin: 0 auto;
 }
@@ -38,7 +38,7 @@
 .chosen {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 4px 8px;
   align-items: center;
   margin: 0;
 }
@@ -52,10 +52,20 @@
   min-width: 0;
   min-height: 44px;
   margin: 0;
-  padding: 10px;
+  padding: 8px;
   border: 1px dashed #343857;
   border-radius: 8px;
   background: #fff;
+  overflow-wrap: anywhere;
+}
+
+/* GitHub から、いくつも選んだ時の名前の一覧。多い時は、中で送る */
+.names {
+  max-height: 12em;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
   overflow-wrap: anywhere;
 }
 
@@ -67,9 +77,9 @@
 .group {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 8px 16px;
   margin: 0;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border: 1px solid #b9b2a3;
   border-radius: 8px;
 }
@@ -119,7 +129,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px 12px;
+  gap: 8px 8px;
 }
 
 .page .create {

@@ -1,0 +1,13 @@
+/* 文字（Issue #177）。極太にしない。行の間は、少し広げる */
+
+body {
+  line-height: 1.7;
+}
+
+h1,
+h2,
+h3,
+b,
+strong {
+  font-weight: 600;
+}
