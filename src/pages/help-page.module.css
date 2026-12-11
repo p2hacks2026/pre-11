@@ -5,7 +5,8 @@
   flex-direction: column;
   gap: 16px;
   box-sizing: border-box;
-  max-width: 720px;
+  /* スマホの幅でも、箱の左右に夜空を少し残す */
+  width: min(720px, calc(100% - 32px));
   margin: 32px auto;
   padding: 20px 24px;
   border-radius: 16px;
