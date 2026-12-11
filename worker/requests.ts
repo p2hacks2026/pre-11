@@ -16,3 +16,13 @@ export function readHeader(request: Request, name: string): string {
     return ''
   }
 }
+
+/** 長さが決まった流れにする（R2 は、長さが分からない流れを置けないため）。テスト（Node）には FixedLengthStream が無いので、そのまま */
+export function withLength(stream: ReadableStream<Uint8Array>, length: number): ReadableStream {
+  const Fixed = (globalThis as { FixedLengthStream?: typeof FixedLengthStream }).FixedLengthStream
+  if (!Fixed) return stream
+  const fixed = new Fixed(length)
+  // 足りない・多すぎる時は、R2 に置く所で失敗する
+  stream.pipeTo(fixed.writable).catch(() => {})
+  return fixed.readable
+}

@@ -78,8 +78,8 @@ async function findRef(body: ReadableStream<Uint8Array>, ref: string): Promise<s
   }
 }
 
-/** git が、ファイルの中身に付ける印（"blob <大きさ>\0" と中身の SHA-1）。大きさが size と違う時は、changed */
-async function blobSha(stream: ReadableStream<Uint8Array>, size: number): Promise<string> {
+/** git が、ファイルの中身に付ける印（"blob <大きさ>\0" と中身の SHA-1。組み立ての結果の印は SHA-256）。大きさが size と違う時は、changed */
+export async function blobSha(stream: ReadableStream<Uint8Array>, size: number, algorithm: 'SHA-1' | 'SHA-256' = 'SHA-1'): Promise<string> {
   const head = new TextEncoder().encode(`blob ${size}\0`)
   let seen = 0
   const count = new TransformStream<Uint8Array, Uint8Array>({
@@ -97,7 +97,7 @@ async function blobSha(stream: ReadableStream<Uint8Array>, size: number): Promis
   let digest: ArrayBuffer
   if (Digest) {
     // 溜めずに測る（大きいファイルでも、Worker の記憶を使い切らない）
-    const hasher = new Digest('SHA-1')
+    const hasher = new Digest(algorithm)
     const writer = hasher.getWriter()
     // 途中でやめた時に、受け手の無い失敗にならないように（失敗は、下の流れから投げられる）
     hasher.digest.catch(() => {})
@@ -116,7 +116,7 @@ async function blobSha(stream: ReadableStream<Uint8Array>, size: number): Promis
     const all = new Uint8Array(head.byteLength + bytes.byteLength)
     all.set(head)
     all.set(bytes, head.byteLength)
-    digest = await crypto.subtle.digest('SHA-1', all)
+    digest = await crypto.subtle.digest(algorithm, all)
   }
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
@@ -135,6 +135,35 @@ function isSourceShape({ repo, branch, path }: GithubSource, kind: 'file' | 'kot
   return isPlainPath(path) && (kind === 'file' ? fileTypeOfPath(path) !== null : /\.kt$/i.test(path))
 }
 
+/** 公開のリポジトリの、ブランチの今のコミット。raw は、そのコミットの中のファイルを読む（無い時は null） */
+async function openBranch(repo: string, branch: string) {
+  const [owner, name] = repo.split('/').map(encodeURIComponent)
+  const refs = await read(`https://github.com/${owner}/${name}.git/info/refs?service=git-upload-pack`)
+  if (!refs?.body) throw new Refused('closed')
+  const commit = await findRef(refs.body, `refs/heads/${branch}`)
+  if (!commit) throw new Refused('not_found')
+  const raw = (path: string, method?: string) => read(`https://raw.githubusercontent.com/${owner}/${name}/${commit}/${encodePath(path)}`, method)
+  return { commit, raw }
+}
+
+/**
+ * 公開のリポジトリの、Web のアプリのフォルダ（直下に package.json と index.html がある）の、ブランチの今のコミット（決まり「Web のアプリの組み立て」）。
+ * path は、終わりが / のフォルダの場所（いちばん上は /）
+ */
+export async function publicWebApp({ repo, branch, path }: GithubSource): Promise<{ commit: string } | PublicRefusal> {
+  if (!isSourceShape({ repo, branch, path }, 'folder')) return 'not_found'
+  try {
+    const { commit, raw } = await openBranch(repo, branch)
+    const folder = path === '/' ? '' : path
+    for (const file of ['package.json', 'index.html']) if (!(await raw(`${folder}${file}`, 'HEAD'))) return 'not_found'
+    // 組み立ての設定は、40 桁のコミットを受け取る
+    return commit.length === 40 ? { commit } : 'not_found'
+  } catch (error) {
+    if (error instanceof Refused) return error.reason
+    throw error
+  }
+}
+
 /**
  * 出どころが、公開のリポジトリの、そのブランチに今あるかを確かめる。出どころの形が違う時は not_found。
  * kind が file の時は、大きさが size と同じかも見て、中身の印を返す。
@@ -144,13 +173,8 @@ export async function checkPublicSource(source: GithubSource, kind: 'file' | 'ko
   if (!isSourceShape(source, kind)) return 'not_found'
   // 大きさは呼ぶ側が言う値なので、読む前に上限を確かめる（言われた大きさより長くは読まない）
   if (kind === 'file' && size > MAX_FILE_BYTES) return 'too_large'
-  const [owner, name] = source.repo.split('/').map(encodeURIComponent)
   try {
-    const refs = await read(`https://github.com/${owner}/${name}.git/info/refs?service=git-upload-pack`)
-    if (!refs?.body) return 'closed'
-    const commit = await findRef(refs.body, `refs/heads/${source.branch}`)
-    if (!commit) return 'not_found'
-    const raw = (path: string, method?: string) => read(`https://raw.githubusercontent.com/${owner}/${name}/${commit}/${encodePath(path)}`, method)
+    const { raw } = await openBranch(source.repo, source.branch)
     if (kind === 'folder') {
       const folder = source.path === '/' ? '' : source.path
       for (const gradle of GRADLE_FILES) if (await raw(`${folder}${gradle}`, 'HEAD')) return { sha: '' }

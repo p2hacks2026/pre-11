@@ -25,7 +25,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: npm
+          # build-app.yml で知らない人のコードが動くので、どの設定も Actions のキャッシュを使わない
+          package-manager-cache: false
       - run: npm ci
       - run: npm run check
       # main への push では、origin/main が HEAD と同じになり、上の検査では、変わったファイルが見えない。
