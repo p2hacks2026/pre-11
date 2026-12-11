@@ -1,0 +1,68 @@
+# 今の画面の写し（scripts/screens.mjs）を作って、screens ブランチに置く。
+# この道具の「GitHub から取り込む」「GitHub の最新を取り込む」で、今の画面をレビューに回すため。
+# screens ブランチは、写しだけのブランチ（main と履歴がつながっていない）。書くのは、この設定だけ。main には書かない。
+name: screens
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# screens ブランチに置くための、書き込む権限（この設定の中だけ）
+permissions:
+  contents: write
+
+# 同時に2つは置かない。置いている途中の物は、止めない
+concurrency:
+  group: screens
+  cancel-in-progress: false
+
+jobs:
+  screens:
+    # 手で動かした時も、写すのは main の画面だけ
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      # 日本語の字が無いと、字の幅が変わって、電球とカードをつなぐ線の位置がずれる
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      # ブラウザは、この機械に初めから入っている Chrome を使う
+      - run: node scripts/screens.mjs "$RUNNER_TEMP/screens"
+      - name: screens ブランチに置く（中身が同じ時は、何も置かない）
+        run: |
+          set -euo pipefail
+          # 古い実行をやり直した時に、新しい写しを、古い物で上書きしない。main が進んでいる時は、新しい main の実行が置く
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "main が先に進んでいるので、何も置かない"
+            exit 0
+          fi
+          branch="$RUNNER_TEMP/screens-branch"
+          found=0
+          git ls-remote --exit-code --heads origin screens > /dev/null || found=$?
+          if [ "$found" = 0 ]; then
+            git fetch --depth=1 origin screens
+            git worktree add -B screens "$branch" FETCH_HEAD
+          elif [ "$found" = 2 ]; then
+            # まだ無い時は、main とつながらない、空のブランチから始める
+            git worktree add --detach "$branch"
+            git -C "$branch" switch --orphan screens
+          else
+            exit "$found"
+          fi
+          find "$branch" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp "$RUNNER_TEMP"/screens/*.html "$branch"/
+          git -C "$branch" add -A
+          if git -C "$branch" diff --cached --quiet; then
+            echo "写しは前と同じなので、何も置かない"
+            exit 0
+          fi
+          git -C "$branch" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "画面の写し（main の ${GITHUB_SHA::7}）"
+          git -C "$branch" push origin screens
