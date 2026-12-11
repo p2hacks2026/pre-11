@@ -50,9 +50,10 @@ const data = (value) => JSON.stringify(value).replaceAll('<', '\\u003c')
 // 手元のパスが、紛れ込んでいない事を確かめる
 const secrets = [root, homedir()].flatMap((path) => [resolve(path), resolve(path).replaceAll('\\', '/')])
 
-for (const [file, start] of [
-  ['live-home.html', '/'],
-  ['live-review.html', `/review/${sample.place.id}`],
+// [ファイル, 始まりの行き先, 画面が出そろった目印]
+for (const [file, start, ready] of [
+  ['live-home.html', '/', '[data-screen="home"]'],
+  ['live-review.html', `/review/${sample.place.id}`, '[data-part="bulb-link"]'],
 ]) {
   const html = [
     '<!doctype html>',
@@ -65,7 +66,7 @@ for (const [file, start] of [
     '</head>',
     '<body>',
     '<div id="root"></div>',
-    `<script>window.__LIVE__=${data({ start, name, sample })}</script>`,
+    `<script>window.__LIVE__=${data({ start, ready, name, sample })}</script>`,
     `<script>\n${inline(script)}\n</script>`,
     '</body>',
     '</html>',

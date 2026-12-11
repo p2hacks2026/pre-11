@@ -5,6 +5,20 @@ import { createFakeApi } from './fake-api.js'
 
 const live = window.__LIVE__
 
+// この道具は、HTML を入れる時に、load の知らせで一度だけ部品の地図を測る（決まり「気づきが付いてくる」）。
+// 画面は load の後に描き終わる事があるので、出そろうまで、知らせを待たせてから出し直す（長くても2秒）
+const drawn = () => document.querySelector(live.ready) && [...document.images].every((image) => image.complete)
+window.addEventListener(
+  'load',
+  (event) => {
+    if (drawn()) return
+    event.stopImmediatePropagation()
+    const again = (tries) => (drawn() || tries >= 40 ? window.dispatchEvent(new Event('load')) : setTimeout(again, 50, tries + 1))
+    again(0)
+  },
+  { once: true },
+)
+
 // 端末の覚え書き。開き直すと、最初に戻る
 const memory = new Map([['pre-11:name', live.name]])
 Object.defineProperty(window, 'localStorage', {

@@ -22,7 +22,7 @@ const SIZE = { width: 1280, height: 800 }
 /** 見本の名前（本当の名前は入れない） */
 const [A, B, C] = ['見本A', '見本B', '見本C']
 /** 置き換えた後の、決めた文字 */
-const FIXED = { placeId: 'samplePlace00001', password: 'sample01', origin: 'https://review.example', iso: '2026-12-05T03:00:00.000Z', when: '12月5日 12:00' }
+const FIXED = { placeId: 'sampleplace00001', password: 'sample01', origin: 'https://review.example', iso: '2026-12-05T03:00:00.000Z', when: '12月5日 12:00' }
 const NAME_KEY = 'pre-11:name'
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))

@@ -1,7 +1,7 @@
 // 動く HTML（scripts/live/）の中の、/api/ の代わり。閉じた枠の中の HTML は、通信ができないので、HTML の中の見本のデータで答える。
 // 置く・「たしかに」・返信・取り組む・ミニメモは、ここで覚える（開き直すと、最初に戻る）。返事の形は、worker/ の受け口に合わせる。
 // まだ動かせない受け口（場を作る・解決・GitHub の取り込み）は、unavailable を呼んで、失敗の返事を返す。
-import { MEMO_MAX_LINES, checkAnswer, checkMemo, checkNotice } from '../../shared/notices.ts'
+import { MAX_NOTICE_BYTES, MEMO_MAX_BYTES, MEMO_MAX_LINES, checkAnswer, checkMemo, checkNotice } from '../../shared/notices.ts'
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 const refuse = (status, error) => json({ error }, status)
@@ -81,8 +81,11 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
     if (action === 'memo') {
       const checked = checkMemo(bodyOf(body))
       if (!checked.ok) return refuse(400, checked.error)
-      if ((notice.sketch ?? []).length + checked.lines.length > MEMO_MAX_LINES) return refuse(409, 'memo_full')
-      notice.sketch = [...(notice.sketch ?? []), ...checked.lines]
+      // 本数と大きさの上限は、worker/notices.ts と同じ
+      const sketch = [...(notice.sketch ?? []), ...checked.lines]
+      const size = JSON.stringify(notice.lines).length + notice.word.length + JSON.stringify(sketch).length
+      if (sketch.length > MEMO_MAX_LINES || size > MEMO_MAX_BYTES) return refuse(409, 'memo_full')
+      notice.sketch = sketch
       record('memo_drawn', by, notice.number)
       return json(notice)
     }
@@ -106,6 +109,8 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
       return password === place.password ? json({ placeId: place.id }) : refuse(404, 'not_found')
     }
     const base = `/api/places/${place.id}`
+    // 気づきへ送る物の大きさの上限も、worker/notices.ts と同じ
+    if (path.startsWith(`${base}/notices`) && new TextEncoder().encode(init.body ?? '').length > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
     if (method === 'GET' && path === base) return json(current())
     if (method === 'GET' && path === `${base}/history`) return json({ rows })
     if (method === 'GET' && path.startsWith('/api/places/')) return refuse(404, 'not_found')
