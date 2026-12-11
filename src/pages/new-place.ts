@@ -77,13 +77,16 @@ export function beforeCreate<F extends ChosenFile>(file: F | null, name: string,
   return { do: 'send', file, name: name.trim() }
 }
 
+/** 場の番号の形（英数字16文字）か */
+const isPlaceId = (value: string) => /^[a-z0-9]{16}$/.test(value)
+
 /**
  * レビューの場の「＋」から来た時の、元の場の番号（決まり「タブ」）。行き先の `?from=` に入っている。
  * 無い時と、場の番号の形（英数字16文字）でない時は null（「＋」から来ていない）
  */
 export function fromPlaceOf(search: string): string | null {
   const from = new URLSearchParams(search).get('from')
-  return from && /^[a-z0-9]{16}$/.test(from) ? from : null
+  return from && isPlaceId(from) ? from : null
 }
 
 /** 新しく始める画面の行き先。「＋」から来た時は、元の場の番号を持ったまま */
@@ -125,6 +128,12 @@ export function githubChoiceOf(state: unknown): GithubSource[] {
 /** GitHub から選んだファイルを、中身を読む前に、選んだ物として扱う形（種類と名前だけ。大きさは、読んだ後に確かめる） */
 export function githubPlaceholder(source: GithubSource): ChosenFile {
   return { size: 0, type: fileTypeOfPath(source.path) ?? '', name: sourceName(source) }
+}
+
+/** 場を作る途中で失敗した後の、1つ目のファイルの場の番号（行き先の state に入っているので、読み直しても残る）。無い時と、形が違う時は null */
+export function firstPlaceOf(state: unknown): string | null {
+  const first = (state as { first?: unknown } | null)?.first
+  return typeof first === 'string' && isPlaceId(first) ? first : null
 }
 
 /** 名前を入れる画面をはさんで戻ってきた時の、自分で選んでいた HTML の幅（行き先の state に入っている）。選んでいなかった時は null */
