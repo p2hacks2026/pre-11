@@ -1,6 +1,7 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import { deflateRawSync } from 'node:zlib'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ALL_AN_HOUR, KEEP_MS, PER_DEVICE_AN_HOUR, TIMEOUT_MS, TOO_LARGE } from './builds.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ALL_AN_HOUR, CHECK_MS, KEEP_MS, PER_DEVICE_AN_HOUR, TIMEOUT_MS, TOO_LARGE } from './builds.ts'
 import { handle } from './index.ts'
 import { fakeEnv, solving } from './testing/fakes.ts'
 
@@ -96,6 +97,12 @@ function stubGithub(over: Partial<Fake> = {}) {
   return { fake, dispatched, calls }
 }
 
+// 時刻は、テストから進める（GitHub に聞くのは、数秒に1回までなので）
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-11T12:00:00.000Z'), toFake: ['Date'] })
+})
+const later = (ms = CHECK_MS) => vi.setSystemTime(Date.now() + ms)
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -117,7 +124,9 @@ async function ask(env: Env, body: object = WANTED, { ip = '192.0.2.1', type = '
   return { status: response.status, body: (await response.json()) as { buildId: string; status: string; commit: string; error?: string } }
 }
 
+/** 少し時間がたってから、様子を聞く */
 async function poll(env: Env, id: string) {
+  later()
   const response = await handle(new Request(`https://tool.test/api/builds/${id}`), env)
   return (await response.json()) as { status: string; commit: string; error: string | null }
 }
@@ -220,23 +229,63 @@ describe('組み立てを頼んで、受け取る', () => {
     github.fake.run = { status: 'completed', conclusion: 'cancelled' }
     expect((await poll(env, first.body.buildId)).status).toBe('timeout')
 
-    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
     github.fake.run = null
     const second = await ask(env)
-    vi.setSystemTime(Date.now() + TIMEOUT_MS + 1000)
+    later(TIMEOUT_MS + 1000)
     expect((await poll(env, second.body.buildId)).status).toBe('timeout')
   })
 
   it('7日たった結果は、次に頼まれた時に消す', async () => {
-    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
     const github = stubGithub()
     const { env, DB, FILES } = setup()
     const old = await built(env, github)
-    vi.setSystemTime(Date.now() + KEEP_MS + 1000)
+    later(KEEP_MS + 1000)
     github.fake.commit = 'b'.repeat(40)
     await ask(env)
     expect(DB.rows('SELECT id FROM builds')).not.toContainEqual({ id: old })
     expect(FILES.files.has(`builds/${old}.html`)).toBe(false)
+  })
+})
+
+describe('鍵と上限を使い切らせない', () => {
+  it('続けて聞かれても、GitHub に聞くのは数秒に1回まで', async () => {
+    const github = stubGithub()
+    const { env } = setup()
+    const { body } = await ask(env)
+    const before = github.calls.length
+    later()
+    for (let i = 0; i < 10; i++) await handle(new Request(`https://tool.test/api/builds/${body.buildId}`), env)
+    expect(github.calls.length - before).toBe(1)
+    later()
+    await handle(new Request(`https://tool.test/api/builds/${body.buildId}`), env)
+    expect(github.calls.length - before).toBe(2)
+  })
+
+  it('IPv6 は、同じ /64 を1つの端末と数える', async () => {
+    const github = stubGithub()
+    const { env } = setup()
+    github.fake.run = { status: 'completed', conclusion: 'cancelled' }
+    for (let i = 0; i < PER_DEVICE_AN_HOUR; i++) {
+      github.fake.commit = String(i).repeat(40)
+      await poll(env, (await ask(env, WANTED, { ip: `2001:db8:1:2::${i + 1}` })).body.buildId)
+    }
+    github.fake.commit = 'f'.repeat(40)
+    expect((await ask(env, WANTED, { ip: '2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd' })).status).toBe(429)
+    expect((await ask(env, WANTED, { ip: '2001:db8:1:3::1' })).status).toBe(200)
+  })
+
+  it('この道具の Actions は、どれもキャッシュを使わない。組み立てる job は、権限が無い', () => {
+    for (const name of readdirSync('.github/workflows')) {
+      const text = readFileSync(`.github/workflows/${name}`, 'utf8')
+      expect(text, name).not.toMatch(/^\s*cache:|actions\/cache/m)
+      // setup-node は、何も書かないと、条件しだいでキャッシュを使う
+      const setups = text.split('actions/setup-node@').length - 1
+      expect(text.split('package-manager-cache: false').length - 1, name).toBe(setups)
+    }
+    const build = readFileSync('.github/workflows/build-app.yml', 'utf8')
+    expect(build).toMatch(/^permissions: \{\}\r?$/m)
+    expect(build).toMatch(/timeout-minutes: 10/)
+    expect(build).not.toMatch(/secrets\.|github\.token/)
   })
 })
 
@@ -301,6 +350,7 @@ describe('組み立てを断る', () => {
     expect((await ask(env)).status).toBe(429)
     // 誰も状態を聞かないまま終わった物
     github.fake.run = { status: 'completed', conclusion: 'cancelled' }
+    later()
     expect((await ask(env)).status).toBe(200)
   })
 

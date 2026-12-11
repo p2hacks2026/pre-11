@@ -22,6 +22,8 @@ const HOUR = 60 * MINUTE
 export const TIMEOUT_MS = 15 * MINUTE
 /** 結果を残しておく間 */
 export const KEEP_MS = 7 * 24 * HOUR
+/** 1つの組み立ての様子を GitHub に聞くのは、この間に1回まで（番号は Actions の実行の名前に出るので、誰でも続けて聞ける） */
+export const CHECK_MS = 4 * 1000
 /** 結果を取りに行っている印が、この時間より古い時は、取りに行き直す */
 const CLAIM_MS = 2 * MINUTE
 // 回数の上限（前の結果を使う時は、数えない）
@@ -65,12 +67,15 @@ const noStore = { headers: { 'Cache-Control': 'no-store' } }
 
 const readBuild = (env: Env, id: string) => env.DB.prepare('SELECT * FROM builds WHERE id = ?').bind(id).first<Build>()
 
+/** 返事を返した後も、仕事を続けさせる（ctx.waitUntil） */
+type Defer = (work: Promise<unknown>) => void
+
 /** /api/builds の後ろの受け口 */
-export async function routeBuilds(rest: string[], request: Request, env: Env): Promise<Response> {
+export async function routeBuilds(rest: string[], request: Request, env: Env, defer?: Defer): Promise<Response> {
   const [id, leaf, ...more] = rest
   if (id === undefined && request.method === 'POST') return requestBuild(request, env)
   if (id !== undefined && BUILD_ID.test(id) && more.length === 0 && request.method === 'GET') {
-    if (leaf === undefined) return getBuild(id, env)
+    if (leaf === undefined) return getBuild(id, env, defer)
     if (leaf === 'file') return getBuildFile(id, env)
   }
   return refuse(404, 'not_found')
@@ -97,10 +102,20 @@ async function readWanted(request: Request): Promise<Wanted | null> {
   return { repo, branch, path, placeId }
 }
 
+/** IPv6 は、1つの回線が /64 の中のアドレスをいくつでも使えるので、頭の 64 ビットでまとめる */
+function network(ip: string): string {
+  if (!ip.includes(':')) return ip
+  const [head, tail] = ip.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const all = tail === undefined ? left : [...left, ...Array<string>(Math.max(8 - left.length - right.length, 0)).fill('0'), ...right]
+  return all.slice(0, 4).map((part) => Number.parseInt(part, 16).toString(16)).join(':')
+}
+
 /** 頼んだ端末の印。IP そのものは残さない（鍵を混ぜるので、印から IP を当てられない） */
 async function deviceMark(request: Request, token: string): Promise<string> {
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${token}:${ip}`))
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${token}:${network(ip)}`))
   return [...new Uint8Array(digest)].slice(0, 16).map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
@@ -199,10 +214,15 @@ async function requestBuild(request: Request, env: Env): Promise<Response> {
 }
 
 /** GET /api/builds/:id。{ status, commit, error }。済んでいない時は、GitHub の実行を見に行く */
-async function getBuild(id: string, env: Env): Promise<Response> {
+async function getBuild(id: string, env: Env, defer?: Defer): Promise<Response> {
   let build = await readBuild(env, id)
   if (!build) return refuse(404, 'not_found')
-  if (isOpen(build.status)) build = (await refresh(env, build)) ?? build
+  if (isOpen(build.status)) {
+    const work = refresh(env, build)
+    // 結果を取りに行っている途中で端末が切れても、最後まで進める
+    defer?.(work)
+    build = (await work) ?? build
+  }
   return Response.json({ status: build.status, commit: build.commit_sha, error: build.error }, noStore)
 }
 
@@ -227,7 +247,10 @@ async function getBuildFile(id: string, env: Env): Promise<Response> {
 /** 済んでいない組み立ての今の様子を、GitHub から読んで、表に入れる。読めない時は、そのまま（次に聞かれた時に、また読む） */
 async function refresh(env: Env, build: Build): Promise<Build | null> {
   const token = buildToken(env)
-  if (token) {
+  const turn = await env.DB.prepare("UPDATE builds SET checked_at = ? WHERE id = ? AND status IN ('queued', 'running') AND (checked_at IS NULL OR checked_at <= ?)")
+    .bind(new Date().toISOString(), build.id, ago(CHECK_MS))
+    .run()
+  if (token && turn.meta.changes === 1) {
     try {
       await progress(env, build, token)
     } catch (error) {
@@ -256,7 +279,7 @@ async function finish(env: Env, id: string, status: Status, error: string | null
 /** 実行を、名前（組み立ての設定の run-name）で探す。まだ出ていない時は null */
 async function findRun(env: Env, build: Build, token: string): Promise<Run | null> {
   if (build.run_id !== null) return (await readGithub(`/repos/${BUILD_REPO}/actions/runs/${build.run_id}`, token)) as Run
-  const list = (await readGithub(`/repos/${BUILD_REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, token)) as {
+  const list = (await readGithub(`/repos/${BUILD_REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`, token)) as {
     workflow_runs?: Run[]
   }
   const run = list.workflow_runs?.find((one) => one.display_title === `build ${build.id}`) ?? null
@@ -336,11 +359,16 @@ async function storeHtml(env: Env, build: Build, token: string, artifacts: Artif
     if (!entry || entry.size < 1) return finish(env, build.id, 'failed', NO_RECORD)
     if (entry.size > MAX_FILE_BYTES) return finish(env, build.id, 'failed', TOO_LARGE)
     const key = `builds/${build.id}.html`
-    await env.FILES.put(key, withLength(entry.stream, entry.size), { httpMetadata: { contentType: HTML_TYPE } })
-    const stored = await env.FILES.get(key)
-    if (!stored) throw new Error('組み立ての結果を置けなかった')
-    const sha = await blobSha(stored.body, entry.size, 'SHA-256')
-    await finish(env, build.id, 'done', null, { key, sha, size: entry.size })
+    try {
+      await env.FILES.put(key, withLength(entry.stream, entry.size), { httpMetadata: { contentType: HTML_TYPE } })
+      const stored = await env.FILES.get(key)
+      if (!stored) throw new Error('組み立ての結果を置けなかった')
+      const sha = await blobSha(stored.body, entry.size, 'SHA-256')
+      await finish(env, build.id, 'done', null, { key, sha, size: entry.size })
+    } catch (error) {
+      await env.FILES.delete(key)
+      throw error
+    }
   })
 }
 

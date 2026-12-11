@@ -34,7 +34,7 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
   // /api/github/...（決まり「GitHub でログイン」）
   if (api === 'api' && resource === 'github') return routeGithub(parts.slice(2), request, env)
   // /api/builds...（決まり「Web のアプリの組み立て」）
-  if (api === 'api' && resource === 'builds') return routeBuilds(parts.slice(2), request, env)
+  if (api === 'api' && resource === 'builds') return routeBuilds(parts.slice(2), request, env, ctx && ((work) => ctx.waitUntil(work)))
   // /api/frame-move/...（決まり「リンクで移る」。HTML のスクリプトが移った先。下の場所は、何でもよい）
   if (api === 'api' && resource === 'frame-move') return frameMove(request)
   if (api !== 'api' || resource !== 'places' || rest.length > 0) return notFound()

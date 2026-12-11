@@ -15,6 +15,8 @@ CREATE TABLE builds (
   -- 頼んだ端末の印（IP の印）。前の結果を使い回した行は、空（回数に数えない）
   requester TEXT NOT NULL,
   created_at TEXT NOT NULL,
+  -- GitHub に様子を聞いた時刻（続けて聞かれても、鍵の回数を使い切らないように）
+  checked_at TEXT,
   -- 結果を取りに行っている印（同時に聞かれた時に、2つ取りに行かないように）
   claimed_at TEXT
 );

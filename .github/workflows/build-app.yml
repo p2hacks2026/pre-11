@@ -71,6 +71,8 @@ jobs:
           BUILD_DIR: ''
           NO_COLOR: '1'
           COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+          # yarn 2 以上でも、node_modules を作る（型が、アプリの Vite を探せるように）
+          YARN_NODE_LINKER: node-modules
         run: |
           set -euo pipefail
           {
@@ -79,7 +81,8 @@ jobs:
               npm ci --no-audit --no-fund
             elif [ -f pnpm-lock.yaml ]; then
               corepack enable
-              pnpm install
+              # 新しい pnpm は、依存の組み立てのスクリプトを飛ばすと失敗にするので、止める
+              pnpm install --config.strict-dep-builds=false
             elif [ -f yarn.lock ]; then
               corepack enable
               yarn install
