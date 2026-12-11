@@ -1,0 +1,122 @@
+// 動く HTML（scripts/live/）の中の、/api/ の代わり。閉じた枠の中の HTML は、通信ができないので、HTML の中の見本のデータで答える。
+// 置く・「たしかに」・返信・取り組む・ミニメモは、ここで覚える（開き直すと、最初に戻る）。返事の形は、worker/ の受け口に合わせる。
+// まだ動かせない受け口（場を作る・解決・GitHub の取り込み）は、unavailable を呼んで、失敗の返事を返す。
+import { MEMO_MAX_LINES, checkAnswer, checkMemo, checkNotice } from '../../shared/notices.ts'
+
+const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
+const refuse = (status, error) => json({ error }, status)
+
+const nameOf = (headers) => decodeURIComponent(headers.get('X-Name') ?? '')
+const bodyOf = (body) => {
+  try {
+    return JSON.parse(String(body ?? ''))
+  } catch {
+    return null
+  }
+}
+
+/** sample は { place, history }。返す関数は、fetch と同じ形で呼ぶ（url は /api/ で始まる） */
+export function createFakeApi(sample, { now = () => new Date().toISOString(), unavailable = () => {} } = {}) {
+  const place = structuredClone(sample.place)
+  const rows = structuredClone(sample.history)
+  const latest = () => place.versions.at(-1).number
+
+  const record = (kind, by, noticeNumber = null) =>
+    rows.unshift({ id: Math.max(0, ...rows.map((row) => row.id)) + 1, kind, noticeNumber, versionNumber: null, createdAt: now(), createdBy: by })
+
+  /** 今の場。タブの数（解決していない気づきの数）は、置いた分も入れる */
+  const current = () => ({
+    ...place,
+    tabs: (place.tabs ?? []).map((tab) => (tab.placeId === place.id ? { ...tab, open: place.notices.filter((one) => !one.fixed).length } : tab)),
+  })
+
+  function placeNotice(headers, body) {
+    const value = bodyOf(body)
+    const checked = checkNotice(value)
+    if (!checked.ok) return refuse(400, checked.error)
+    if (value.versionNumber !== undefined && value.versionNumber !== latest()) return refuse(409, 'stale_version')
+    const by = nameOf(headers)
+    const notice = {
+      number: Math.max(0, ...place.notices.map((one) => one.number)) + 1,
+      versionNumber: latest(),
+      ...checked.notice,
+      createdAt: now(),
+      createdBy: by,
+      lit: false,
+      fixed: false,
+      bangs: 1,
+      bangNames: [],
+      solvedVersion: null,
+      solvedBy: null,
+      answers: [],
+      workingBy: null,
+      appearances: [{ versionNumber: latest(), move: { sx: 1, sy: 1, tx: 0, ty: 0 } }],
+    }
+    place.notices.push(notice)
+    record('notice_placed', by, notice.number)
+    return json(notice, 201)
+  }
+
+  /** 気づき1つへの操作（「たしかに」・返信・ミニメモ・取り組む）。解決した気づきは、変えられない */
+  function change(notice, action, headers, body) {
+    if (notice.fixed) return refuse(409, 'solved')
+    const by = nameOf(headers)
+    if (action === 'bangs') {
+      const again = notice.bangNames.includes(by)
+      if (!again) {
+        notice.bangNames = [...notice.bangNames, by]
+        notice.bangs += 1
+        notice.lit = notice.bangs >= 2
+        record('bang_added', by, notice.number)
+      }
+      return json({ ...notice, again })
+    }
+    if (action === 'answers') {
+      const checked = checkAnswer(bodyOf(body))
+      if (!checked.ok) return refuse(400, checked.error)
+      notice.answers = [...notice.answers, { number: notice.answers.length + 1, versionNumber: latest(), lines: [], word: checked.answer.word, createdAt: now(), createdBy: by }]
+      record('answer_placed', by, notice.number)
+      return json(notice, 201)
+    }
+    if (action === 'memo') {
+      const checked = checkMemo(bodyOf(body))
+      if (!checked.ok) return refuse(400, checked.error)
+      if ((notice.sketch ?? []).length + checked.lines.length > MEMO_MAX_LINES) return refuse(409, 'memo_full')
+      notice.sketch = [...(notice.sketch ?? []), ...checked.lines]
+      record('memo_drawn', by, notice.number)
+      return json(notice)
+    }
+    const working = bodyOf(body)?.working
+    if (typeof working !== 'boolean') return refuse(400, 'bad_work')
+    // 札が無い時だけ付け、札がある時だけ外す
+    if (working !== Boolean(notice.workingBy)) {
+      notice.workingBy = working ? by : null
+      record(working ? 'work_started' : 'work_stopped', by, notice.number)
+    }
+    return json(notice)
+  }
+
+  return async function fakeFetch(url, init = {}) {
+    const path = String(url).split('?')[0]
+    const method = (init.method ?? 'GET').toUpperCase()
+    const headers = new Headers(init.headers)
+    if (path === '/api/github/session') return json({ configured: true, loggedIn: false })
+    if (path === '/api/places/open' && method === 'POST') {
+      const password = String(bodyOf(init.body)?.password ?? '').trim().toLowerCase()
+      return password === place.password ? json({ placeId: place.id }) : refuse(404, 'not_found')
+    }
+    const base = `/api/places/${place.id}`
+    if (method === 'GET' && path === base) return json(current())
+    if (method === 'GET' && path === `${base}/history`) return json({ rows })
+    if (method === 'GET' && path.startsWith('/api/places/')) return refuse(404, 'not_found')
+    if (method === 'POST' && path === `${base}/notices`) return placeNotice(headers, init.body)
+    const action = new RegExp(`^${base}/notices/(\\d+)/(bangs|answers|memo|work)$`).exec(path)
+    if (action && method === (action[2] === 'work' ? 'PUT' : 'POST')) {
+      const notice = place.notices.find((one) => one.number === Number(action[1]))
+      // 返事を受けた側が中身を書き換えても、覚えている物が変わらないように、json() で写して返している
+      return notice ? change(notice, action[2], headers, init.body) : refuse(404, 'not_found')
+    }
+    unavailable()
+    return refuse(501, 'failed')
+  }
+}
