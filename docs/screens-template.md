@@ -2,6 +2,8 @@
 
 main に push するたびに、アプリを組み立てて、CSS・JS・画像を中に入れた HTML 1枚（`app.html`）にし、`screens` ブランチに置きます。対象は、まず **Vite で作る React など**（`index.html` が1つの物）です。足す道具はありません（Node だけ）。
 
+手元で確かめた版: Vite 6・7・8、React Router 6・7・8。
+
 ## 1. 写す
 `templates/screens/` の2つのファイルを、あなたのリポジトリに写します。
 

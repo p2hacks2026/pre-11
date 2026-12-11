@@ -29,6 +29,7 @@ const TYPES = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.json': 'application/json',
+  '.wasm': 'application/wasm',
 }
 
 // ---- ここから、ブラウザの中で動く物（文字にして HTML に入れる。外の物を使わない） ----
@@ -271,8 +272,7 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
   let source = read('index.html')
   const head = /<meta\b[^>]*charset[^>]*>/i.exec(source) ?? /<head\b[^>]*>/i.exec(source) ?? /<html\b[^>]*>/i.exec(source) ?? /<!doctype[^>]*>/i.exec(source)
   const at = head ? head.index + head[0].length : 0
-  const bodyEnd = source.toLowerCase().lastIndexOf('</body>')
-  const end = bodyEnd < 0 ? source.length : bodyEnd
+  const end = [...source.matchAll(/<\/body\s*>/gi)].at(-1)?.index ?? source.length
   source = `${source.slice(0, at)}${SHIM_HERE}${source.slice(at, end)}${TAIL_HERE}${source.slice(end)}`
   let html = source.replace(token, (all, block, blockAttributes, body, single, singleAttributes) => {
     if (block?.toLowerCase() === 'style') return `<style${blockAttributes}>${inlineCss(body)}</style>`

@@ -1,6 +1,7 @@
 // templates/screens/（ほかのリポジトリが写して使う型）の確かめ。
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -114,6 +115,70 @@ describe('アプリの Vite で組み立てる', () => {
     assert.equal(html.includes(`${png}${base64('LOGO')}`), true)
     assert.equal(/<script[^>]*\ssrc=|<link[^>]*stylesheet|import\(["'`]\./.test(html), false)
     assert.deepEqual(left, [])
+  })
+})
+
+describe('コマンドとして動かす', () => {
+  const app = write('command', { 'build/index.html': '<!doctype html><html><head></head><body>できた画面</body></html>' })
+  const script = fileURLToPath(new URL('../templates/screens/single-html.mjs', import.meta.url))
+  const run = (env) => spawnSync(process.execPath, [script, app, join(work, 'command-out', 'app.html')], { env: { ...process.env, ...env }, encoding: 'utf8' })
+
+  it('BUILD_DIR を入れると、出た物をそのまま1枚にする', () => {
+    const result = run({ BUILD_DIR: 'build', START_URL: '/' })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(join(work, 'command-out', 'app.html'), 'utf8').includes('できた画面'), true)
+  })
+
+  it('/ で始まらない START_URL は、断る', () => {
+    const result = run({ BUILD_DIR: 'build', START_URL: 'my-app' })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /START_URL は \/ で始めます/)
+  })
+})
+
+describe('本物の React Router の履歴', () => {
+  it('差し替えた URL を読んで、移って、戻れる', async () => {
+    const events = new EventTarget()
+    const window = {
+      localStorage: { length: 0 },
+      sessionStorage: { length: 0 },
+      location: { origin: 'null', href: 'blob:http://example.test/1' },
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+      dispatchEvent: events.dispatchEvent.bind(events),
+    }
+    class PopState extends Event {
+      constructor(type, init) {
+        super(type)
+        this.state = init.state
+      }
+    }
+    const names = { window, document: { cookie: '' }, location: { protocol: 'blob:' }, PopStateEvent: PopState }
+    const before = Object.keys(names).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+    for (const [name, value] of Object.entries(names)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
+    try {
+      const { UNSAFE_createBrowserHistory: createBrowserHistory } = await import('react-router')
+      frameShim('/my-app')
+      const history = createBrowserHistory({ v5Compat: true })
+      const seen = []
+      const popped = new Promise((done) => {
+        history.listen(({ action, location }) => {
+          seen.push([action, location.pathname])
+          if (action === 'POP') done()
+        })
+      })
+      assert.equal(history.location.pathname, '/my-app')
+      history.push('/my-app/about')
+      assert.equal(history.location.pathname, '/my-app/about')
+      history.go(-1)
+      await popped
+      assert.deepEqual(seen, [['PUSH', '/my-app/about'], ['POP', '/my-app']])
+    } finally {
+      for (const [name, descriptor] of before) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+        else delete globalThis[name]
+      }
+    }
   })
 })
 
