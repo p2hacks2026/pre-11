@@ -126,3 +126,36 @@
 .empty p {
   margin: 0;
 }
+
+/* ブランチとファイルの、絞り込みの欄と、その結果の文 */
+.filter {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #343857;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+/* ファイルの欄は、見出しの帯と一覧の間に、続けて置く */
+.fileFilter {
+  border-color: #c9c2b3;
+  border-radius: 0;
+}
+
+.count {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+/* 一覧の下の「ほかのリポジトリにも、この道具を入れる」 */
+.more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #343857;
+  font-size: 0.9rem;
+}

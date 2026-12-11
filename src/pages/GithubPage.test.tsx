@@ -3,7 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGithubRepos, fetchGithubSession } from '../api/github.ts'
 import App from '../App.tsx'
-import { GithubView, NO_FILES, NO_REPOS, PRIVATE_NOTE } from './GithubPage.tsx'
+import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_NOTE } from './GithubPage.tsx'
 import type { GithubLoad } from './use-github-load.ts'
 import type { GithubLogin } from './use-github-login.ts'
 import type { GithubRepos } from './use-github-repos.ts'
@@ -22,6 +22,8 @@ type Extra = {
   branch?: string | null
   files?: GithubLoad<string[]>
   selectedPath?: string | null
+  branchQuery?: string
+  fileQuery?: string
 }
 
 const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, selectedRepoId: number | null = null, extra: Extra = {}) =>
@@ -39,6 +41,8 @@ const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, sel
         selectedPath={extra.selectedPath ?? null}
         onSelectPath={() => {}}
         onImport={() => {}}
+        branchQuery={extra.branchQuery}
+        fileQuery={extra.fileQuery}
       />
     </StaticRouter>,
   )
@@ -138,7 +142,7 @@ describe('画面「GitHub から選ぶ」', () => {
 
   it('リポジトリに書き込む操作（コミット、PR を作る）のボタンは、出ない', () => {
     expect(controls(render('out'))).toEqual(['GitHub でログイン', '取り込む', '閉じる'].sort())
-    expect(controls(render('in', sampleList))).toEqual(['取り込む', '閉じる'].sort())
+    expect(controls(render('in', sampleList))).toEqual([INSTALL_MORE, '取り込む', '閉じる'].sort())
     expect(controls(render('in', { status: 'ready', repos: [], installUrl: 'https://github.com/apps/a/installations/new' }))).toEqual(
       ['GitHub で、この道具を入れる', '取り込む', '閉じる'].sort(),
     )
@@ -181,6 +185,53 @@ describe('画面「GitHub から選ぶ」', () => {
 
   it('ログインしていない時は、「取り込む」を押せない', () => {
     expect(render('out')).toMatch(/<button[^>]*data-part="import"[^>]*disabled=""/)
+  })
+})
+
+describe('絞り込みと、入れるリンク（Issue #161）', () => {
+  const many = ['dev', 'issue-15-login', 'issue-150', 'issue-2', 'main']
+  const branches: Extra['branches'] = { status: 'ready', value: { defaultBranch: 'main', branches: many } }
+  const options = (html: string) => [...html.matchAll(/<option value="([^"]*)"/g)].map((match) => match[1])
+  const branchCount = (html: string) => html.match(/<p[^>]*data-part="branch-count"[^>]*>([\s\S]*?)<\/p>/)?.[1].replace(/<!-- -->/g, '') ?? null
+
+  it('打った文字を含むブランチと、既定のブランチだけが、候補に出る（AT-1）', () => {
+    const html = render('in', sampleList, 1, { branches, branch: 'main', branchQuery: 'ISSUE-15' })
+    expect(options(html)).toEqual(['issue-15-login', 'issue-150', 'main'])
+    expect(branchCount(html)).toBe('合うブランチ: 2件')
+  })
+
+  it('合うブランチが無い時は、文が出て、選んでいたブランチは選ばれたまま（AT-2）', () => {
+    const html = render('in', sampleList, 1, { branches, branch: 'dev', branchQuery: 'zzz' })
+    expect(branchCount(html)).toBe(NO_BRANCH_MATCH)
+    expect(options(html)).toEqual(['dev', 'main'])
+    expect(html).toMatch(/<option value="dev" selected="">dev<\/option>/)
+  })
+
+  it('既定のブランチが一覧の上限の外にあっても、ほかを選んで絞り込んだ時に残る', () => {
+    const outside: Extra['branches'] = { status: 'ready', value: { defaultBranch: 'trunk', branches: ['dev', 'issue-2'] } }
+    expect(options(render('in', sampleList, 1, { branches: outside, branch: 'dev', branchQuery: 'issue' }))).toEqual(['trunk', 'dev', 'issue-2'])
+  })
+
+  it('何も打っていない時は、全部のブランチが出て、件数の文は出ない', () => {
+    const html = render('in', sampleList, 1, { branches, branch: 'main' })
+    expect(options(html)).toEqual(many)
+    expect(branchCount(html)).toBe('')
+  })
+
+  it('ファイルも絞り込める。選んだファイルは隠さない。合う物が無い時は、文が出る', () => {
+    const files: Extra['files'] = { status: 'ready', value: ['img/top.png', 'index.html', 'pages/login.html'] }
+    const html = render('in', sampleList, 1, { branches, branch: 'main', files, fileQuery: 'login' })
+    expect(count(html, 'file')).toBe(1)
+    expect(html).not.toContain('index.html')
+    const kept = render('in', sampleList, 1, { branches, branch: 'main', files, selectedPath: 'index.html', fileQuery: 'zzz' })
+    expect(count(kept, 'file')).toBe(1)
+    expect(kept).toContain(NO_FILE_MATCH)
+  })
+
+  it('リポジトリが一覧に出ている時も、入れるためのリンクが出る。行き先が分からない時は出ない（AT-3）', () => {
+    expect(render('in', sampleList)).toMatch(/<a[^>]*href="https:\/\/github.com\/apps\/test-app\/installations\/new"[^>]*data-part="install-more"/)
+    expect(count(render('in', { ...sampleList, installUrl: null } as GithubRepos), 'install-more')).toBe(0)
+    expect(count(render('in', { status: 'ready', repos: [], installUrl: 'https://github.com/apps/a/installations/new' }), 'install-more')).toBe(0)
   })
 })
 
