@@ -22,7 +22,7 @@ import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice } from './review-notices.ts'
-import { type ImageSize, roomyStyleOf } from './roomy-screen.ts'
+import { type ImageSize, keptScroll, screenStyleOf } from './roomy-screen.ts'
 import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
 import { solveMessages } from './review-solve.ts'
@@ -144,10 +144,33 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 目立たせている気づき（電球かカードを押した物）
   const [hot, setHot] = useState<number | null>(null)
   const work = useRef<HTMLElement>(null)
+  // 開いているカードの気づきの番号（決まり「気づきのカード」）。この画面だけの物。場を開いた時と、更新で出た気づきは、しまってある
+  const [openCards, setOpenCards] = useState<ReadonlySet<number>>(() => new Set())
+  const openCard = (number: number) => setOpenCards((now) => new Set(now).add(number))
+  function openAll() {
+    keepY.current = null
+    setOpenCards(new Set(bulbs.map(({ notice }) => notice.number)))
+  }
+  function closeAll() {
+    keepY.current = null
+    setOpenCards(new Set())
+    setHot(null)
+  }
+  // 画像の版の枠の中で、大きさが変わっても同じ所に残す点（最後に押した電球か、置く所。画像の高さに対する割合）
+  const keepY = useRef<number | null>(null)
+  // 電球を押すと、そのカードが開き、もう一度押すと、しまう
   function pressBulb(number: number) {
+    const pressed = bulbs.find((one) => one.notice.number === number)
+    keepY.current = pressed ? pressed.point[1] / 100 : null
+    if (openCards.has(number)) {
+      setOpenCards((now) => new Set([...now].filter((one) => one !== number)))
+      setHot((now) => (now === number ? null : now))
+      return
+    }
+    openCard(number)
     setHot(number)
-    // その気づきのカードが、見える位置に出る（幅が狭い時は、画面の下のカードへ送る）
-    work.current?.querySelector(`[data-part="card"][data-notice="${number}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    // 開いた後の並びになってから、そのカードが見える位置に出る（幅が狭い時は、画面の下のカードへ送る）
+    requestAnimationFrame(() => work.current?.querySelector(`[data-part="card"][data-notice="${number}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }))
   }
   // HTML の版で、カードを押した時に見せる電球の所（中身の高さの割合）
   const [reveal, setReveal] = useState<{ y: number; at: number } | null>(null)
@@ -209,6 +232,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   function pressScreen(event: MouseEvent<HTMLDivElement>) {
     if (!adding || carry || putting || !ready || !layer.current) return
     const point = pointOn(event.clientX, event.clientY, layer.current.getBoundingClientRect())
+    keepY.current = point[1] / 100
     if (draft) {
       setDraft({ ...draft, point })
       return
@@ -280,6 +304,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       setAdded((list) => addNotice(list, notice))
       setAdding(false)
       setDraft(null)
+      // 置いたばかりの気づきのカードは、開いて出る
+      openCard(notice.number)
       setHot(notice.number)
     } catch (error) {
       // 置けなかった時は、電球と一言を残して、もう一度押せるようにする
@@ -374,15 +400,16 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     rows.splice(at === -1 ? rows.length : at, 0, { kind: 'draft', draft })
   }
 
-  // 気づきのカードが1枚も無い時（置く途中のカードも無い時）は、幅が広い画面で、画面の枠を広げる（#174）
-  const roomy = Boolean(place) && rows.length === 0
-  const roomyStyle = roomy ? roomyStyleOf(htmlWidth, imageSize, latest?.fileUrl) : undefined
+  // 開いたカードが1つも無い時（置く途中のカードも無い時）は、カードの列を出さず、画面の枠を広げる（決まり「レビューの場の並び」）
+  const anyOpen = bulbs.some(({ notice }) => openCards.has(notice.number))
+  const roomy = !anyOpen && !draft
 
   /** カード1枚（決まり「気づきのカード」）。ボタンは card-tools に、札は card-tags に、1行ずつ足す */
   function card({ notice }: BulbOnScreen) {
     const isHot = hot === notice.number
+    // しまっているカードは、隠すだけにする（書きかけの返信やミニメモの線が、消えないように）
     return (
-      <li key={notice.number} className={styles.card} data-part="card" data-notice={notice.number} data-hot={isHot}>
+      <li key={notice.number} className={styles.card} data-part="card" data-notice={notice.number} data-hot={isHot} hidden={!openCards.has(notice.number)}>
         {/* 「取り組み中」の札の置き場所 */}
         <div className={styles.cardTags} data-part="card-tags">
           {notice.workingBy && <WorkTag workingBy={notice.workingBy} onStop={() => void working.change(notice.number, false)} busy={working.isBusy(notice.number)} />}
@@ -427,6 +454,37 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     )
   }
 
+  // 画像の版は、枠の幅が変わると、画像の高さも変わる（カードの開け閉め、置く途中、ウインドウの大きさ）。
+  // 枠の中の送り位置を合わせて、見ていた所と電球が、枠の外へ出ないようにする
+  useEffect(() => {
+    const canvas = layer.current
+    const box = canvas?.parentElement
+    if (htmlWidth || !canvas || !box) return
+    let height = canvas.offsetHeight
+    let top = box.scrollTop
+    let view = box.clientHeight
+    // 大きさが変わった事で動いた分は、覚えない
+    const note = () => {
+      if (canvas.offsetHeight !== height) return
+      top = box.scrollTop
+      view = box.clientHeight
+    }
+    const resized = new ResizeObserver(() => {
+      const now = canvas.offsetHeight
+      if (!now || now === height) return
+      if (height) box.scrollTop = keptScroll(top, view, height, now, keepY.current)
+      height = now
+      top = box.scrollTop
+      view = box.clientHeight
+    })
+    box.addEventListener('scroll', note)
+    resized.observe(canvas)
+    return () => {
+      box.removeEventListener('scroll', note)
+      resized.disconnect()
+    }
+  }, [htmlWidth])
+
   // HTML が別のファイルへ移ろうとした時（決まり「リンクで移る」）。同じ名前のタブがあれば替え、無ければ文を出す。
   // 「気づきを追加」を押している間と、気づきの詳細や解決を重ねている間は、何もしない
   const [moveNote, setMoveNote] = useState<{ text: string } | null>(null)
@@ -461,6 +519,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           data-hot={hot === notice.number}
           aria-label={`気づき ${notice.number}（明かりが消えている）`}
           aria-pressed={hot === notice.number}
+          aria-expanded={openCards.has(notice.number)}
           onClick={(event) => {
             // 置く状態の時は、電球の上を押しても、そこに電球を置く
             if (adding) return
@@ -469,6 +528,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           }}
         >
           <Bulb lit={false} />
+          <span className={styles.bulbNumber} data-part="bulb-number" aria-hidden="true">
+            {notice.number}
+          </span>
         </button>
       ))}
       {draft && !carry && (
@@ -533,8 +595,21 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           {moveNote?.text ?? ''}
         </p>
 
+        {/* カードをまとめて開く・しまう（決まり「気づきのカード」）。解決していない気づきが無い時は、出さない */}
+        {bulbs.length > 0 && (
+          <div className={styles.cardSwitch} data-part="card-switch">
+            <button type="button" data-part="close-all" onClick={closeAll}>
+              ぜんぶしまう
+            </button>
+            <button type="button" data-part="open-all" onClick={openAll}>
+              ぜんぶ開く
+            </button>
+            {roomy && <span data-part="cards-hint">電球を押すと、気づきが開きます</span>}
+          </div>
+        )}
+
         {/* 作業の面。画面と、カードの列と、電球とカードをつなぐ線 */}
-        <section ref={work} className={styles.work} aria-label="画面と気づき" data-part="work" data-roomy={roomy} style={roomyStyle}>
+        <section ref={work} className={styles.work} aria-label="画面と気づき" data-part="work" data-roomy={roomy} style={screenStyleOf(htmlWidth, imageSize, latest?.fileUrl)}>
           <div className={styles.screenColumn} style={htmlWidth ? { maxWidth: HTML_SIZES[htmlWidth].width } : undefined}>
             <div
               className={styles.screen}

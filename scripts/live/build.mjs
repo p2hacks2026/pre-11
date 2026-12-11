@@ -53,7 +53,7 @@ const secrets = [root, homedir()].flatMap((path) => [resolve(path), resolve(path
 // [ファイル, 始まりの行き先, 画面が出そろった目印]
 for (const [file, start, ready] of [
   ['live-home.html', '/', '[data-screen="home"]'],
-  ['live-review.html', `/review/${sample.place.id}`, '[data-part="bulb-link"]'],
+  ['live-review.html', `/review/${sample.place.id}`, '[data-part="bulb"]'],
 ]) {
   const html = [
     '<!doctype html>',

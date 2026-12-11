@@ -40,7 +40,8 @@ export default function BulbLinks({ work, hot }: { work: RefObject<HTMLElement |
         const next: Link[] = []
         for (const bulb of element.querySelectorAll<HTMLElement>('[data-part="bulb"][data-notice]')) {
           const number = Number(bulb.dataset.notice)
-          const card = list.querySelector(`[data-part="card"][data-notice="${number}"]`)
+          // 線は、開いたカードにだけ
+          const card = list.querySelector(`[data-part="card"][data-notice="${number}"]:not([hidden])`)
           if (!card) continue
           const bulbBox = bulb.getBoundingClientRect()
           // 画面を送って、見えない所へ行った電球は、つながない
