@@ -75,7 +75,8 @@
 }
 
 .undo:disabled,
-.post:disabled {
+.post:disabled,
+.close:disabled {
   opacity: 0.5;
 }
 

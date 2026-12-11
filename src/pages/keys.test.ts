@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { type KeyboardEvent, type ReactElement, isValidElement } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import DraftCard from './DraftCard.tsx'
 import { type KeyPress, isSendKey, isTypingField, isUndoKey } from './keys.ts'
 
 // 決まり「一言」「ミニメモ」: ⌘（Mac）か Ctrl（ほか）と、Enter・Z
@@ -46,5 +48,32 @@ describe('もどすキー', () => {
     expect(isTypingField({ tagName: 'BUTTON' })).toBe(false)
     expect(isTypingField({ tagName: 'BODY' })).toBe(false)
     expect(isTypingField(null)).toBe(false)
+  })
+})
+
+/** 部品の中の、一言の欄の onKeyDown を取り出す（DraftCard は、フックを使わないので、そのまま呼べる） */
+function wordKeyDown(node: unknown): ((event: KeyboardEvent) => void) | undefined {
+  if (Array.isArray(node)) return node.map(wordKeyDown).find(Boolean)
+  if (!isValidElement(node)) return undefined
+  const { type, props } = node as ReactElement<{ onKeyDown?: (event: KeyboardEvent) => void; children?: unknown }>
+  return type === 'textarea' ? props.onKeyDown : wordKeyDown(props.children)
+}
+
+describe('置く途中のカードの一言の欄', () => {
+  const pressIn = (more: Partial<KeyPress>, busy = false) => {
+    const onPut = vi.fn()
+    const preventDefault = vi.fn()
+    wordKeyDown(DraftCard({ word: '一言', message: '', onWord: () => {}, onPut, onCancel: () => {}, busy }))?.({
+      nativeEvent: press('Enter', more),
+      preventDefault,
+    } as unknown as KeyboardEvent)
+    return [onPut.mock.calls.length, preventDefault.mock.calls.length]
+  }
+
+  it('Ctrl／⌘＋Enter で「のせる」。Enter だけは、改行のまま。送っている間は、もう送らない', () => {
+    expect(pressIn({ ctrlKey: true })).toEqual([1, 1])
+    expect(pressIn({ metaKey: true })).toEqual([1, 1])
+    expect(pressIn({})).toEqual([0, 0])
+    expect(pressIn({ ctrlKey: true }, true)).toEqual([0, 1])
   })
 })

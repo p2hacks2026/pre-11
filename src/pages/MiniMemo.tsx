@@ -73,6 +73,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   const [message, setMessage] = useState('')
   // なぞっている間は、描画のたびに作り直さず、今の状態から次を決める（描いた線を変える時は、いつも、ここと drawing の両方を変える）
   const latest = useRef(drawing)
+  const root = useRef<HTMLElement>(null)
 
   function send(event: DrawEvent) {
     const next = draw(latest.current, event)
@@ -90,6 +91,8 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!isUndoKey(event) || isTypingField(event.target) || !isLastDrawn(id)) return
+      // 気づきの詳細や解決を重ねている間は、後ろの線を消さない（後ろの場は inert）
+      if (root.current?.closest('[inert]')) return
       event.preventDefault()
       undo()
     }
@@ -99,8 +102,9 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
   const handlers = {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
-      // 指やペンでは、字を打つ欄から離れないことがあるので、離す（描いた後の ⌘／Ctrl＋Z が、ミニメモに効くように）
-      if (isTypingField(document.activeElement)) (document.activeElement as HTMLElement).blur()
+      // 指やペンでは、字を打つ欄や HTML の版の枠から離れないことがあるので、離す（描いた後の ⌘／Ctrl＋Z が、ミニメモに効くように）
+      const focused = document.activeElement
+      if (isTypingField(focused) || focused?.tagName === 'IFRAME') (focused as HTMLElement).blur()
       send({ type: 'down', pointerId: event.pointerId, point: pointOf(event), pen: penOf(tool), canDraw: true, mainButton: event.button === 0, onMark: false })
       try {
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -133,7 +137,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
 
   const current = drawing.stroke?.line ?? null
   return (
-    <section className={styles.memo} data-part="mini-memo" aria-label={`気づき ${number} のミニメモ`}>
+    <section ref={root} className={styles.memo} data-part="mini-memo" aria-label={`気づき ${number} のミニメモ`}>
       <div className={styles.paper} {...handlers} data-part="memo-area">
         <MemoPicture lines={sketch} label={`気づき ${number} のミニメモの絵`}>
           {drawing.lines.map((line, index) => (
@@ -142,7 +146,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
           {current && <MemoLine line={current} />}
         </MemoPicture>
       </div>
-      <div className={styles.tools} role="group" aria-label="ペンの色と消しゴム" data-part="memo-tools">
+      <div className={styles.tools} role="group" aria-label="ミニメモの道具" data-part="memo-tools">
         {memoColors.map((choice) => (
           <button
             key={choice.color}
@@ -165,7 +169,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
           <button type="button" className={styles.post} data-part="memo-post" disabled={posting || drawing.lines.length === 0} onClick={post}>
             のせる
           </button>
-          <button type="button" className={styles.close} data-part="memo-close" onClick={onClose}>
+          <button type="button" className={styles.close} data-part="memo-close" aria-label="ミニメモをとじる" disabled={posting} onClick={onClose}>
             とじる
           </button>
         </div>
