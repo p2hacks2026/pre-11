@@ -6,7 +6,8 @@ import { isDiscordWebhook } from '../shared/discord.ts'
 import { normalizePassword } from '../shared/password.ts'
 import { notifyDiscord } from './discord.ts'
 import { type CheckedSource, checkSource, matchSource, namedSource } from './github-files.ts'
-import { MAX_NAME_LENGTH, readHeader, refuse } from './requests.ts'
+import { MAX_NAME_LENGTH, readHeader, refuse, withLength } from './requests.ts'
+import { checkBuild } from './builds.ts'
 
 // 場と版を、D1（表）と R2（ファイル）に置く・読む。
 
@@ -140,16 +141,6 @@ async function splitHead(body: ReadableStream<Uint8Array>, length: number): Prom
   return { head, rest }
 }
 
-/** 長さが決まった流れにする（R2 は、長さが分からない流れを置けないため）。テスト（Node）には FixedLengthStream が無いので、そのまま */
-function withLength(stream: ReadableStream<Uint8Array>, length: number): ReadableStream {
-  const Fixed = (globalThis as { FixedLengthStream?: typeof FixedLengthStream }).FixedLengthStream
-  if (!Fixed) return stream
-  const fixed = new Fixed(length)
-  // 足りない・多すぎる時は、R2 に置く所で失敗する
-  stream.pipeTo(fixed.writable).catch(() => {})
-  return fixed.readable
-}
-
 /** 表に入れた部品の地図を読む。無い時と、読めない時は null */
 export function parseLayout(text: string | null): Layout | null {
   if (!text) return null
@@ -184,7 +175,7 @@ async function putUpload(env: Env, key: string, upload: Upload): Promise<Respons
 }
 
 /** 版の表の列（場の番号と版の番号の後ろ）。versionValues と同じ順 */
-const VERSION_COLUMNS = 'kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout, github_repo, github_branch, github_path, github_sha'
+const VERSION_COLUMNS = 'kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout, github_repo, github_branch, github_path, github_sha, github_commit'
 
 /** 版の表に入れる値（場の番号と版の番号の後ろ）。source は、GitHub から取り込んだ版の出どころ（端末のファイルは null） */
 function versionValues(upload: Upload, key: string, now: string, layout: Layout | null, source: CheckedSource | null = null) {
@@ -202,6 +193,7 @@ function versionValues(upload: Upload, key: string, now: string, layout: Layout 
     source?.branch ?? null,
     source?.path ?? null,
     source?.sha ?? null,
+    source?.commit ?? null,
   ] as const
 }
 
@@ -221,6 +213,14 @@ async function readFromPlace(request: Request, env: Env): Promise<FromPlace | nu
 }
 
 /**
+ * 添えられた出どころを確かめる。X-Github-Build（組み立ての頼んだ番号）がある時は、Web のアプリの版なので、
+ * 組み立ての結果と比べる（決まり「Web のアプリの組み立て」）。無い時は、GitHub のファイルか Kotlin
+ */
+function checkNamedSource(request: Request, env: Env, upload: Upload) {
+  return request.headers.get('X-Github-Build') === null ? checkSource(request, env, upload) : checkBuild(request, env, upload)
+}
+
+/**
  * 場を作る。POST /api/places（送り方は readUpload）。
  * X-From-Place（「＋」から作る時の、元の場の番号）を入れると、元の場とつながり、元の場の Discord の知らせ先を使う（X-Discord-Webhook は使わない）
  */
@@ -235,7 +235,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   if (!from && discord && !isDiscordWebhook(discord)) return refuse(400, 'bad_discord')
 
   // GitHub から取り込んだ時は、出どころを確かめる（決まり「ファイルを選ぶ」）。端末のファイルの時は null
-  const source = await checkSource(request, env, upload)
+  const source = await checkNamedSource(request, env, upload)
   if (source instanceof Response) return source
 
   const layout = await takeLayout(upload)
@@ -259,7 +259,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
       }
       // 端末が読んだ物と、GitHub の側の中身が違う（読んだ後に変わった、別の中身を送った）時は、出どころと中身がずれるので、置いた物を片付けて断る
       await env.FILES.delete(key)
-      return refuse(409, 'github_changed')
+      return source.commit ? refuse(400, 'bad_build') : refuse(409, 'github_changed')
     }
     source.sha = sha
   }
@@ -274,7 +274,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
         discord || null,
         from ? (from.group_id ?? from.id) : null,
       ),
-      env.DB.prepare(`INSERT INTO versions (place_id, number, ${VERSION_COLUMNS}) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+      env.DB.prepare(`INSERT INTO versions (place_id, number, ${VERSION_COLUMNS}) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
         placeId,
         ...versionValues(upload, key, now, layout, source),
       ),
@@ -294,20 +294,23 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
  * 「最新を取り込む」で添えられた出どころを確かめる（決まり「最新を取り込む」）。添えていない時は null（端末のファイル）。
  * 出どころは、その場のいちばん新しい「GitHub から取り込んだ版」と、同じリポジトリ、ブランチ、ファイルでないといけない（ほかの所からは、版を足せない）。
  * GitHub の側の中身の印が、その版と同じ時は、版を増やさず、409 と unchanged。
- * Kotlin（まとめた HTML が版になる）は、ここでは比べられないので、前の版の印（previousSha）を返し、呼ぶ側が、置いた中身の印と比べる
+ * Kotlin（まとめた HTML が版になる）は、ここでは比べられないので、前の版の印（previousSha）を返し、呼ぶ側が、置いた中身の印と比べる。
+ * Web のアプリの版は、組み立ての結果（X-Github-Build）でしか足せない（無い時は、400 と bad_build）。組み立てたコミットが前と同じ時も unchanged
  */
 async function checkLatestSource(placeId: string, request: Request, env: Env, upload: Upload): Promise<(CheckedSource & { previousSha: string }) | null | Response> {
   const named = namedSource(request)
   if (!named) return null
   // GitHub へ確かめに行く前に、この場の出どころかを見る（ほかの出どころを添えた送りで、GitHub を読みに行かないように）
   const last = await env.DB.prepare(
-    'SELECT github_repo, github_branch, github_path, github_sha FROM versions WHERE place_id = ? AND github_repo IS NOT NULL ORDER BY number DESC LIMIT 1',
+    'SELECT github_repo, github_branch, github_path, github_sha, github_commit FROM versions WHERE place_id = ? AND github_repo IS NOT NULL ORDER BY number DESC LIMIT 1',
   )
     .bind(placeId)
-    .first<{ github_repo: string; github_branch: string; github_path: string; github_sha: string }>()
+    .first<{ github_repo: string; github_branch: string; github_path: string; github_sha: string; github_commit: string | null }>()
   if (!last || last.github_repo !== named.repo || last.github_branch !== named.branch || last.github_path !== named.path) return refuse(400, 'bad_source')
-  const source = await checkSource(request, env, upload)
+  if (last.github_commit && request.headers.get('X-Github-Build') === null) return refuse(400, 'bad_build')
+  const source = await checkNamedSource(request, env, upload)
   if (source === null || source instanceof Response) return source
+  if (source.commit && source.commit === last.github_commit) return refuse(409, 'unchanged')
   if (!source.bundled && last.github_sha === source.sha) return refuse(409, 'unchanged')
   return { ...source, previousSha: last.github_sha }
 }
@@ -374,7 +377,8 @@ export async function addVersion(placeId: string, request: Request, env: Env, de
       await env.FILES.delete(key)
       // Kotlin は比べる相手が無いので、null は、測れなかった時だけ
       if (sha === null && source.bundled) throw new Error('版の印を測れなかった')
-      return refuse(409, sha === null ? 'github_changed' : 'unchanged')
+      if (sha !== null) return refuse(409, 'unchanged')
+      return source.commit ? refuse(400, 'bad_build') : refuse(409, 'github_changed')
     }
     source.sha = sha
   }
@@ -407,7 +411,7 @@ export async function addVersion(placeId: string, request: Request, env: Env, de
         const [inserted] = await env.DB.batch([
           env.DB.prepare(
             `INSERT INTO versions (place_id, number, ${VERSION_COLUMNS})
-             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
           ).bind(placeId, next, ...versionValues(upload, key, now, layout, source), placeId, state?.state ?? ''),
           ...follows,
           solveStatement(env, placeId, solve.numbers, next, upload.createdBy, key),
@@ -452,6 +456,7 @@ type VersionRow = {
   github_repo: string | null
   github_branch: string | null
   github_path: string | null
+  github_commit: string | null
 }
 
 /** 場を読む。GET /api/places/:placeId */
@@ -490,7 +495,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
-    'SELECT number, kind, file_name, created_at, created_by, html_width, github_repo, github_branch, github_path FROM versions WHERE place_id = ? ORDER BY number',
+    'SELECT number, kind, file_name, created_at, created_by, html_width, github_repo, github_branch, github_path, github_commit FROM versions WHERE place_id = ? ORDER BY number',
   )
     .bind(placeId)
     .all<VersionRow>()
@@ -514,7 +519,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
       ...(version.html_width ? { htmlWidth: version.html_width } : {}),
       // GitHub から取り込んだ版だけに付く（決まり「版の出どころ」）。取り込んだ時刻は createdAt
       ...(version.github_repo && version.github_branch && version.github_path
-        ? { github: { repo: version.github_repo, branch: version.github_branch, path: version.github_path } }
+        ? { github: { repo: version.github_repo, branch: version.github_branch, path: version.github_path, ...(version.github_commit ? { commit: version.github_commit } : {}) } }
         : {}),
     })),
     notices,

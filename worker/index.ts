@@ -1,3 +1,4 @@
+import { routeBuilds } from './builds.ts'
 import { frameMove } from './frame-move.ts'
 import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
@@ -32,6 +33,8 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
   const [api, resource, placeId, sub, number, leaf, ...rest] = parts
   // /api/github/...（決まり「GitHub でログイン」）
   if (api === 'api' && resource === 'github') return routeGithub(parts.slice(2), request, env)
+  // /api/builds...（決まり「Web のアプリの組み立て」）
+  if (api === 'api' && resource === 'builds') return routeBuilds(parts.slice(2), request, env)
   // /api/frame-move/...（決まり「リンクで移る」。HTML のスクリプトが移った先。下の場所は、何でもよい）
   if (api === 'api' && resource === 'frame-move') return frameMove(request)
   if (api !== 'api' || resource !== 'places' || rest.length > 0) return notFound()

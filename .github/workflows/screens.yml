@@ -28,7 +28,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-          cache: npm
+          # build-app.yml で知らない人のコードが動くので、どの設定も Actions のキャッシュを使わない
+          package-manager-cache: false
       - run: npm ci
       # 日本語の字が無いと、字の幅が変わって、電球とカードをつなぐ線の位置がずれる
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk

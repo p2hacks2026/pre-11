@@ -13,6 +13,8 @@ const DB = 'pre-11-db'
 const BUCKET = 'pre-11-files'
 /** 場にぶら下がる表。この順で消すと、表のつながりの決まりに引っかからない（最後に places）。github_logins は消さない */
 const CHILD_TABLES = ['history', 'bangs', 'answers', 'notice_versions', 'notices', 'versions']
+/** 組み立ての結果（builds）は、場にぶら下がらない。全部を消す時は全部、場1つを消す時は、残す間（7日）を過ぎた物だけ */
+const OLD_BUILD = "created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-7 days')"
 
 const USAGE = `使い方:
   node scripts/clean-data.mjs                          手元のデータを数える（消さない）
@@ -86,6 +88,14 @@ function conditions(group) {
   return { places, children: group ? ` WHERE place_id IN (SELECT id FROM places${places})` : '' }
 }
 
+/** 消す組み立ての結果の条件と、そのファイル（新しい行が同じ物を指している時は、消さない） */
+function builds(group) {
+  const where = group ? ` WHERE ${OLD_BUILD}` : ''
+  const kept = group ? ` AND html_key NOT IN (SELECT html_key FROM builds WHERE NOT (${OLD_BUILD}) AND html_key IS NOT NULL)` : ''
+  const keys = `SELECT DISTINCT html_key AS file_key FROM builds WHERE html_key IS NOT NULL${group ? ` AND ${OLD_BUILD}` : ''}${kept}`
+  return { where, keys }
+}
+
 /**
  * この手元のデータを使っている、手元のサーバー（npm run dev）の番号。消す相手の場 id を返すサーバーを探すので、
  * ほかの作業フォルダのサーバー（データが別）は、数えない
@@ -153,12 +163,14 @@ async function main() {
     }
     const where = conditions(group)
     const count = (table, where) => `(SELECT COUNT(*) FROM ${table}${where}) AS ${table}`
-    counts = query(`SELECT ${[count('places', where.places), ...CHILD_TABLES.map((table) => count(table, where.children))].join(', ')}`)[0]
-    files = query(`SELECT DISTINCT file_key FROM versions${where.children}`).map((row) => row.file_key)
+    const built = builds(group)
+    counts = query(`SELECT ${[count('places', where.places), ...CHILD_TABLES.map((table) => count(table, where.children)), count('builds', built.where)].join(', ')}`)[0]
+    files = [...query(`SELECT DISTINCT file_key FROM versions${where.children}`), ...query(built.keys)].map((row) => row.file_key)
 
     console.log(`${target}のデータ${group ? `（場 ${place} と、タブでつながった場）` : '（全部）'}`)
-    console.log(`  場 ${counts.places} / 版 ${counts.versions}（画面のファイル ${files.length}） / 気づき ${counts.notices} / 返信 ${counts.answers}`)
+    console.log(`  場 ${counts.places} / 版 ${counts.versions} / 気づき ${counts.notices} / 返信 ${counts.answers}`)
     console.log(`  「たしかに」 ${counts.bangs} / 変更の履歴 ${counts.history}`)
+    console.log(`  組み立ての結果 ${counts.builds}${group ? '（7日より古い物）' : ''} / 画面のファイル ${files.length}`)
     if (group) {
       for (const row of query(
         `SELECT p.id, p.created_at, v.file_name FROM (SELECT * FROM places${where.places}) p LEFT JOIN versions v ON v.place_id = p.id AND v.number = 1 ORDER BY p.created_at`,
@@ -198,7 +210,7 @@ async function main() {
     console.log(`  ファイルを消した ${index + 1}/${files.length}`)
   }
   const where = conditions(group)
-  query([...CHILD_TABLES.map((table) => `DELETE FROM ${table}${where.children}`), `DELETE FROM places${where.places}`].join('; '))
+  query([...CHILD_TABLES.map((table) => `DELETE FROM ${table}${where.children}`), `DELETE FROM places${where.places}`, `DELETE FROM builds${builds(group).where}`].join('; '))
   console.log(`${target}のデータを消しました（場 ${counts.places}、ファイル ${files.length}）`)
 }
 

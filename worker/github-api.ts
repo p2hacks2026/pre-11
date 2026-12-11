@@ -11,7 +11,7 @@ export class GithubNotFound extends Error {}
 export class GithubBusy extends Error {}
 
 /** 上限の時、GitHub は 429 か 403 を返す。403 は、「残り 0」「待つ秒数」「返事の文」のどれかで、許可が無い時と見分ける */
-async function isBusy(response: Response): Promise<boolean> {
+export async function isBusy(response: Response): Promise<boolean> {
   if (response.status === 429) return true
   if (response.status !== 403) return false
   if (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')) return true
@@ -23,7 +23,7 @@ async function isBusy(response: Response): Promise<boolean> {
 export const PER_PAGE = 100
 export const MAX_PAGES = 10
 
-function headers(token: string, accept = 'application/vnd.github+json'): Record<string, string> {
+export function githubHeaders(token: string, accept = 'application/vnd.github+json'): Record<string, string> {
   return {
     Accept: accept,
     Authorization: `Bearer ${token}`,
@@ -35,7 +35,7 @@ function headers(token: string, accept = 'application/vnd.github+json'): Record<
 
 /** path は、https://api.github.com より後ろ（外から来た値は、呼ぶ側で形を確かめ、encodeURIComponent してから入れる） */
 async function call(path: string, token: string, accept?: string): Promise<Response> {
-  const response = await fetch(`https://api.github.com${path}`, { headers: headers(token, accept) })
+  const response = await fetch(`https://api.github.com${path}`, { headers: githubHeaders(token, accept) })
   if (response.status === 401) throw new GithubUnauthorized()
   if (response.status === 404) throw new GithubNotFound()
   if (await isBusy(response)) throw new GithubBusy()

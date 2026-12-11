@@ -1,4 +1,4 @@
-// GitHub から取り込んで、場を作る・版を足す道を、Workers の中で動かして確かめる。
+// GitHub から取り込んで、場を作る・版を足す道（Web のアプリの組み立ての受け口も）を、Workers の中で動かして確かめる。
 // 使い方: node scripts/github-import-check.mjs
 // 流れの扱い（FixedLengthStream と DigestStream）は Workers にしか無いので、テスト（Node）では通らない道があるため。
 // 手元の D1・R2 には混ざらず（一時の置き場所）、GitHub にもつながない。
@@ -23,6 +23,8 @@ writeFileSync(
     compatibility_date: /"compatibility_date":\s*"([^"]+)"/.exec(readFileSync(join(root, 'wrangler.jsonc'), 'utf8'))[1],
     d1_databases: [{ binding: 'DB', database_name: 'check', database_id: 'check', migrations_dir: join(root, 'migrations') }],
     r2_buckets: [{ binding: 'FILES', bucket_name: 'check' }],
+    // 試しの値（本物の鍵ではない）
+    vars: { GITHUB_BUILD_TOKEN: 'check' },
   }),
 )
 
@@ -170,6 +172,34 @@ try {
     const next = html('public-next', 8_000_000)
     expect(await send(`/api/places/${placeId}/versions`, next, { map: true, headers: { ...source({ mark: 'public-next', size: 8_000_000 }), ...headers } }), 201)
     await same(placeId, 2, next)
+  })
+
+  /** 組み立てを頼んで、様子を1回聞く */
+  const build = async (path, outcome) => {
+    const headers = { 'Content-Type': 'application/json', 'X-Check-Build': JSON.stringify(outcome) }
+    const asked = await fetch(`${base}/api/builds`, { method: 'POST', headers, body: JSON.stringify({ repo: 'me/app', branch: 'main', path }), signal: AbortSignal.timeout(30_000) })
+    const { buildId } = expect({ status: asked.status, body: await asked.json() }, 200)
+    const polled = await fetch(`${base}/api/builds/${buildId}`, { signal: AbortSignal.timeout(60_000) })
+    return { buildId, ...(await polled.json()) }
+  }
+  for (const [label, size, path] of [['小さい', 0, 'small/'], ['8MB', 8_000_000, '/']]) {
+    await check(`組み立て（${label}）: 成果物を受け取って読め、同じ HTML だけで場を作れる`, async () => {
+      const file = html('built', size || undefined)
+      const result = await build(path, { mark: 'built', size: size || undefined, conclusion: 'success' })
+      if (result.status !== 'done') throw new Error(JSON.stringify(result))
+      const response = await fetch(`${base}/api/builds/${result.buildId}/file`, { signal: AbortSignal.timeout(30_000) })
+      if (!Buffer.from(await response.arrayBuffer()).equals(Buffer.from(file))) throw new Error('組み立ての結果の中身が違う')
+      const headers = { 'X-Github-Build': result.buildId, 'X-Github-Repo': 'me%2Fapp', 'X-Github-Branch': 'main', 'X-Github-Path': encodeURIComponent(path) }
+      const swapped = new Uint8Array(file)
+      swapped[swapped.length - 1] ^= 1
+      expect(await send('/api/places', swapped, { map: true, headers }), 400, 'bad_build')
+      const { placeId } = expect(await send('/api/places', file, { map: true, headers }), 201)
+      await same(placeId, 1, file)
+    })
+  }
+  await check('組み立ての失敗: failed と、記録の文が返る', async () => {
+    const result = await build('broken/', { conclusion: 'failure' })
+    if (result.status !== 'failed' || result.error !== 'Error: check') throw new Error(JSON.stringify(result))
   })
 } catch (error) {
   failed += 1

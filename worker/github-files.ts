@@ -215,9 +215,10 @@ function limitBytes(limit: number): TransformStream<Uint8Array, Uint8Array> {
 
 /**
  * 版の表に入れる、GitHub から取り込んだ版の出どころ。sha は、版の中身の印。
- * bundled は、Kotlin（端末でまとめた HTML が版になる）。中身は GitHub の物と同じにならないので、sha は、送られた中身から測る
+ * bundled は、Kotlin（端末でまとめた HTML が版になる）。中身は GitHub の物と同じにならないので、sha は、送られた中身から測る。
+ * commit は、Web のアプリの版だけに入る、組み立てたコミット（worker/builds.ts の checkBuild）
  */
-export type CheckedSource = GithubSource & { sha: string; bundled: boolean }
+export type CheckedSource = GithubSource & { sha: string; bundled: boolean; commit?: string }
 
 /** 場を作る時・版を足す時に添えられた出どころ（形は、まだ確かめていない）。添えられていない時は null（端末のファイル） */
 export function namedSource(request: Request): GithubSource | null {
