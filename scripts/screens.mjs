@@ -1,6 +1,7 @@
 // 今の画面の「写し」（スクリプトの無い HTML 1枚ずつ）を作る。この道具で、この道具の画面をレビューするため。
 // 使い方: node scripts/screens.mjs [出す先のフォルダ]（何も付けない時は .wrangler/screens。git に入らない）
 // 手元のサーバーを立て、見本のデータを入れ、パソコンに入っている Chrome か Edge を画面無しで動かして、8つの画面を写す。
+// 見本のデータは、動かすたびに作る一時の置き場所に入れて、終わったら消す（手元の D1 と R2 には、混ざらない）。
 // ブラウザの場所が違う時は、CHROME_PATH で教える。道具は足していない（ブラウザとは、CDP を WebSocket で話す）。
 // 同じコードからは同じ写しになるように、場の番号・合言葉・時刻・ホストの名前は、決めた文字に置き換える。
 // main に入ると、CI（.github/workflows/screens.yml）が、これを動かして、screens ブランチに置く。
@@ -24,6 +25,8 @@ const FIXED = { placeId: 'samplePlace00001', password: 'sample01', origin: 'http
 const NAME_KEY = 'pre-11:name'
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+/** 画面が出そろった目印。selector に合う物が count 個以上 */
+const has = (selector, count = 1) => [selector, count]
 
 // ---- ブラウザ ----
 
@@ -84,6 +87,14 @@ async function launch() {
   })
   const waiting = new Map()
   let id = 0
+  // ブラウザが途中で落ちた時に、返事を待ち続けないようにする
+  let lost = false
+  const disconnected = () => new Error('ブラウザとのつながりが切れました')
+  socket.onclose = () => {
+    lost = true
+    for (const one of waiting.values()) one.fail(disconnected())
+    waiting.clear()
+  }
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data)
     const one = waiting.get(message.id)
@@ -94,6 +105,7 @@ async function launch() {
   }
   const send = (method, params = {}, sessionId) =>
     new Promise((done, fail) => {
+      if (lost) return fail(disconnected())
       id += 1
       waiting.set(id, { method, done, fail })
       socket.send(JSON.stringify({ id, method, params, sessionId }))
@@ -149,7 +161,7 @@ async function openTab(browser, name) {
   }
 }
 
-/** 画面が出そろって、動きが終わり、中身が変わらなくなるまで待つ。ready は、出そろった目印（ページの中で動く式） */
+/** 画面が出そろって、動きが終わり、中身が変わらなくなるまで待つ。ready は、出そろった目印（[選ぶ式, 要る数] の並び） */
 async function settle(tab, ready, label) {
   const until = Date.now() + 60_000
   let before = ''
@@ -158,8 +170,8 @@ async function settle(tab, ready, label) {
   while (Date.now() < until) {
     await wait(250)
     try {
-      const now = await tab.run(async (expression) => {
-        if (!(0, eval)(expression)) return ''
+      const now = await tab.run(async (marks) => {
+        if (!marks.every(([selector, count]) => document.querySelectorAll(selector).length >= count)) return ''
         if ([...document.images].some((image) => !image.complete || image.naturalWidth === 0)) return ''
         await document.fonts.ready
         const moving = document.getAnimations().filter((one) => one.effect?.getComputedTiming().endTime !== Infinity)
@@ -283,7 +295,20 @@ async function snapshot() {
       reader.readAsDataURL(blob)
     })
   }
-  let css = [...document.styleSheets].map((sheet) => [...sheet.cssRules].map((rule) => rule.cssText).join('\n')).join('\n')
+  // CSS は、この画面で使っているファイルの分だけ入れる。ほかの画面の CSS を直した時に、この写しまで変わらないように
+  // （変わると、「最新を取り込む」の「中身が同じ」が効かない）
+  const classes = new Set([...document.querySelectorAll('*')].flatMap((element) => [...element.classList]))
+  const selectors = (rules) => [...rules].flatMap((rule) => [rule.selectorText ?? '', ...selectors(rule.cssRules ?? [])])
+  const used = (sheet) => {
+    const names = selectors(sheet.cssRules).flatMap((selector) => [...selector.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((match) => match[1]))
+    return names.length === 0 || names.some((name) => classes.has(name))
+  }
+  let css = [...document.styleSheets]
+    .filter(used)
+    .map((sheet) => [...sheet.cssRules].map((rule) => rule.cssText).join('\n'))
+    .join('\n')
+  // 電球とカードをつなぐ線は、写した幅で測った物。カードが画面の下に並ぶ幅では、本物と同じく出さない（review-page.module.css）
+  css += '\n@media not ((min-width: 900px) and (orientation: landscape)) { [data-part="bulb-links"] { display: none; } }'
   for (const [found, , url] of [...css.matchAll(/url\((["']?)(?!data:|#)([^"')]+)\1\)/g)]) css = css.replaceAll(found, `url("${await dataUrl(url)}")`)
 
   const body = document.body.cloneNode(true)
@@ -297,6 +322,14 @@ async function snapshot() {
     else if (from.type !== 'file' && from.value) field.setAttribute('value', from.value)
   })
   body.querySelectorAll('script').forEach((script) => script.remove())
+  // 行き先は、写しのファイルの名前にする。写しをタブで並べると、リンクで行き来できる（決まり「リンクで移る」）
+  const screens = { '/': 'home', '/name': 'name', '/new': 'new', '/github': 'github', '/help': 'help' }
+  for (const link of body.querySelectorAll('a[href^="/"]')) {
+    const path = new URL(link.getAttribute('href'), location.origin).pathname
+    const review = /^\/review\/[^/]+(\/history|\/detail\/\d+)?$/.exec(path)
+    const word = screens[path] ?? (review && (review[1] ? review[1].split('/')[1] : 'review'))
+    if (word) link.setAttribute('href', `${word}.html`)
+  }
   for (const image of body.querySelectorAll('img[src]')) {
     const src = image.getAttribute('src')
     if (!src.startsWith('data:')) image.setAttribute('src', await dataUrl(src))
@@ -316,14 +349,17 @@ function checkCopy(word, html, secrets) {
   if (secrets.some((value) => value && html.includes(value))) throw new Error(`${word}.html に、置き換え忘れがあります`)
 }
 
-async function main() {
-  const migrate = spawnSync(process.execPath, [join(root, 'node_modules/wrangler/bin/wrangler.js'), 'd1', 'migrations', 'apply', 'pre-11-db', '--local'], {
+async function main(state) {
+  const wrangler = join(root, 'node_modules/wrangler/bin/wrangler.js')
+  const migrate = spawnSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'pre-11-db', '--local', '--persist-to', state], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, CI: 'true' },
   })
-  if (migrate.status !== 0) throw new Error(`手元の表を作れません\n${migrate.stdout}${migrate.stderr}`)
+  if (migrate.status !== 0) throw new Error(`見本の表を作れません\n${migrate.stdout}${migrate.stderr}`)
 
+  // サーバー（vite.config.ts）にも、同じ置き場所を使わせる
+  process.env.SCREENS_STATE = state
   const server = await createServer({ root, logLevel: 'error', server: { port: 5199 } })
   let browser
   try {
@@ -334,38 +370,36 @@ async function main() {
     // 初めて開く時は、サーバーが部品を作り直して、画面を読み込み直す事があるので、先に1回開いておく
     const studio = await openTab(browser, A)
     await studio.goto(`${origin}/help`)
-    await settle(studio, `document.querySelector('[data-screen="help"]') !== null`, '準備')
+    await settle(studio, [has('[data-screen="help"]')], '準備')
     const before = await drawScreen(studio, false)
     const after = await drawScreen(studio, true)
     const sample = await makeSample(origin, before, after)
     await studio.goto(`${origin}/review/${sample.placeId}`)
-    await settle(studio, `document.querySelector('[data-part="bulb-link"]') !== null`, '準備')
+    await settle(studio, [has('[data-part="bulb-link"]')], '準備')
     await studio.close()
 
-    const has = (selector, count = 1) => `document.querySelectorAll(${JSON.stringify(selector)}).length >= ${count}`
     const review = `/review/${sample.placeId}`
-    // [画面の語, 行き先, 出そろった目印, 入れておく名前]
+    // [画面の語, 写しの題（画面の <title> と同じ）, 行き先, 出そろった目印, 入れておく名前]
     const screens = [
-      ['name', '/name', has('[data-screen="name"]'), null],
-      ['home', '/', has('[data-screen="home"]'), A],
-      ['new', '/new', has('[data-screen="new"]'), A],
-      ['github', '/github', has('[data-screen="github"] a[data-part="login"]'), A],
-      ['help', '/help', has('[data-screen="help"]'), A],
-      ['review', review, has('[data-part="bulb-link"]', 3), A],
-      ['detail', `${review}/detail/3`, `${has('[data-screen="detail"] img', 2)} && ${has('[data-part="bulb-link"]', 3)}`, A],
-      ['history', `${review}/history`, has('[data-part="row"]', 10), A],
+      ['name', '名前を入れる', '/name', [has('[data-screen="name"]')], null],
+      ['home', 'はじめ', '/', [has('[data-screen="home"]')], A],
+      ['new', '新しく始める', '/new', [has('[data-screen="new"]')], A],
+      ['github', 'GitHub から選ぶ', '/github', [has('[data-screen="github"] a[data-part="login"]')], A],
+      ['help', '使い方', '/help', [has('[data-screen="help"]')], A],
+      ['review', 'レビューの場', review, [has('[data-part="bulb-link"]', 3)], A],
+      ['detail', '気づきの詳細', `${review}/detail/3`, [has('[data-screen="detail"] img', 2), has('[data-part="bulb-link"]', 3)], A],
+      ['history', '変更の履歴', `${review}/history`, [has('[data-part="row"]', 10)], A],
     ]
 
     mkdirSync(outDir, { recursive: true })
     const swaps = swapsFor(sample, origin)
-    for (const [word, path, ready, name] of screens) {
+    for (const [word, title, path, ready, name] of screens) {
       const tab = await openTab(browser, name)
       await tab.goto(`${origin}${path}`)
       await settle(tab, ready, word)
       await swapShownText(tab, swaps)
       await settle(tab, ready, word)
       const { css, body } = await tab.run(snapshot)
-      const title = await tab.run(() => [...document.querySelectorAll('title')].at(-1)?.textContent ?? document.title)
       await tab.close()
 
       const html = swapAll(
@@ -383,10 +417,17 @@ async function main() {
   }
 }
 
-main().then(
-  () => process.exit(0),
-  (error) => {
-    console.error(error)
-    process.exit(1)
-  },
-)
+const state = mkdtempSync(join(tmpdir(), 'screens-state-'))
+let failed = false
+try {
+  await main(state)
+} catch (error) {
+  console.error(error)
+  failed = true
+}
+try {
+  rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+} catch {
+  // 一時のフォルダが消せなくても、写しはできている
+}
+process.exit(failed ? 1 : 0)

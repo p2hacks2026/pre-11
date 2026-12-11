@@ -37,6 +37,12 @@ jobs:
       - name: screens ブランチに置く（中身が同じ時は、何も置かない）
         run: |
           set -euo pipefail
+          # 古い実行をやり直した時に、新しい写しを、古い物で上書きしない。main が進んでいる時は、新しい main の実行が置く
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "main が先に進んでいるので、何も置かない"
+            exit 0
+          fi
           branch="$RUNNER_TEMP/screens-branch"
           found=0
           git ls-remote --exit-code --heads origin screens > /dev/null || found=$?
