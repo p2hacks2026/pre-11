@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unstable_dev } from 'wrangler'
+import { html } from './github-import-check-html.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 'github-import-check-'))
@@ -27,7 +28,6 @@ writeFileSync(
 
 const bytes = (text) => new TextEncoder().encode(text)
 const gitSha = (body) => createHash('sha1').update(`blob ${body.byteLength}\0`).update(body).digest('hex')
-const html = (mark, size = 2000) => bytes(`<!doctype html><meta charset="utf-8"><p>${mark}</p><!--${'あ'.repeat(Math.ceil(size / 3))}-->`)
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Uint8Array(200_000).map((_, i) => i % 251)])
 const layout = bytes(JSON.stringify({ width: 375, height: 812, parts: [{ tag: 'p', text: 'x', x: 0, y: 0, w: 10, h: 10 }] }))
 
@@ -152,6 +152,24 @@ try {
     const next = html('Kotlin の後', 8_000_000)
     expect(await send(`/api/places/${kotlin}/versions`, next, { ...options, headers }), 201)
     await same(kotlin, 2, next)
+  })
+  await check('ログインしていなくても、公開のリポジトリの HTML（地図つき、8MB）で場を作れて、違う中身は 409', async () => {
+    const source = (published) => ({
+      'X-Github-Repo': 'me%2Fapp',
+      'X-Github-Branch': 'main',
+      'X-Github-Path': 'index.html',
+      // ヘッダーには日本語を入れられないので、mark は英字
+      'X-Check-Public': JSON.stringify(published),
+    })
+    const file = html('public', 8_000_000)
+    const { placeId } = expect(await send('/api/places', file, { map: true, headers: source({ mark: 'public', size: 8_000_000 }) }), 201)
+    await same(placeId, 1, file)
+    expect(await send('/api/places', file, { map: true, headers: source({ mark: 'publik', size: 8_000_000 }) }), 409, 'github_changed')
+    expect(await send('/api/places', file, { map: true, headers: source({ mark: 'public', size: 100 }) }), 409, 'github_changed')
+    const headers = await withNotice(placeId)
+    const next = html('public-next', 8_000_000)
+    expect(await send(`/api/places/${placeId}/versions`, next, { map: true, headers: { ...source({ mark: 'public-next', size: 8_000_000 }), ...headers } }), 201)
+    await same(placeId, 2, next)
   })
 } catch (error) {
   failed += 1

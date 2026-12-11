@@ -246,6 +246,49 @@ describe('GitHub から取り込んだファイルで、場を作る（POST /api
     expect(DB.rows('SELECT id FROM places')).toEqual([])
   })
 
+  /** 公開のリポジトリ me/secret-app の、ログイン無しで読める入口のまね */
+  function publicRoutes(body: BodyInit = html): Record<string, Route> {
+    const commit = 'd'.repeat(40)
+    const line = `${commit} refs/heads/feature/top\n`
+    return {
+      '/me/secret-app.git/info/refs': { body: `${(line.length + 4).toString(16).padStart(4, '0')}${line}0000` },
+      [`/me/secret-app/${commit}/pages/index.html`]: { body },
+    }
+  }
+
+  it('ログインしていなくても、公開のリポジトリの中身と同じ時は、場ができ、出どころが残る', async () => {
+    const { env, DB } = await loggedIn()
+    const calls = fakeGithub(publicRoutes())
+    expect((await createFromGithub(env, {}, '')).status).toBe(201)
+    expect(DB.rows('SELECT github_repo, github_path, github_sha FROM versions')).toEqual([{ github_repo: 'me/secret-app', github_path: 'pages/index.html', github_sha: blobSha }])
+    // 回数の少ない API は使わず、トークンも送らない
+    expect(calls.map((call) => new URL(call.url).host)).toEqual(['github.com', 'raw.githubusercontent.com'])
+    expect(calls.every((call) => call.authorization === null)).toBe(true)
+  })
+
+  it('ログインしていない人が、公開の中身と違う物を送った時は、場を作らない', async () => {
+    const { env, DB } = await loggedIn()
+    fakeGithub(publicRoutes(html.map((byte, index) => (index === 0 ? byte + 1 : byte))))
+    const response = await createFromGithub(env, {}, '')
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'github_changed' })
+    expect(DB.rows('SELECT id FROM places')).toEqual([])
+  })
+
+  it('ログインしていても、トークンで読めない公開のリポジトリ（道具を入れていない）は、公開の物として確かめる', async () => {
+    const { env } = await loggedIn()
+    fakeGithub(publicRoutes())
+    expect((await createFromGithub(env)).status).toBe(201)
+  })
+
+  it('GitHub が読ませない時は、429 と rate_limited', async () => {
+    const { env } = await loggedIn()
+    fakeGithub({ '/me/secret-app.git/info/refs': { status: 429 } })
+    const response = await createFromGithub(env, {}, '')
+    expect(response.status).toBe(429)
+    expect(await response.json()).toEqual({ error: 'rate_limited' })
+  })
+
   it('見られないリポジトリ（GitHub が 404）と、ファイルでない物は、場を作らず、404', async () => {
     const { env, DB } = await loggedIn()
     fakeGithub({ '/repos/me/secret-app/contents/pages/index.html': { json: [{ type: 'file' }] } })

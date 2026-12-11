@@ -26,8 +26,8 @@ export async function githubKotlinToVersionFile(source: GithubSource, options: K
   const readNext = async () => {
     while (next < list.length) {
       const index = next++
-      const { path, sha } = list[index]
-      files[index] = { path, bytes: await fetchGithubBlob(source.repo, sha, stop.signal) }
+      const file = list[index]
+      files[index] = { path: file.path, bytes: await fetchGithubBlob(source.repo, file, stop.signal) }
     }
   }
   try {

@@ -1,6 +1,11 @@
+import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { type GithubSource, fileNameOfPath, fileTypeOfPath } from '../../shared/github.ts'
+import { folderFiles, listedFiles } from '../../shared/github-tree.ts'
+import { publicBranches, publicHead, publicRaw, publicTree } from './github-public.ts'
 
 // Worker の /api/github を呼ぶ所（決まり「GitHub でログイン」）。
+// 中身を読む所は、先に Worker（ログインした人のトークン）で読み、ログインしていない時と、見つからない時は、
+// 公開のリポジトリとして、端末から GitHub に直に読む（決まり「URL で開く」）。
 
 /** 押すと、GitHub の許可の画面へ移る所。画面の行き先ではなく、Worker の受け口なので、ページごと移る */
 export const GITHUB_LOGIN_URL = '/api/github/login'
@@ -48,15 +53,49 @@ async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return data
 }
 
+/**
+ * viaWorker が「ログインしていない」「無い」で断られた時は、direct（端末から直に）で読み直す。
+ * 公開でない時（closed）は、Worker の理由のまま断る（非公開のリポジトリは、「GitHub でログイン」を出すため）
+ */
+async function orPublic<T>(viaWorker: () => Promise<T>, direct: () => Promise<T>): Promise<T> {
+  try {
+    return await viaWorker()
+  } catch (error) {
+    if (!(error instanceof GithubError) || (error.reason !== 'not_logged_in' && error.reason !== 'not_found')) throw error
+    try {
+      return await direct()
+    } catch (directError) {
+      if (directError instanceof GithubError && directError.reason === 'closed') throw error
+      throw directError
+    }
+  }
+}
+
+type Branches = { defaultBranch: string | null; branches: string[] }
+
 /** リポジトリのブランチ（決まり「ファイルを選ぶ」）。defaultBranch は、既定のブランチ */
-export async function fetchGithubBranches(repo: string, signal?: AbortSignal): Promise<{ defaultBranch: string | null; branches: string[] }> {
+export function fetchGithubBranches(repo: string, signal?: AbortSignal): Promise<Branches> {
+  return orPublic(
+    () => workerBranches(repo, signal),
+    () => publicBranches(repo, signal),
+  )
+}
+
+async function workerBranches(repo: string, signal?: AbortSignal): Promise<Branches> {
   const data = await readJson<{ defaultBranch?: unknown; branches?: unknown }>(`/api/github/branches?repo=${encodeURIComponent(repo)}`, signal)
   const branches = Array.isArray(data.branches) ? data.branches.filter((name): name is string => typeof name === 'string') : []
   return { defaultBranch: typeof data.defaultBranch === 'string' ? data.defaultBranch : null, branches }
 }
 
 /** ブランチの中の、PNG、JPEG、HTML のファイルと、Kotlin（.kt と、終わりに / が付くフォルダ）の場所（決まり「ファイルを選ぶ」） */
-export async function fetchGithubFiles(repo: string, branch: string, signal?: AbortSignal): Promise<string[]> {
+export function fetchGithubFiles(repo: string, branch: string, signal?: AbortSignal): Promise<string[]> {
+  return orPublic(
+    () => workerFiles(repo, branch, signal),
+    async () => listedFiles((await publicTree(repo, branch, signal)).entries),
+  )
+}
+
+async function workerFiles(repo: string, branch: string, signal?: AbortSignal): Promise<string[]> {
   const query = `repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`
   const data = await readJson<{ files?: unknown }>(`/api/github/files?${query}`, signal)
   return Array.isArray(data.files) ? data.files.filter((path): path is string => typeof path === 'string') : []
@@ -68,8 +107,14 @@ export async function fetchGithubFiles(repo: string, branch: string, signal?: Ab
  */
 export async function fetchGithubFile(source: GithubSource, signal?: AbortSignal): Promise<File> {
   const query = `repo=${encodeURIComponent(source.repo)}&branch=${encodeURIComponent(source.branch)}&path=${encodeURIComponent(source.path)}`
-  const response = await readRaw(`/api/github/file?${query}`, signal)
-  return new File([await response.blob()], fileNameOfPath(source.path), { type: fileTypeOfPath(source.path) ?? '' })
+  const blob = await orPublic(
+    async () => (await readRaw(`/api/github/file?${query}`, signal)).blob(),
+    async () => {
+      const { commit } = await publicHead(source.repo, source.branch, signal)
+      return publicRaw(source.repo, commit, source.path, MAX_FILE_BYTES, signal)
+    },
+  )
+  return new File([blob], fileNameOfPath(source.path), { type: fileTypeOfPath(source.path) ?? '' })
 }
 
 async function readRaw(url: string, signal?: AbortSignal): Promise<Response> {
@@ -81,17 +126,39 @@ async function readRaw(url: string, signal?: AbortSignal): Promise<Response> {
   return response
 }
 
-/** Kotlin のプロジェクトのフォルダの中の、まとめるのに読むファイル。path は、フォルダからの場所 */
-export type GithubFolderFile = { path: string; sha: string; size: number }
+/**
+ * Kotlin のプロジェクトのフォルダの中の、まとめるのに読むファイル。path は、フォルダからの場所。
+ * at は、端末から直に読んだ一覧の時だけ付く（中身を読むコミットと、リポジトリの中の場所）
+ */
+export type GithubFolderFile = { path: string; sha: string; size: number; at?: { commit: string; path: string } }
 
-export async function fetchGithubFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
+export function fetchGithubFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
+  return orPublic(
+    () => workerFolder(source, signal),
+    () => publicFolder(source, signal),
+  )
+}
+
+async function workerFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
   const query = `repo=${encodeURIComponent(source.repo)}&branch=${encodeURIComponent(source.branch)}&path=${encodeURIComponent(source.path)}`
   const data = await readJson<{ files?: unknown }>(`/api/github/folder?${query}`, signal)
   if (!Array.isArray(data.files)) throw new GithubError('failed')
   return data.files as GithubFolderFile[]
 }
 
-export async function fetchGithubBlob(repo: string, sha: string, signal?: AbortSignal): Promise<Uint8Array> {
-  const response = await readRaw(`/api/github/blob?repo=${encodeURIComponent(repo)}&sha=${encodeURIComponent(sha)}`, signal)
+async function publicFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
+  const tree = await publicTree(source.repo, source.branch, signal)
+  if (tree.truncated) throw new GithubError('too_large')
+  const files = folderFiles(tree.entries, source.path)
+  if (typeof files === 'string') throw new GithubError(files)
+  const prefix = source.path === '/' ? '' : source.path
+  return files.map((file) => ({ ...file, at: { commit: tree.commit, path: `${prefix}${file.path}` } }))
+}
+
+/** fetchGithubFolder が返した1つの、中身そのもの。直に読んだ一覧の物は、raw から読む（GitHub の API の回数を使わない） */
+export async function fetchGithubBlob(repo: string, file: GithubFolderFile, signal?: AbortSignal): Promise<Uint8Array> {
+  const response = file.at
+    ? await publicRaw(repo, file.at.commit, file.at.path, MAX_FILE_BYTES, signal)
+    : await readRaw(`/api/github/blob?repo=${encodeURIComponent(repo)}&sha=${encodeURIComponent(file.sha)}`, signal)
   return new Uint8Array(await response.arrayBuffer())
 }

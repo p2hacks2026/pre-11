@@ -10,8 +10,9 @@ import {
   isKotlinPath,
   isRepoName,
 } from '../shared/github.ts'
-import { kotlinChoices, kotlinRole } from '../shared/kotlin.ts'
+import { TREE_SHA, type TreeEntry, folderFiles, listedFiles, treeEntries } from '../shared/github-tree.ts'
 import { GithubBusy, GithubNotFound, GithubUnauthorized, readAllPages, readGithub, readGithubRaw } from './github-api.ts'
+import { checkPublicSource } from './github-public.ts'
 import { githubToken } from './github.ts'
 import { readHeader, refuse } from './requests.ts'
 
@@ -19,6 +20,8 @@ import { readHeader, refuse } from './requests.ts'
 // ファイルの中身は、ログインした人のトークンで GitHub から読み、そのまま端末へ渡す（端末で部品の地図を測ってから、場を作る道で送るため）。
 // Kotlin（フォルダか .kt）は、端末で HTML 1つにまとめてから送る（決まり「Kotlin の取り込み」）。
 // どれも、ログインした人のトークンで読むので、この道具を入れていないリポジトリと、その人が見られないリポジトリは、GitHub が 404 を返す。
+// ログインしていない人は、公開のリポジトリを、端末から GitHub に直に読む（src/api/github-public.ts）。場を作る時・版を足す時の出どころは、
+// ここの checkSource が、公開の物として確かめる（決まり「URL で開く」）。
 
 /** 外から来たリポジトリの名前を、URL に入れる形にする（形は、呼ぶ前に isRepoName で確かめる） */
 function repoPath(repo: string): string {
@@ -53,11 +56,7 @@ export async function listBranches(request: Request, env: Env): Promise<Response
 }
 
 /** ブランチの中の、全部の物 */
-type Tree = { entries: { path: string; type: string; mode: string; sha: string; size: number }[]; truncated: boolean }
-
-const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-/** git の木の中の、ほかの場所を指すだけの物（中身は、指す先の場所の文字） */
-const LINK_MODE = '120000'
+type Tree = { entries: TreeEntry[]; truncated: boolean }
 
 /** ブランチの、今の中身の一覧を読む。ブランチが無い時は null */
 async function readTree(repo: string, branch: string, token: string): Promise<Tree | null> {
@@ -66,14 +65,9 @@ async function readTree(repo: string, branch: string, token: string): Promise<Tr
     commit?: { tree?: { sha?: unknown } }
   }[]
   const treeSha = Array.isArray(commits) ? commits[0]?.commit?.tree?.sha : undefined
-  if (typeof treeSha !== 'string' || !SHA.test(treeSha)) return null
+  if (typeof treeSha !== 'string' || !TREE_SHA.test(treeSha)) return null
   const tree = (await readGithub(`${repoPath(repo)}/git/trees/${treeSha}?recursive=1`, token)) as { tree?: unknown; truncated?: unknown }
-  const entries = (Array.isArray(tree.tree) ? (tree.tree as Record<string, unknown>[]) : []).flatMap((item) =>
-    typeof item.path === 'string'
-      ? [{ path: item.path, type: String(item.type), mode: String(item.mode ?? ''), sha: String(item.sha ?? ''), size: typeof item.size === 'number' ? item.size : 0 }]
-      : [],
-  )
-  return { entries, truncated: tree.truncated === true }
+  return { entries: treeEntries(tree.tree), truncated: tree.truncated === true }
 }
 
 /**
@@ -93,19 +87,13 @@ export async function listFiles(request: Request, env: Env): Promise<Response> {
   try {
     const tree = await readTree(repo, branch, token)
     if (!tree) return refuse(404, 'not_found')
-    const blobs = tree.entries.filter((entry) => entry.type === 'blob')
-    const kotlin = kotlinChoices(blobs.filter((entry) => entry.mode !== LINK_MODE).map((entry) => entry.path))
-    const files = [...blobs.map((entry) => entry.path).filter(isFilePath), ...[...kotlin.folders, ...kotlin.files].filter(isKotlinPath)].sort((a, b) =>
-      a.localeCompare(b, 'en'),
-    )
-    return Response.json({ files, truncated: tree.truncated }, { headers: { 'Cache-Control': 'no-store' } })
+    return Response.json({ files: listedFiles(tree.entries), truncated: tree.truncated }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     return refuseGithub(error)
   }
 }
 
-/** Kotlin のフォルダから読むファイルの数の上限（1つずつ GitHub へ読みに行くため） */
-export const MAX_FOLDER_FILES = 500
+export { MAX_FOLDER_FILES } from '../shared/github-tree.ts'
 
 /**
  * GET /api/github/folder?repo=&branch=&path=フォルダの場所。Kotlin のプロジェクトのフォルダの中の、まとめるのに読むファイル。
@@ -126,15 +114,9 @@ export async function listFolder(request: Request, env: Env): Promise<Response> 
     const tree = await readTree(repo, branch, token)
     if (!tree) return refuse(404, 'not_found')
     if (tree.truncated) return refuse(413, 'too_large')
-    const prefix = path === '/' ? '' : path
-    if (prefix && !tree.entries.some((entry) => entry.type === 'tree' && `${entry.path}/` === prefix)) return refuse(404, 'not_found')
-    const files = tree.entries
-      .filter((entry) => entry.type === 'blob' && entry.mode !== LINK_MODE && entry.path.startsWith(prefix) && SHA.test(entry.sha))
-      .map((entry) => ({ path: entry.path.slice(prefix.length), sha: entry.sha, size: entry.size }))
-      .filter((file) => kotlinRole(file.path) !== null)
-    // 画像は、まとめる時に base64（約 4/3 倍）になって、2つの名前で2回入るので、その大きさで数える（全部読んでから断らないように）
-    const bundledSize = files.reduce((sum, file) => sum + (kotlinRole(file.path) === 'image' ? Math.ceil(file.size / 3) * 8 : file.size), 0)
-    if (files.length > MAX_FOLDER_FILES || bundledSize > MAX_FILE_BYTES) return refuse(413, 'too_large')
+    const files = folderFiles(tree.entries, path)
+    if (files === 'not_found') return refuse(404, 'not_found')
+    if (files === 'too_large') return refuse(413, 'too_large')
     return Response.json({ files }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     return refuseGithub(error)
@@ -147,7 +129,7 @@ export async function readBlob(request: Request, env: Env): Promise<Response> {
   const repo = params.get('repo') ?? ''
   const sha = params.get('sha') ?? ''
   if (!isRepoName(repo)) return refuse(400, 'bad_repo')
-  if (!SHA.test(sha)) return refuse(400, 'bad_path')
+  if (!TREE_SHA.test(sha)) return refuse(400, 'bad_path')
   const token = await githubToken(request, env)
   if (!token) return refuse(401, 'not_logged_in')
   let raw: Response
@@ -241,6 +223,7 @@ export type CheckedSource = GithubSource & { sha: string; bundled: boolean }
  * 場を作る時・版を足す時に添えられた出どころ（X-Github-Repo、X-Github-Branch、X-Github-Path。どれも encodeURIComponent した物）を確かめる。
  * 添えられていない時は null（端末のファイル）。ログインした人が、GitHub でそのファイル（Kotlin はフォルダも）を見られて、
  * 送られたファイルと、種類と大きさが合う時だけ、出どころとして認める（中身が同じかは、地図を外した後に matchSource で確かめる）。合わない時は、断る返事。
+ * ログインしていない人と、トークンでは読めない人は、公開のリポジトリの物なら認める（決まり「URL で開く」「最新を取り込む」）。
  * Kotlin は、端末でまとめた HTML を送るので、種類が HTML かと、その場所があるかだけを確かめる
  */
 export async function checkSource(request: Request, env: Env, upload: { size: number; contentType: string }): Promise<CheckedSource | null | Response> {
@@ -251,12 +234,14 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
   if (!isRepoName(source.repo) || !isBranchName(source.branch) || (!bundled && !isFilePath(source.path))) return refuse(400, 'bad_source')
   if ((bundled ? HTML_TYPE : fileTypeOfPath(source.path)) !== upload.contentType) return refuse(400, 'bad_source')
   const token = await githubToken(request, env)
-  if (!token) return refuse(401, 'not_logged_in')
+  if (!token) return (await checkAsPublic(source, bundled, upload.size)) ?? refuse(401, 'not_logged_in')
   let info: { size: number; sha: string } | null
   try {
     if (isFolderPath(source.path)) return (await isFolder(source, token)) ? { ...source, sha: '', bundled } : refuse(404, 'not_found')
     info = await readInfo(source, token)
   } catch (error) {
+    // この道具を入れていない公開のリポジトリを、トークンでは読めない時と、トークンが使えなくなった時
+    if (error instanceof GithubNotFound || error instanceof GithubUnauthorized) return (await checkAsPublic(source, bundled, upload.size)) ?? refuseGithub(error)
     return refuseGithub(error)
   }
   if (!info) return refuse(404, 'not_found')
@@ -264,6 +249,17 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
   // 端末が読んだ後に、GitHub の側で変わった時（大きさが違う）は、出どころと中身がずれるので、断る
   if (info.size !== upload.size) return refuse(409, 'github_changed')
   return { ...source, sha: info.sha, bundled }
+}
+
+/** 出どころを、公開のリポジトリの物として確かめる。公開でない時は null（呼ぶ側が、ログインの側の断り方をする） */
+async function checkAsPublic(source: GithubSource, bundled: boolean, size: number): Promise<CheckedSource | Response | null> {
+  const result = await checkPublicSource(source, isFolderPath(source.path) ? 'folder' : bundled ? 'kotlin-file' : 'file', size)
+  if (result === 'closed') return null
+  if (result === 'not_found') return refuse(404, 'not_found')
+  if (result === 'changed') return refuse(409, 'github_changed')
+  if (result === 'too_large') return refuse(413, 'too_large')
+  if (result === 'busy') return refuse(429, 'rate_limited')
+  return { ...source, sha: result.sha, bundled }
 }
 
 /** その場所が、GitHub の側でフォルダか */

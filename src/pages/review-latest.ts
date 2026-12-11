@@ -32,5 +32,6 @@ export function afterImportFailed(reason: string): { message: string; login: boo
   if (reason === 'too_large') return { message: messages.tooLarge, login: false }
   if (reason === 'github_changed') return { message: messages.changed, login: false }
   if (reason === 'github_busy') return { message: placeMessages.githubBusy, login: false }
+  if (reason === 'rate_limited') return { message: placeMessages.githubRateLimited, login: true }
   return { message: messages.failed, login: false }
 }
