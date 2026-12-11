@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { GithubError } from '../api/github.ts'
+import { kotlinMessages } from '../kotlin/to-version.ts'
 import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
 
 // 決まり「場の作り方」の、GitHub からいくつも選んだ時。
@@ -84,6 +85,18 @@ describe('いくつも選んで、場を作る', () => {
     expect(await message('gone.html')).toBe('gone.html: ファイルが見つかりません')
     expect(await message('fake.png')).toBe('fake.png: 画像か HTML か Kotlin を選んでください')
     expect(await message('empty.html')).toBe('empty.html: 場を作れませんでした')
+    expect(created).toEqual([])
+  })
+
+  it('Kotlin のフォルダがまとめられない時は、「フォルダの名前: Kotlin の文」。場は作らない', async () => {
+    const created = stubWorker({ 'a.html': html })
+    const fetchFile = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith('/api/github/folder') ? Response.json({ files: [] }) : fetchFile(input, init),
+    )
+    const error = await readGithubScreens([source('a.html'), source('apps/counter/')], signal).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ImportError)
+    expect((error as Error).message).toBe(`counter: ${kotlinMessages.noSource}`)
     expect(created).toEqual([])
   })
 

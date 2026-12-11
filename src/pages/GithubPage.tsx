@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import type { GithubSource } from '../../shared/github.ts'
 import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
-import { fromBranchOf, matchingNames, shownNames } from './github-choice.ts'
+import { choiceKind, choiceLabel, fromBranchOf, matchingNames, shownNames } from './github-choice.ts'
 import styles from './github-page.module.css'
 import { fromPlaceOf, newPath } from './new-place.ts'
 import { useFromSource } from './use-from-source.ts'
@@ -14,7 +14,7 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 // 画面「GitHub から選ぶ」。仕様書の表の「見える物」を、レイアウトの絵の並び（src/Stage.tsx の吹き出しの枠の中）で置く。
 // GitHub でログインしていない時は、「GitHub でログイン」ボタンが出て、一覧は出ない（決まり「GitHub でログイン」と、Issue #40 の AT-3）。
 // ログインすると、この道具を入れたリポジトリの一覧が出る（決まり「リポジトリを選ぶ」）。
-// リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルが出る。
+// リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルと、Kotlin（.kt とプロジェクトのフォルダ）が出る。
 // ファイルは、いくつでも選べる。「取り込む」を押すと、選んだファイルの出どころ（一覧の順）を持って、新しく始める画面に戻る（決まり「ファイルを選ぶ」）。
 // ファイルの中身は、ここでは読まない。場を作る時に読む（場を作る時の中身が版になる）。
 // ブランチとファイルは、文字を打って絞り込める。「＋」から来た時は、元の場のリポジトリとブランチが、初めから選ばれている。
@@ -24,7 +24,7 @@ export const PRIVATE_NOTE = 'この場の URL か合言葉を知っている人�
 /** この道具を入れたリポジトリが1つも無い時の文 */
 export const NO_REPOS = 'この道具を、リポジトリに入れてください'
 /** 選んだブランチに、取り込めるファイルが1つも無い時の文 */
-export const NO_FILES = 'このブランチには、取り込めるファイル（PNG、JPEG、HTML）がありません'
+export const NO_FILES = 'このブランチには、取り込めるファイル（PNG、JPEG、HTML、Kotlin）がありません'
 /** 打った文字に合うブランチが無い時の文 */
 export const NO_BRANCH_MATCH = '合うブランチがありません'
 /** 打った文字に合うファイルが無い時の文 */
@@ -126,7 +126,7 @@ type ViewProps = {
   /** ファイルの絞り込みに打った文字 */
   fileQuery?: string
   onFileQuery?: (query: string) => void
-  /** 選んだブランチの中の、取り込めるファイルの場所 */
+  /** 選んだブランチの中の、取り込めるファイル（Kotlin はフォルダも）の場所 */
   files: GithubLoad<string[]>
   /** 選んだファイルの場所（いくつでも） */
   selectedPaths: string[]
@@ -246,7 +246,9 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
 }
 
 /** ブランチを選ぶ所と、ファイルを選ぶ所（リポジトリを選ぶと、選べる） */
-function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
+function BranchAndFiles({ repos, selectedRepoId, branches, branch, onSelectBranch, files, selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
+  const repo = repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? '') : ''
+  const label = (path: string) => choiceLabel(path, repo)
   const names = branches.status === 'ready' ? branches.value.branches : []
   const defaultBranch = branches.status === 'ready' ? branches.value.defaultBranch : null
   // 既定のブランチと、選んでいるブランチが、一覧の上限の外にある時も、候補に出す
@@ -257,7 +259,7 @@ function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPaths
   const branchMatches = matchingNames(all, branchQuery).length
   const paths = files.status === 'ready' ? files.value : []
   // 選んだファイルは、絞り込んでも隠さない（何を取り込むかが、見えるように）
-  const shownPaths = shownNames(paths, fileQuery, selectedPaths)
+  const shownPaths = shownNames(paths, fileQuery, selectedPaths, label)
   return (
     <>
       <div className={styles.field}>
@@ -312,14 +314,19 @@ function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPaths
             />
             {/* 置き場所は、いつも置いておく（後から作った物は、読み上げられないことがある） */}
             <p className={styles.count} role="status" data-part="no-file-match">
-              {matchingNames(paths, fileQuery).length === 0 ? NO_FILE_MATCH : ''}
+              {matchingNames(paths, fileQuery, label).length === 0 ? NO_FILE_MATCH : ''}
             </p>
             <ul className={styles.list}>
               {shownPaths.map((path) => (
                 <li key={path} data-part="file">
                   <label>
                     <input type="checkbox" name="file" value={path} checked={selectedPaths.includes(path)} onChange={() => onTogglePath(path)} />
-                    {path}
+                    {label(path)}
+                    {choiceKind(path) && (
+                      <span className={styles.kind} data-part="file-kind">
+                        {choiceKind(path)}
+                      </span>
+                    )}
                   </label>
                 </li>
               ))}

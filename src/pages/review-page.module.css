@@ -39,14 +39,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 20px;
-  padding: 10px 18px;
+  gap: 8px 16px;
+  padding: 8px 16px;
   background: var(--main);
   color: #fff;
 }
 
 .brand {
-  font-weight: 700;
+  font-weight: 600;
   font-size: 1.1rem;
   letter-spacing: 0.04em;
 }
@@ -55,7 +55,7 @@
 .counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 16px;
   margin: 0;
 }
 
@@ -63,7 +63,7 @@
 .counts div {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
 }
 
 .place dt,
@@ -76,7 +76,7 @@
 .place dd,
 .counts dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -92,7 +92,7 @@
 .barButton,
 .newVersion {
   margin-left: auto;
-  padding: 6px 14px;
+  padding: 8px 16px;
   border: 1.5px solid rgba(255, 255, 255, 0.75);
   border-radius: 999px;
   background: transparent;
@@ -105,7 +105,7 @@
   border-color: var(--light);
   background: var(--light);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .newVersion + .barButton {
@@ -119,12 +119,12 @@
 
 /* 置く状態の時の案内 */
 .message {
-  margin: 10px auto 0;
-  padding: 6px 16px;
+  margin: 8px auto 0;
+  padding: 8px 16px;
   border-radius: 999px;
   background: var(--light);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.95rem;
 }
 
@@ -142,12 +142,12 @@
   width: max-content;
   max-width: calc(100% - 32px);
   margin: 0;
-  padding: 10px 18px;
+  padding: 8px 16px;
   border: 2px solid var(--ink);
   border-radius: 16px;
   background: var(--light);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   overflow-wrap: anywhere;
 }
@@ -162,7 +162,7 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 18px 16px 140px;
+  padding: 16px 16px 144px;
 }
 
 .screenColumn {
@@ -234,10 +234,6 @@
   transform: scale(1.25);
 }
 
-.bulb[data-hot='true'] {
-  filter: drop-shadow(0 0 6px var(--main)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
-}
-
 .draftBulb {
   pointer-events: none;
   animation: pop 0.45s ease-out;
@@ -259,7 +255,7 @@
 .versionSource {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 8px;
   margin: 8px 0 0;
   font-size: 0.8rem;
   color: #cfd2ee;
@@ -269,9 +265,9 @@
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
   margin: 0;
-  padding: 14px 0 0;
+  padding: 16px 0 0;
   list-style: none;
 }
 
@@ -294,7 +290,7 @@
 .cardTags {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
   margin-top: -14px;
 }
 
@@ -305,7 +301,7 @@
 .cardBody {
   display: block;
   width: 100%;
-  padding: 14px 18px 12px;
+  padding: 16px 16px 8px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -315,8 +311,8 @@
 .cardHead {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .cardNumber {
@@ -324,11 +320,11 @@
   place-items: center;
   min-width: 26px;
   height: 26px;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: 999px;
   background: var(--main);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.85rem;
 }
 
@@ -350,7 +346,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 6px;
+  column-gap: 8px;
   padding-left: 8px;
   min-height: 12px;
   border-radius: 0 0 4px 4px;
@@ -360,18 +356,18 @@
 
 /* ミニメモは、カードのボタンの下 */
 .cardMemo {
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 /* 「解決」は、右の端 */
 .solveButton {
-  margin: 6px 8px 6px auto;
-  padding: 4px 18px;
+  margin: 8px 8px 8px auto;
+  padding: 4px 16px;
   border: 1.5px solid #fff;
   border-radius: 999px;
   background: transparent;
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.85rem;
 }
 
@@ -382,13 +378,13 @@
 
 /* 置く途中のカード */
 .draftCard {
-  padding: 14px 16px 12px;
+  padding: 16px 16px 8px;
 }
 
 .draftLabel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.85rem;
   color: #444;
 }
@@ -407,10 +403,10 @@
 
 .draftMessage {
   min-height: 1.3em;
-  margin: 6px 0;
+  margin: 8px 0;
   color: #c62828;
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .draftActions {
@@ -420,7 +416,7 @@
 }
 
 .draftActions button {
-  padding: 7px 18px;
+  padding: 8px 16px;
   border: 1.5px solid var(--main);
   border-radius: 999px;
   background: var(--main);
@@ -470,7 +466,7 @@
   border-radius: 50%;
   background: var(--main);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.85rem;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
@@ -507,7 +503,7 @@
     flex-direction: row;
     align-items: flex-start;
     gap: 72px;
-    padding: 22px 160px 40px 34px;
+    padding: 24px 160px 40px 32px;
   }
 
   .screenColumn {
@@ -524,7 +520,7 @@
     padding: 16px 8px 16px 0;
   }
 
-  /* 気づきのカードが1枚も無い時は、カードの場所まで、画面の枠を広げる。縦と横の割合を保ち、
+  /* 気づきのカードが1枚も無い時は、カードの場所まで、画面の枠を広げる（#174）。縦と横の割合を保ち、
      画面の全体が、高さ（72dvh）と元の大きさに収まる所まで。今より小さくはしない（縦長の画面は、今のまま） */
   .work[data-roomy='true'] .screenColumn {
     width: max(min(44vw, 560px), min(100%, var(--screen-width, 0px), calc(72dvh * var(--screen-ratio, 0))));

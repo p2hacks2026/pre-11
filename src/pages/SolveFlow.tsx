@@ -1,7 +1,8 @@
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { HTML_TYPE, fileTypeOf } from '../../shared/files.ts'
-import type { GithubSource } from '../../shared/github.ts'
+import { type GithubSource, isKotlinPath } from '../../shared/github.ts'
+import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { GITHUB_LOGIN_URL, GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, type Place, type Version, addVersion } from '../api/places.ts'
@@ -55,7 +56,7 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
   const stale = useRef(false)
   // 閉じた後に、読み込みが終わった時は、何もしない
   const open = useRef(true)
-  // Kotlin を確かめている途中で閉じた時に、止める
+  // 読み込みや Kotlin の確かめの途中で閉じた時に、止める
   const converting = useRef<AbortController | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
@@ -127,16 +128,22 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     setBusy(true)
     setMessage('')
     setLogin(false)
+    const controller = new AbortController()
+    converting.current = controller
     try {
-      const file = await fetchGithubFile(source)
+      // Kotlin の版は、同じフォルダか .kt の、今のコードからまとめ直す
+      const kotlin = isKotlinPath(source.path)
+      const file = kotlin ? await githubKotlinToVersionFile(source, { signal: controller.signal }) : await fetchGithubFile(source, controller.signal)
       // 前に取り込んだ版（いちばん新しい「GitHub から取り込んだ版」）と、中身が同じ時は、進まない
       const last = [...place.versions].reverse().find((version) => version.github)
       const kept = last ? await fetch(last.fileUrl) : null
       const same = kept?.ok ? sameBytes(await kept.arrayBuffer(), await file.arrayBuffer()) : false
       if (!open.current) return
       if (same) setMessage(latestMessages.unchanged)
-      else choose(file, source)
+      else choose(file, source, kotlin ? 'phone' : undefined)
     } catch (error) {
+      if (!open.current) return
+      if (error instanceof KotlinError) return setMessage(error.message)
       const failed = afterImportFailed(error instanceof GithubError ? error.reason : 'failed')
       setMessage(failed.message)
       setLogin(failed.login)

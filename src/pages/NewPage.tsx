@@ -1,7 +1,7 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
-import { type GithubSource, fileNameOfPath } from '../../shared/github.ts'
+import { type GithubSource, isKotlinPath, sourceName } from '../../shared/github.ts'
 import { GithubError } from '../api/github.ts'
 import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
@@ -15,7 +15,7 @@ import styles from './new-page.module.css'
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
 // HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせ先を入れて作ると、決まり「Discord への知らせ」で、知らせが出る。
 // Kotlin（zip か .kt）は、「場を作る」を押した時に、端末の中で HTML にまとめて送る（決まり「Kotlin の取り込み」）。
-// GitHub から選んだファイルは、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、ファイルの場所）を持って戻ってくる。
+// GitHub から選んだファイル（Kotlin はフォルダも）は、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
 // いくつも選んだ時は、全部読めてから、ファイルごとに場を作ってつなげる（github-places.ts）。
 // レビューの場の「＋」から来た時（`?from=元の場`）は、できた場が元の場とつながる（決まり「タブ」）。Discord の欄は出さず、元の場の知らせ先を使う。「戻る」は、元のレビューの場へ。
@@ -61,7 +61,7 @@ export default function NewPage() {
   useEffect(() => () => sending.current?.abort(), [])
 
   // 選んだ物が Kotlin か。Kotlin の時は、HTML の幅は選べず、スマホの幅
-  const kotlin = github.length === 0 && file !== null && isKotlinFileName(file.name)
+  const kotlin = github.length > 0 ? github.every((source) => isKotlinPath(source.path)) : file !== null && isKotlinFileName(file.name)
 
   // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す。Kotlin は、受け取れる名前が違う
   function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseNewReason) {
@@ -87,8 +87,10 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
+    // GitHub の Kotlin は、一覧で選べた物なので、中身は読んだ時に確かめる
     const chosen = github.length > 0 ? githubPlaceholder(github[0]) : file
-    const step = beforeCreate(chosen, readName() ?? '', from ? '' : discord, kotlin ? refuseKotlinReason : refuseNewReason)
+    const refuse = github.length > 0 && isKotlinPath(github[0].path) ? () => null : github.length === 0 && kotlin ? refuseKotlinReason : refuseNewReason
+    const step = beforeCreate(chosen, readName() ?? '', from ? '' : discord, refuse)
     if (step.do === 'show') {
       setMessage(step.message)
       return
@@ -194,11 +196,11 @@ export default function NewPage() {
             {github.length > 1 ? (
               <ul className={styles.names}>
                 {github.map((source) => (
-                  <li key={source.path}>{fileNameOfPath(source.path)}</li>
+                  <li key={source.path}>{sourceName(source)}</li>
                 ))}
               </ul>
             ) : github.length === 1 ? (
-              fileNameOfPath(github[0].path)
+              sourceName(github[0])
             ) : (
               file?.name
             )}

@@ -1,4 +1,4 @@
-import { listBranches, listFiles, readFile } from './github-files.ts'
+import { listBranches, listFiles, listFolder, readBlob, readFile } from './github-files.ts'
 import { listRepos } from './github-repos.ts'
 import { refuse } from './requests.ts'
 
@@ -9,6 +9,7 @@ import { refuse } from './requests.ts'
 // 3. GET /api/github/session: ログインしているかを返す（クッキーは、画面の JavaScript から読めないため）
 // 4. GET /api/github/repos: この道具を入れたリポジトリの一覧（決まり「リポジトリを選ぶ」。worker/github-repos.ts）
 // 5. GET /api/github/branches・files・file: ブランチ、ファイル、ファイルの中身（決まり「ファイルを選ぶ」。worker/github-files.ts）
+//    folder・blob は、Kotlin のプロジェクトのフォルダの中のファイルの一覧と中身
 // 鍵は GITHUB_CLIENT_ID と GITHUB_CLIENT_SECRET。手元は .dev.vars、置き場所は wrangler secret put で入れる。
 
 type GithubEnv = Env & { GITHUB_CLIENT_ID?: string; GITHUB_CLIENT_SECRET?: string }
@@ -35,6 +36,8 @@ export function routeGithub(rest: string[], request: Request, env: Env): Promise
   if (rest[0] === 'branches') return listBranches(request, env)
   if (rest[0] === 'files') return listFiles(request, env)
   if (rest[0] === 'file') return readFile(request, env)
+  if (rest[0] === 'folder') return listFolder(request, env)
+  if (rest[0] === 'blob') return readBlob(request, env)
   return refuse(404, 'not_found')
 }
 

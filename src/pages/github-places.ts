@@ -1,7 +1,9 @@
-import { HTML_TYPE, type HtmlWidth, IMAGE_HEAD_BYTES, IMAGE_TYPES, fileTypeOf, imageTypeOf } from '../../shared/files.ts'
-import { type GithubSource, fileNameOfPath } from '../../shared/github.ts'
+import { type HtmlWidth, IMAGE_HEAD_BYTES, IMAGE_TYPES, imageTypeOf } from '../../shared/files.ts'
+import { type GithubSource, isKotlinPath, sourceName } from '../../shared/github.ts'
 import { GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
+import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
+import { KotlinError } from '../kotlin/to-version.ts'
 import { afterFailed, messages, refuseReason } from './new-place.ts'
 
 // GitHub から選んだファイルで、場を作る（決まり「場の作り方」の、いくつも選んだ時）。
@@ -30,6 +32,8 @@ const reasonOf = (error: unknown) => (error instanceof CreatePlaceError || error
 
 /** GitHub のファイルの今の中身を読み、版にできる事を確かめる（Worker が断る物は、場を作り始める前に、ここで断る） */
 async function readScreen(source: GithubSource, signal: AbortSignal): Promise<GithubScreen> {
+  // Kotlin は、今の中身を読んで、HTML 1つにまとめる（決まり「Kotlin の取り込み」）。動かせない時は、KotlinError
+  if (isKotlinPath(source.path)) return { source, file: await githubKotlinToVersionFile(source, { signal }), kotlin: true }
   const file = await fetchGithubFile(source, signal)
   const refused = refuseReason(file)
   if (refused) throw new CreatePlaceError(refused === messages.tooLarge ? 'too_large' : 'unsupported_type')
@@ -53,7 +57,7 @@ export async function readGithubScreens(sources: GithubSource[], signal: AbortSi
     } catch (error) {
       const reason = reasonOf(error)
       if (sources.length === 1 || signal.aborted || reason === 'not_logged_in') throw error
-      throw new ImportError(`${fileNameOfPath(source.path)}: ${afterFailed(reason).message}`)
+      throw new ImportError(`${sourceName(source)}: ${error instanceof KotlinError ? error.message : afterFailed(reason).message}`)
     }
   }
   return screens
@@ -79,13 +83,12 @@ export async function createGithubPlaces(screens: GithubScreen[], { name, htmlWi
   for (const [index, { source, file, kotlin }] of screens.entries()) {
     const joinTo: string | null = from ?? first
     try {
-      const width = kotlin && fileTypeOf(file) === HTML_TYPE ? 'phone' : htmlWidth
-      const placeId = await createPlace(file, name, signal, width, joinTo ? '' : discord, source, joinTo)
+      const placeId = await createPlace(file, name, signal, kotlin ? 'phone' : htmlWidth, joinTo ? '' : discord, source, joinTo)
       first ??= placeId
     } catch (error) {
       if (signal.aborted) throw error
       const reason = reasonOf(error)
-      const message = `${fileNameOfPath(source.path)}: ${afterFailed(reason).message}`
+      const message = `${sourceName(source)}: ${afterFailed(reason).message}`
       if (!first) {
         // 1つ目で失敗した時は、何もできていない。ログインと知らせ先は、ファイルのせいではないので、そのまま
         if (screens.length === 1 || reason === 'not_logged_in' || reason === 'bad_discord') throw error

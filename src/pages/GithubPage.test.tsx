@@ -270,3 +270,20 @@ describe('リポジトリの一覧を読む（fetchGithubRepos）', () => {
     expect(await fetchGithubRepos()).toEqual({ repos: [], installUrl: null })
   })
 })
+
+describe('Kotlin の出方（決まり「ファイルを選ぶ」）', () => {
+  const files: GithubLoad<string[]> = { status: 'ready', value: ['/', 'android/', 'samples/Hello.kt', 'index.html'] }
+
+  it('フォルダと .kt には印が付き、画像と HTML には付かない。いちばん上のフォルダは、リポジトリの名前で出る', () => {
+    const html = render('in', sampleList, 1, { files })
+    expect(count(html, 'file')).toBe(4)
+    expect([...html.matchAll(/data-part="file-kind"[^>]*>([^<]*)</g)].map((match) => match[1])).toEqual(['Kotlin のプロジェクト', 'Kotlin のプロジェクト', 'Kotlin'])
+    expect(html).toContain('public-app（いちばん上のフォルダ）')
+  })
+
+  it('いちばん上のフォルダは、リポジトリの名前で絞り込める', () => {
+    const html = render('in', sampleList, 1, { files, fileQuery: 'public' })
+    expect(count(html, 'file')).toBe(1)
+    expect(html).toContain('value="/"')
+  })
+})

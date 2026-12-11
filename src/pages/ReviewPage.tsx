@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import guide from '../../design/guide.png'
 import { HTML_SIZES } from '../../shared/files.ts'
@@ -22,6 +22,7 @@ import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice } from './review-notices.ts'
+import { type ImageSize, roomyStyleOf } from './roomy-screen.ts'
 import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
 import { solveMessages } from './review-solve.ts'
@@ -171,8 +172,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 出ている画面のファイル。画面が出るまでは、電球を置けない（HTML は、読み直し終わるまで）
   const [readySrc, setReadySrc] = useState('')
   const ready = Boolean(latest) && readySrc === latest?.fileUrl
-  // 出ている画像の大きさ（枠を広げる時の、縦と横の割合に使う）
-  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null)
+  // 読めた画像の大きさと、その画像の URL（枠を広げる時の、縦と横の割合に使う）
+  const [imageSize, setImageSize] = useState<ImageSize | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const layer = useRef<HTMLDivElement>(null)
   // 案内役が運んでいる電球。from と to は、画面の上の px。point は、運び終えた所に出す電球の割合
@@ -365,10 +366,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     rows.splice(at === -1 ? rows.length : at, 0, { kind: 'draft', draft })
   }
 
-  // 気づきのカードが1枚も無い時（置く途中のカードも無い時）は、幅が広い画面で、画面の枠を広げる（決まり「レビューの場の並び」）
+  // 気づきのカードが1枚も無い時（置く途中のカードも無い時）は、幅が広い画面で、画面の枠を広げる（#174）
   const roomy = Boolean(place) && rows.length === 0
-  const screenSize = htmlWidth ? HTML_SIZES[htmlWidth] : imageSize
-  const roomyStyle = roomy && screenSize ? ({ '--screen-width': `${screenSize.width}px`, '--screen-ratio': screenSize.width / screenSize.height } as CSSProperties) : undefined
+  const roomyStyle = roomy ? roomyStyleOf(htmlWidth, imageSize, latest?.fileUrl) : undefined
 
   /** カード1枚（決まり「気づきのカード」）。ボタンは card-tools に、札は card-tags に、1行ずつ足す */
   function card({ notice }: BulbOnScreen) {
@@ -564,7 +564,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                       draggable={false}
                       onLoad={(event) => {
                         setReadySrc(latest.fileUrl)
-                        setImageSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+                        setImageSize({ src: latest.fileUrl, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
                       }}
                     />
                   ) : (
