@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import type { GithubSource } from '../../shared/github.ts'
 import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
+import { matchingNames, shownNames } from './github-choice.ts'
 import styles from './github-page.module.css'
 import { fromPlaceOf, newPath } from './new-place.ts'
+import { useFromRepo } from './use-from-repo.ts'
 import { type GithubLoad, useGithubLoad } from './use-github-load.ts'
 import { type GithubLogin, useGithubLogin } from './use-github-login.ts'
 import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
@@ -15,6 +17,7 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 // リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルが出る。
 // 「取り込む」を押すと、選んだファイルの出どころを持って、新しく始める画面に戻る（決まり「ファイルを選ぶ」）。
 // ファイルの中身は、ここでは読まない。場を作る時に読む（場を作る時の中身が版になる）。
+// ブランチとファイルは、文字を打って絞り込める。「＋」から来た時は、元の場のリポジトリが、初めから選ばれている（Issue #161）。
 
 /** 非公開のリポジトリを選んだ時の、確かめの文（決まり「リポジトリを選ぶ」） */
 export const PRIVATE_NOTE = 'この場の URL か合言葉を知っている人は、誰でもこの画面を見られます'
@@ -22,18 +25,32 @@ export const PRIVATE_NOTE = 'この場の URL か合言葉を知っている人�
 export const NO_REPOS = 'この道具を、リポジトリに入れてください'
 /** 選んだブランチに、取り込めるファイルが1つも無い時の文 */
 export const NO_FILES = 'このブランチには、取り込めるファイル（PNG、JPEG、HTML）がありません'
+/** 打った文字に合うブランチが無い時の文 */
+export const NO_BRANCH_MATCH = '合うブランチがありません'
+/** 打った文字に合うファイルが無い時の文 */
+export const NO_FILE_MATCH = '合うファイルがありません'
+/** この道具を入れたリポジトリがもうある時の、入れるための画面へのリンクの名前 */
+export const INSTALL_MORE = 'ほかのリポジトリにも、この道具を入れる'
 
 type Branches = { defaultBranch: string | null; branches: string[] }
 
 export default function GithubPage() {
   const navigate = useNavigate()
   // レビューの場の「＋」から来た時の、元の場（決まり「タブ」）。新しく始める画面に戻る時に、持ったまま戻る
-  const back = newPath(fromPlaceOf(useLocation().search))
+  const from = fromPlaceOf(useLocation().search)
+  const back = newPath(from)
   const login = useGithubLogin()
   const repos = useGithubRepos(login === 'in')
-  const [selectedRepoId, setSelectedRepoId] = useState<number | null>(null)
+  const [pickedRepoId, setSelectedRepoId] = useState<number | null>(null)
   const [chosenBranch, setChosenBranch] = useState<string | null>(null)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  const [branchQuery, setBranchQuery] = useState('')
+  const [fileQuery, setFileQuery] = useState('')
+
+  // 自分で選ぶまでは、「＋」の元の場のリポジトリ（一覧に無い時は、何も選ばない）
+  const fromRepo = useFromRepo(from)?.toLowerCase()
+  const rememberedRepoId = repos.status === 'ready' ? (repos.repos.find((one) => one.fullName.toLowerCase() === fromRepo)?.id ?? null) : null
+  const selectedRepoId = pickedRepoId ?? rememberedRepoId
 
   const repo = repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? null) : null
   const branches = useGithubLoad<Branches>(repo, (signal) => fetchGithubBranches(repo ?? '', signal))
@@ -54,13 +71,20 @@ export default function GithubPage() {
         setSelectedRepoId(repoId)
         setChosenBranch(null)
         setSelectedPath(null)
+        setBranchQuery('')
+        setFileQuery('')
       }}
       branches={branches}
       branch={branch}
       onSelectBranch={(name) => {
         setChosenBranch(name)
         setSelectedPath(null)
+        setFileQuery('')
       }}
+      branchQuery={branchQuery}
+      onBranchQuery={setBranchQuery}
+      fileQuery={fileQuery}
+      onFileQuery={setFileQuery}
       files={files}
       selectedPath={selectedPath}
       onSelectPath={setSelectedPath}
@@ -87,6 +111,12 @@ type ViewProps = {
   /** 選んでいるブランチ */
   branch: string | null
   onSelectBranch: (branch: string) => void
+  /** ブランチの絞り込みに打った文字 */
+  branchQuery?: string
+  onBranchQuery?: (query: string) => void
+  /** ファイルの絞り込みに打った文字 */
+  fileQuery?: string
+  onFileQuery?: (query: string) => void
   /** 選んだブランチの中の、取り込めるファイルの場所 */
   files: GithubLoad<string[]>
   /** 選んだファイルの場所 */
@@ -152,11 +182,20 @@ export function GithubView(props: ViewProps) {
 
 /** リポジトリの一覧（ログインした時だけ出る） */
 function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
+  const list = useRef<HTMLUListElement>(null)
+  // 初めから選ばれている物が、一覧の下の方にある時も見えるように、一覧の中だけを送る
+  useEffect(() => {
+    const box = list.current
+    const item = box?.querySelector('input:checked')?.closest('li')
+    if (!box || !item) return
+    const top = item.getBoundingClientRect().top - box.getBoundingClientRect().top
+    if (top < 0 || top + item.offsetHeight > box.clientHeight) box.scrollTop += top
+  }, [selectedRepoId, repos.status])
   return (
     <fieldset className={styles.group} data-part="repos">
       <legend>リポジトリ</legend>
       {repos.status === 'ready' && repos.repos.length > 0 && (
-        <ul className={styles.list}>
+        <ul className={styles.list} ref={list}>
           {repos.repos.map((repo) => (
             <li key={repo.id} data-part="repo">
               <label>
@@ -166,6 +205,12 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
             </li>
           ))}
         </ul>
+      )}
+      {/* ほかのリポジトリに入れに行く道。同じタブで移る */}
+      {repos.status === 'ready' && repos.repos.length > 0 && repos.installUrl && (
+        <a href={repos.installUrl} className={styles.more} data-part="install-more">
+          {INSTALL_MORE}
+        </a>
       )}
       {repos.status === 'ready' && repos.repos.length === 0 && (
         <div className={styles.empty}>
@@ -188,15 +233,34 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
 }
 
 /** ブランチを選ぶ所と、ファイルを選ぶ所（リポジトリを選ぶと、選べる） */
-function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPath, onSelectPath }: ViewProps) {
+function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPath, onSelectPath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
   const names = branches.status === 'ready' ? branches.value.branches : []
-  // 既定のブランチが、一覧の上限の外にある時も、選んでいる物として出す
-  const options = branch && !names.includes(branch) ? [branch, ...names] : names
+  const defaultBranch = branches.status === 'ready' ? branches.value.defaultBranch : null
+  // 既定のブランチと、選んでいるブランチが、一覧の上限の外にある時も、候補に出す
+  const outside = [...new Set([defaultBranch, branch])].filter((name): name is string => name !== null && !names.includes(name))
+  const all = [...outside, ...names]
+  // 絞り込んでも、既定のブランチと、選んでいるブランチは残す
+  const options = shownNames(all, branchQuery, [defaultBranch, branch])
+  const branchMatches = matchingNames(all, branchQuery).length
+  const paths = files.status === 'ready' ? files.value : []
+  // 選んだファイルは、絞り込んでも隠さない（何を取り込むかが、見えるように）
+  const shownPaths = shownNames(paths, fileQuery, [selectedPath])
   return (
     <>
-      <label className={styles.field}>
-        ブランチ
+      <div className={styles.field}>
+        <label htmlFor="github-branch">ブランチ</label>
+        <input
+          type="search"
+          className={styles.filter}
+          data-part="branch-filter"
+          aria-label="ブランチを絞り込む"
+          placeholder="文字を打って絞り込む"
+          value={branchQuery}
+          disabled={branches.status !== 'ready'}
+          onChange={(event) => onBranchQuery?.(event.target.value)}
+        />
         <select
+          id="github-branch"
           name="branch"
           data-part="branch"
           value={branch ?? ''}
@@ -209,7 +273,11 @@ function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPath,
             </option>
           ))}
         </select>
-      </label>
+        {/* 選ぶ欄は閉じていて中が見えないので、絞り込んだ結果を文でも出す */}
+        <p className={styles.count} role="status" data-part="branch-count">
+          {branches.status !== 'ready' || !branchQuery.trim() ? '' : branchMatches === 0 ? NO_BRANCH_MATCH : `合うブランチ: ${branchMatches}件`}
+        </p>
+      </div>
       {branches.status === 'failed' && (
         <p className={styles.note} data-part="branches-failed">
           ブランチを読めませんでした
@@ -219,16 +287,32 @@ function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPath,
       <fieldset className={styles.group} data-part="files">
         <legend>ファイル</legend>
         {files.status === 'ready' && files.value.length > 0 && (
-          <ul className={styles.list}>
-            {files.value.map((path) => (
-              <li key={path} data-part="file">
-                <label>
-                  <input type="radio" name="file" value={path} checked={path === selectedPath} onChange={() => onSelectPath(path)} />
-                  {path}
-                </label>
-              </li>
-            ))}
-          </ul>
+          <>
+            <input
+              type="search"
+              className={`${styles.filter} ${styles.fileFilter}`}
+              data-part="file-filter"
+              aria-label="ファイルを絞り込む"
+              placeholder="文字を打って絞り込む"
+              value={fileQuery}
+              onChange={(event) => onFileQuery?.(event.target.value)}
+            />
+            {matchingNames(paths, fileQuery).length === 0 && (
+              <p className={styles.count} role="status" data-part="no-file-match">
+                {NO_FILE_MATCH}
+              </p>
+            )}
+            <ul className={styles.list}>
+              {shownPaths.map((path) => (
+                <li key={path} data-part="file">
+                  <label>
+                    <input type="radio" name="file" value={path} checked={path === selectedPath} onChange={() => onSelectPath(path)} />
+                    {path}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         {files.status === 'ready' && files.value.length === 0 && (
           <p className={styles.empty} data-part="no-files">
