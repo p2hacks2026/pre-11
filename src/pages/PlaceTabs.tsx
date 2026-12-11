@@ -33,8 +33,8 @@ export default function PlaceTabs({ tabs, placeId, fileName = '' }: Props) {
             <span className={styles.name} data-part="tab-name">
               {tab.fileName}
             </span>
-            <span className={styles.count} data-part="tab-count" aria-label={`解決していない気づき ${tab.open}`}>
-              {tab.open}
+            <span className={styles.count} data-part="tab-count" aria-label={`解決していない気づき ${tab.open} 件`}>
+              {`${tab.open} 件`}
             </span>
           </Link>
         )

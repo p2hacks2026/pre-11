@@ -58,7 +58,7 @@ describe('レビューの場のタブ（決まり「タブ」）', () => {
 
   it('気づきを2つ置いた場のタブに 2 と出て、1つを解決にすると 1 と出る（今の場の数は、手元の数）', () => {
     const tabs = [{ placeId: a, fileName: 'a.png', open: 0 }]
-    const countOf = (html: string) => /data-part="tab-count"[^>]*>(\d+)</.exec(tabsPart(html))?.[1]
+    const countOf = (html: string) => /data-part="tab-count"[^>]*>(\d+) 件</.exec(tabsPart(html))?.[1]
     expect(countOf(view(place(a, [notice(1), notice(2)], tabs)))).toBe('2')
     expect(countOf(view(place(a, [notice(1), notice(2, true)], tabs)))).toBe('1')
   })
