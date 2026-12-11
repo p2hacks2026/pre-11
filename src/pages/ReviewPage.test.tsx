@@ -70,6 +70,12 @@ describe('画面「レビューの場」の置き場所', () => {
     expect(html).toContain('/review/abc123</dd>')
   })
 
+  it('「電球」と「線」の切り替えが出て、どちらも出る状態で始まる（決まり「電球と線の表示」）', () => {
+    expect(html).toMatch(/<button\b[^>]*data-part="toggle-bulbs"[^>]*aria-pressed="true"/)
+    expect(html).toMatch(/<button\b[^>]*data-part="toggle-links"[^>]*aria-pressed="true"/)
+    expect(bulbsOf(html).length).toBeGreaterThan(0)
+  })
+
   it('7版で無くなった物（版が並ぶ面、版の見出し、描くと触る、ペン、1つ戻す、ミニスペース、光る線、「直す!」、「直した画面を足す」「最新を取り込む」、付いてこなかった気づき）は、出ない', () => {
     for (const text of ['描く', '1つ戻す', 'ペンの', '気づきとして置く', '直した画面を足す', '最新を取り込む', '直す!', '付いてこなかった', '版 1', '「!」を足す']) {
       expect(html, text).not.toContain(text)
