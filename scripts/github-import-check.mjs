@@ -1,0 +1,156 @@
+// GitHub から取り込んで、場を作る・版を足す道を、Workers の中で動かして確かめる。
+// 使い方: node scripts/github-import-check.mjs
+// 流れの扱い（FixedLengthStream と DigestStream）は Workers にしか無いので、テスト（Node）では通らない道があるため。
+// 手元の D1・R2 には混ざらず（一時の置き場所）、GitHub にもつながない。
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { unstable_dev } from 'wrangler'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const temp = mkdtempSync(join(tmpdir(), 'github-import-check-'))
+const config = join(temp, 'wrangler.json')
+const worker = join(root, 'scripts/github-import-check-worker.mjs')
+writeFileSync(
+  config,
+  JSON.stringify({
+    name: 'github-import-check',
+    main: worker,
+    compatibility_date: /"compatibility_date":\s*"([^"]+)"/.exec(readFileSync(join(root, 'wrangler.jsonc'), 'utf8'))[1],
+    d1_databases: [{ binding: 'DB', database_name: 'check', database_id: 'check', migrations_dir: join(root, 'migrations') }],
+    r2_buckets: [{ binding: 'FILES', bucket_name: 'check' }],
+  }),
+)
+
+const bytes = (text) => new TextEncoder().encode(text)
+const gitSha = (body) => createHash('sha1').update(`blob ${body.byteLength}\0`).update(body).digest('hex')
+const html = (mark, size = 2000) => bytes(`<!doctype html><meta charset="utf-8"><p>${mark}</p><!--${'あ'.repeat(Math.ceil(size / 3))}-->`)
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Uint8Array(200_000).map((_, i) => i % 251)])
+const layout = bytes(JSON.stringify({ width: 375, height: 812, parts: [{ tag: 'p', text: 'x', x: 0, y: 0, w: 10, h: 10 }] }))
+
+let base = ''
+let failed = 0
+
+/** 画面のファイルを送る。github を付けると、GitHub から取り込んだ物として送る（sha と size は、偽物の GitHub の答え） */
+async function send(path, file, { type = 'text/html', map = false, github = null, headers = {} } = {}) {
+  const name = type === 'text/html' ? 'index.html' : 'top.png'
+  const response = await fetch(`${base}${path}`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(30_000),
+    headers: {
+      'Content-Type': type,
+      'X-File-Name': name,
+      'X-Name': 'check',
+      ...(type === 'text/html' ? { 'X-Html-Width': 'phone' } : {}),
+      ...(map ? { 'X-Layout-Length': String(layout.byteLength) } : {}),
+      ...(github
+        ? {
+            Cookie: 'github_login=check',
+            'X-Github-Repo': 'me%2Fapp',
+            'X-Github-Branch': 'main',
+            'X-Github-Path': name,
+            'X-Check-Github': JSON.stringify({ size: file.byteLength, sha: gitSha(file), ...github }),
+          }
+        : {}),
+      ...headers,
+    },
+    body: map ? new Blob([layout, file]) : file,
+  })
+  return { status: response.status, body: await response.json() }
+}
+
+async function check(label, run) {
+  try {
+    await run()
+    console.log(`OK   ${label}`)
+  } catch (error) {
+    failed += 1
+    console.log(`NG   ${label}: ${error.name === 'TimeoutError' ? '返事が返らない' : error.message}`)
+  }
+}
+
+function expect(result, status, error) {
+  if (result.status !== status || (error && result.body.error !== error)) throw new Error(`${result.status} ${JSON.stringify(result.body)}`)
+  return result.body
+}
+
+/** 置いたファイルが、送った物と同じ中身か */
+async function same(placeId, number, file) {
+  const response = await fetch(`${base}/api/places/${placeId}/versions/${number}/file`, { signal: AbortSignal.timeout(30_000) })
+  if (!Buffer.from(await response.arrayBuffer()).equals(Buffer.from(file))) throw new Error('置いた中身が違う')
+}
+
+/** 場を作って、置いた中身まで確かめる */
+async function create(file, options) {
+  const { placeId } = expect(await send('/api/places', file, options), 201)
+  await same(placeId, 1, file)
+  return placeId
+}
+
+/** 場に気づきを1つ置いて、版を足す（解決にする）時に要るヘッダーを返す */
+async function withNotice(placeId) {
+  const response = await fetch(`${base}/api/places/${placeId}/notices`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(30_000),
+    headers: { 'Content-Type': 'application/json', 'X-Name': 'check' },
+    body: JSON.stringify({ lines: [{ color: '#000000', width: 4, points: [[1, 1], [1, 1]] }], word: '', versionNumber: 1 }),
+  })
+  if (!response.ok) throw new Error(`気づきを置けない: ${response.status}`)
+  return { 'X-Solve': '1', 'X-Base-Version': '1' }
+}
+
+let dev
+try {
+  const migrate = spawnSync(process.execPath, [join(root, 'node_modules/wrangler/bin/wrangler.js'), 'd1', 'migrations', 'apply', 'check', '--local', '--persist-to', temp, '--config', config], {
+    encoding: 'utf8',
+    env: { ...process.env, CI: 'true' },
+  })
+  if (migrate.status !== 0) throw new Error(`表を作れない\n${migrate.stdout}${migrate.stderr}`)
+  dev = await unstable_dev(worker, { config, persistTo: temp, local: true, logLevel: 'error', experimental: { disableExperimentalWarning: true } })
+  base = `http://${dev.address}:${dev.port}`
+
+  const github = {}
+  let placeId = ''
+  await check('GitHub の HTML（地図つき）で場を作る', async () => {
+    placeId = await create(html('1つ目'), { map: true, github })
+  })
+  await check('GitHub の大きい HTML（地図つき、8MB）で場を作る', () => create(html('大きい', 8_000_000), { map: true, github }))
+  await check('SHA-256 のリポジトリの HTML（地図つき）で場を作る', () => {
+    const file = html('256')
+    const sha = createHash('sha256').update(`blob ${file.byteLength}\0`).update(file).digest('hex')
+    return create(file, { map: true, github: { sha } })
+  })
+  await check('GitHub の HTML（地図なし）で場を作る', () => create(html('地図なし'), { github }))
+  await check('GitHub の画像で場を作る', () => create(png, { type: 'image/png', github }))
+  await check('端末の HTML（地図つき）で場を作る', () => create(html('端末'), { map: true }))
+  await check('端末の画像で場を作る', () => create(png, { type: 'image/png' }))
+  await check('中身が GitHub と違う HTML（地図つき）は、409 と github_changed', async () => {
+    expect(await send('/api/places', html('違う'), { map: true, github: { sha: '0'.repeat(40) } }), 409, 'github_changed')
+  })
+  await check('中身が GitHub と違う画像は、409 と github_changed', async () => {
+    expect(await send('/api/places', png, { type: 'image/png', github: { sha: '0'.repeat(40) } }), 409, 'github_changed')
+  })
+  await check('最新を取り込む: 中身が違うと 409、合うと版が増える（HTML、地図つき）', async () => {
+    if (!placeId) throw new Error('1つ目の場ができていない')
+    const headers = await withNotice(placeId)
+    const next = html('2つ目')
+    expect(await send(`/api/places/${placeId}/versions`, next, { map: true, github: { sha: '0'.repeat(40) }, headers }), 409, 'github_changed')
+    expect(await send(`/api/places/${placeId}/versions`, next, { map: true, github, headers }), 201)
+    await same(placeId, 2, next)
+  })
+} catch (error) {
+  failed += 1
+  console.error(error)
+} finally {
+  await dev?.stop()
+  try {
+    rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  } catch {
+    // 一時のフォルダが消せなくても、確かめの結果は変わらない
+  }
+}
+console.log(failed ? `${failed} 件がだめ` : '全部 OK')
+process.exit(failed ? 1 : 0)

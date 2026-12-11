@@ -167,39 +167,51 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
 
 /**
  * 送られたファイルの中身が、GitHub の側のファイル（sha）と同じかを、R2 へ流しながら確かめる。
- * upload.body を2つに分け、片方は R2 へ（呼ぶ側が置く）、もう片方で印を測る。返す約束は、同じ時に true。
- * 溜めずに測るので、大きいファイルでも Worker の記憶を使い切らない
+ * upload.body を、通った分の印を測る流れに入れ替える（呼ぶ側が R2 へ置く）。返す約束は、全部が通った後に、同じ時に true。
+ * 溜めずに測るので、大きいファイルでも Worker の記憶を使い切らない。
+ * Workers では、流れを tee() で2つに分けない。部品の地図を外した後の流れ（JS で作った流れ）を分けると、R2 に置く所が終わらない
  */
 export function matchSource(upload: { body: ReadableStream<Uint8Array>; size: number }, source: CheckedSource, fixLength: (stream: ReadableStream<Uint8Array>, length: number) => ReadableStream): Promise<boolean> {
-  const [toStore, toHash] = upload.body.tee()
-  upload.body = fixLength(toStore, upload.size)
-  return blobShaOfStream(toHash, upload.size, source.sha.length).then(
-    (sha) => sha === source.sha,
+  const Digest = (crypto as { DigestStream?: typeof DigestStream }).DigestStream
+  if (!Digest) {
+    // テスト（Node）には DigestStream が無いので、2つに分けて、片方を読み切ってから測る
+    const [toStore, toHash] = upload.body.tee()
+    upload.body = fixLength(toStore, upload.size)
+    return blobShaOfStream(toHash, upload.size, source.sha.length).then(
+      (sha) => sha === source.sha,
+      () => false,
+    )
+  }
+  const hasher = new Digest(algorithmOf(source.sha.length))
+  const writer = hasher.getWriter()
+  // 書けなかった時は、hasher.digest が失敗するので、下でまとめて受ける
+  writer.write(blobHead(upload.size)).catch(() => {})
+  const measure = new TransformStream<Uint8Array, Uint8Array>({
+    async transform(chunk, controller) {
+      await writer.write(chunk)
+      controller.enqueue(chunk)
+    },
+    flush: () => writer.close(),
+  })
+  upload.body = fixLength(upload.body.pipeThrough(measure), upload.size)
+  return hasher.digest.then(
+    (digest) => hex(digest) === source.sha,
     () => false,
   )
 }
 
-/** git がファイルの中身に付ける印（"blob <大きさ>\0" と中身の、SHA-1。SHA-256 のリポジトリは 64 桁） */
+/** git の印の付け方。SHA-256 のリポジトリは 64 桁 */
+const algorithmOf = (length: number) => (length === 64 ? 'SHA-256' : 'SHA-1')
+/** git が、中身の前に付けて測る物 */
+const blobHead = (size: number) => new TextEncoder().encode(`blob ${size}\0`)
+const hex = (digest: ArrayBuffer) => [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+
+/** git がファイルの中身に付ける印（"blob <大きさ>\0" と中身の、SHA-1 か SHA-256）。流れを読み切ってから測る（テストで使う） */
 export async function blobShaOfStream(stream: ReadableStream<Uint8Array>, size: number, length: number): Promise<string> {
-  const algorithm = length === 64 ? 'SHA-256' : 'SHA-1'
-  const head = new TextEncoder().encode(`blob ${size}\0`)
-  const Digest = (crypto as { DigestStream?: typeof DigestStream }).DigestStream
-  let digest: ArrayBuffer
-  if (Digest) {
-    // Workers では、流しながら測る
-    const hasher = new Digest(algorithm)
-    const writer = hasher.getWriter()
-    await writer.write(head)
-    writer.releaseLock()
-    await stream.pipeTo(hasher)
-    digest = await hasher.digest
-  } else {
-    // テスト（Node）では、読み切ってから測る
-    const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
-    const all = new Uint8Array(head.byteLength + bytes.byteLength)
-    all.set(head)
-    all.set(bytes, head.byteLength)
-    digest = await crypto.subtle.digest(algorithm, all)
-  }
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  const head = blobHead(size)
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
+  const all = new Uint8Array(head.byteLength + bytes.byteLength)
+  all.set(head)
+  all.set(bytes, head.byteLength)
+  return hex(await crypto.subtle.digest(algorithmOf(length), all))
 }
