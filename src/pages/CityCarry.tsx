@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react'
-import guide from '../../design/guide.png'
+import carryOn from '../../design/guide-carry-on.png'
 import Bulb from './Bulb.tsx'
+import { reducedMotion } from './motion.ts'
 import styles from './night-city.module.css'
 
 // 解決した後、案内役が、解決した電球を集めて、夜の街へ運ぶ（決まり「解決した後」「案内役」）。着いたら onDone（窓が灯る）。
 
 /** 集めて運び終えるまでの長さ */
 const CARRY_MS = 2000
+/** 電球を抱えた絵（design/guide-carry-on.png）の出す大きさ */
+const GUIDE_SIZE = 96
+/** 絵の中の、抱えた電球の真ん中（絵の中心からの px。絵の電球を、運ぶ電球の上に重ねる） */
+const GUIDE_BULB = { x: -24, y: 13 }
 /** 集め終わるまでの割合 */
 const GATHERED = 0.45
 
@@ -20,7 +25,13 @@ export default function CityCarry({ bulbs, onDone }: { bulbs: CarriedBulb[]; onD
   useEffect(() => {
     done.current = onDone
   })
+  // 動きを減らす設定の時は、運ばずに、すぐ窓が灯る（決まり「案内役」）
+  const reduced = reducedMotion()
   useEffect(() => {
+    if (reduced) {
+      done.current()
+      return
+    }
     const guideElement = guideBox.current
     const windows = bulbs.map((bulb) => document.querySelector(`[data-part="city-dark"][data-waiting="${bulb.number}"]`))
     if (!guideElement || typeof guideElement.animate !== 'function' || windows.every((one) => !one)) {
@@ -39,7 +50,7 @@ export default function CityCarry({ bulbs, onDone }: { bulbs: CarriedBulb[]; onD
       return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : from[index]
     })
     const at = ({ x, y }: { x: number; y: number }) => `translate(${x}px, ${y}px) translate(-50%, -50%)`
-    const beside = ({ x, y }: { x: number; y: number }) => ({ x: x + 30, y: y + 12 })
+    const beside = ({ x, y }: { x: number; y: number }) => ({ x: x - GUIDE_BULB.x, y: y - GUIDE_BULB.y })
     const timing = { duration: CARRY_MS, easing: 'ease-in-out', fill: 'forwards' } as const
     // 案内役は、電球を順に回ってから、夜の街へ
     const animations = [
@@ -74,7 +85,8 @@ export default function CityCarry({ bulbs, onDone }: { bulbs: CarriedBulb[]; onD
       live = false
       for (const animation of animations) animation.cancel()
     }
-  }, [bulbs])
+  }, [bulbs, reduced])
+  if (reduced) return null
   return (
     <div aria-hidden="true" data-part="city-carry">
       {bulbs.map((bulb, index) => (
@@ -90,7 +102,7 @@ export default function CityCarry({ bulbs, onDone }: { bulbs: CarriedBulb[]; onD
         </div>
       ))}
       <div ref={guideBox} className={styles.guide} style={{ transform: `translate(${bulbs[0]?.x ?? 0}px, ${bulbs[0]?.y ?? 0}px)` }}>
-        <img src={guide} alt="" width={56} height={56} />
+        <img src={carryOn} alt="" width={GUIDE_SIZE} height={GUIDE_SIZE} />
       </div>
     </div>
   )
