@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitHub から選ぶ</title>
+<style>
+._stage_1kl8f_3 { --night: #343857; --paper: #efe9dc; --blue: #6268ce; position: fixed; inset: 0px; overflow-y: auto; display: flex; flex-direction: column; box-sizing: border-box; background: linear-gradient(180deg, var(--night) 0%, #474b86 60%, #5a7fd6 100%); font-family: system-ui, sans-serif; color: var(--night); }
+._stage_1kl8f_3 *, ._stage_1kl8f_3 ::before, ._stage_1kl8f_3 ::after { box-sizing: border-box; }
+._bar_1kl8f_27 { flex: 0 0 auto; height: 56px; background: var(--blue); }
+._sky_1kl8f_34 { flex: 1 1 auto; display: grid; grid-template-columns: 1fr minmax(0px, 520px) minmax(96px, 1fr); align-items: center; column-gap: 24px; padding: 32px 16px; }
+._bubble_1kl8f_43 { position: relative; grid-column: 2; display: flex; flex-direction: column; gap: 14px; min-width: 0px; padding: 28px 24px; border-radius: 24px; background: var(--paper); box-shadow: rgba(0, 0, 0, 0.25) 0px 8px 24px; }
+._bubble_1kl8f_43::after { content: ""; position: absolute; top: 40%; right: -22px; border-width: 10px 0px 10px 24px; border-style: solid; border-color: transparent transparent transparent var(--paper); }
+._guide_1kl8f_67 { grid-column: 3; justify-self: start; width: min(160px, 100%); height: auto; }
+@media (width < 760px) {
+  ._sky_1kl8f_34 { grid-template-columns: minmax(0px, 1fr); align-content: start; row-gap: 12px; padding: 20px 16px; }
+  ._guide_1kl8f_67 { grid-area: 1 / 1; justify-self: end; width: 72px; }
+  ._bubble_1kl8f_43 { grid-area: 2 / 1; padding: 22px 16px; }
+  ._bubble_1kl8f_43::after { top: -20px; right: 32px; border-width: 0px 10px 22px; border-color: transparent transparent var(--paper) transparent; }
+}
+._page_1kpm1_3 { margin: 0px; }
+._page_1kpm1_3 button, ._linkButton_1kpm1_8 { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 2px solid rgb(98, 104, 206); border-radius: 8px; background: rgb(98, 104, 206); color: rgb(255, 255, 255); font-style: inherit; font-variant: inherit; font-stretch: inherit; font-size: inherit; line-height: inherit; font-family: inherit; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+._page_1kpm1_3 button:disabled { opacity: 0.5; cursor: default; }
+._login_1kpm1_29 { align-self: center; width: min(100%, 320px); }
+._group_1kpm1_35 { min-width: 0px; margin: 0px; padding: 0px; border: 0px; }
+._group_1kpm1_35 legend { width: 100%; padding: 6px 12px; border-radius: 8px 8px 0px 0px; background: rgb(98, 104, 206); color: rgb(255, 255, 255); font-size: 0.9rem; font-weight: 600; }
+._list_1kpm1_52 { max-height: 168px; margin: 0px; padding: 0px 12px; overflow-y: auto; border-width: 0px 1px 1px; border-style: none solid solid; border-color: currentcolor rgb(201, 194, 179) rgb(201, 194, 179); border-image: none; border-radius: 0px 0px 8px 8px; background: rgb(255, 255, 255); list-style: none; }
+._list_1kpm1_52 li + li { border-top: 1px solid rgb(98, 104, 206); }
+._list_1kpm1_52 label { display: flex; gap: 8px; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+._field_1kpm1_76 { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+._field_1kpm1_76 select { min-height: 44px; padding: 8px; border: 1px solid rgb(52, 56, 87); border-radius: 8px; background: rgb(255, 255, 255); font-style: inherit; font-variant: inherit; font-weight: inherit; font-stretch: inherit; line-height: inherit; font-family: inherit; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; font-size: 1rem; }
+._note_1kpm1_93 { min-height: 1.5em; margin: 0px; font-weight: 600; }
+._actions_1kpm1_100 { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 12px; }
+._page_1kpm1_3 ._close_1kpm1_107 { background: transparent; color: rgb(52, 56, 87); }
+._empty_1kpm1_113 { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin: 0px; padding: 12px; border-width: 0px 1px 1px; border-style: none solid solid; border-color: currentcolor rgb(201, 194, 179) rgb(201, 194, 179); border-image: none; border-radius: 0px 0px 8px 8px; background: rgb(255, 255, 255); }
+._empty_1kpm1_113 p { margin: 0px; }
+@media not ((min-width: 900px) and (orientation: landscape)) { [data-part="bulb-links"] { display: none; } }
+</style>
+</head>
+<body>
+    <div id="root"><main data-screen="github" class="_page_1kpm1_3"><div class="_stage_1kl8f_3"><div class="_bar_1kl8f_27"></div><div class="_sky_1kl8f_34"><section class="_bubble_1kl8f_43" aria-label="GitHub から選ぶ"><a href="/api/github/login" class="_linkButton_1kpm1_8 _login_1kpm1_29" data-part="login">GitHub でログイン</a><p class="_note_1kpm1_93" role="status" data-part="private-note"></p><section class="_actions_1kpm1_100" aria-label="取り込む・閉じる"><button type="button" data-part="import" disabled="">取り込む</button><a class="_linkButton_1kpm1_8 _close_1kpm1_107" data-part="close" href="new.html" data-discover="true">閉じる</a></section></section><img class="_guide_1kl8f_67" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAEuklEQVR4nO3cTY7bRhgGYZ7J65zHZ/Dah8x1JoDtCRLDM6LEbn5/TwHv2myyShQEeI4DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIC2fPv2/W3Fos8BfMgqycWBEkQLLwjcSrTQgsDtREsrBtxOtJxiQAg7JXv7++uSCQHLySh6ZBjRzwM3UVn4O4KIfj7YREfhdwYR/bywiGnSr44h+vnhRYgvhLGQfk8M0c8VDyC+EMZC/HtDiH7e+AXxhTAW8otgLMTPFUK0D2MgvhDGQn4RjIX4eSaCmyF/vongJsifdyLYDPnzTwSbIH6tiWAh5K85ESyA/LUngguQv8dE8ALk7zURPAH5e04EJyF/3wngAT79e89b4BPIP2Mi+APknzUR/Ab5500AvyD/3I2PwFef2Rv/VYj8NjYA8tvYCMhvoyMQgI0NgPw2OgIB2NgAyG+P1joC8tuZtQzAp7+dXcu3APntmbUKwKe/PbtWbwHy2ysTgI1eiwB8/bFX1+JrEPntykoH4NPfrq70W6C6/F++/PW/RV/P1PMIIFiUquJ0OU/JAKp+/XkkSxVpOp2n5NegzvJXkKbbeQSQTJbs0nQ7jwAIM/o8pQKYIn9Wabqdp1wEAnAeAQjAeQSQP4CrsmSTptt5ygVQ7ff/bsJ0O8+ZAFJFUEn+jsJ0O8/ZCKK9/xcBOI8ABOA8AhCA8whAAM4zJ4BqvwB1FKbbec4GkCKCavKvkib6+ruf52wE0f4LIMm6nUcAhBl9HgEklib6uqecRwCEGX0eASSUJvp6p51HAImkib7OqecRQAJpoq9v+nkEECRO9PU4z88JwEZPADZ6ArDRE4CNngBs9ARgoycAG71yAYjAVu0zx6L9/4EAbOdSy38IwDZPADZ6ArDRE4CNXtkARGBXl/4XoHcEYDtWQv5DALZpArDRE4CNXpkADhHY4pWS/xCALZ4AEqzyfySvfO1vnQKoHEHVv6ZQ9brfV+b3/9/pGkAVoapd70crKf8xIICsYlW5zrEBVI0g+19Yy359K+UvEcDR7C2Q8Q/NZrymOwKI9vo0094CuySM+nczyl8qgGPwWyDTou/bygCifX6aTgFUjCD6fgmg2degShFE36fV8pcM4Gj4FqgQQfT92RFAtMcv0/EtkDmC6PuyQ/7SARxN3wIZI4i+H7sCiPb3Ml3fAllCiD7/TvlbBHAMiCAihOjzkv8JJgRwRwzR5xLABaZFcDWK6Osl/2KmB2DDAzhEYJPlf0cENlb+40EAIui/R88/2s9bEMDcjZf/HRHMG/n/g69Cs+arzx8QwYyR/xNE0HvkP4EA+o78J/AW6Dmf/k8ggl4j/wuIoMfIfwER1B75FyCCmiP/QkRQa+TfwKObKoT4nXlG0R6VRgR5R/6bEEG+kf9mRJBn5A/izI0XQqz45N+MCMgPIRAf5yMQwj7xyR+MCMgPIRAfz0UghNfEJ38BhED88Tz7cKfE8Op9iX6eeBEhEB8XQqgcw5UzRz8vbOKKFNmDWHG26OeDm1ghS3QQK88Q/TwQxEqJdoWx8xqj7z+SsFOyjIu+30hMtJykRxqipSU9UhEtNOGRCsIDH0ByAAAAAAAAAAAAAADu5h8uOxoui+FmAgAAAABJRU5ErkJggg=="></div></div></main></div>
+    
+  
+
+</body>
+</html>
