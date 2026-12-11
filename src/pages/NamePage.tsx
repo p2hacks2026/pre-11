@@ -13,6 +13,9 @@ const destination = (state: unknown): string => {
   return '/'
 }
 
+// 開こうとした画面に、持って戻る物（新しく始める画面が、選んだ物を back に入れて渡す）
+const carried = (state: unknown): unknown => (state as { back?: unknown } | null)?.back ?? null
+
 // 画面「名前を入れる」。並びと見た目は、仮。
 // 決まり「名前を入れる」: 空の時は進まず断る。20文字まで。入れた名前は、端末が覚える。
 export default function NamePage() {
@@ -29,7 +32,7 @@ export default function NamePage() {
       return
     }
     saveName(checked.name)
-    navigate(destination(location.state), { replace: true })
+    navigate(destination(location.state), { replace: true, state: carried(location.state) })
   }
 
   return (
