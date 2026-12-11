@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { openPlace } from '../api/places.ts'
+import Bulb from './Bulb.tsx'
 import { afterFind, beforeOpen, openMessages } from './home-open.ts'
 import styles from './home-page.module.css'
 
@@ -39,6 +40,16 @@ export default function HomePage() {
   return (
     <main data-screen="home" className={styles.page}>
       <title>はじめ</title>
+
+      <header className={styles.heading}>
+        <h1 className={styles.name} data-part="app-name">
+          <Bulb lit={false} size={26} />
+          びっくりレビュー
+        </h1>
+        <p className={styles.tagline} data-part="tagline">
+          画面に電球を置いて、気づいた所を仲間と伝え合う
+        </p>
+      </header>
 
       <Link to="/new" className={styles.linkButton} data-part="start-new">
         新しく始める

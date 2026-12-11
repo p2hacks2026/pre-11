@@ -21,6 +21,13 @@ describe('画面「はじめ」', () => {
     expect(html).toMatch(/<button[^>]*>途中の場を開く<\/button>/)
   })
 
+  it('道具の名前と一行の説明が、ボタンより上に出る', () => {
+    expect(html).toMatch(/<h1[^>]*data-part="app-name"[^>]*>.*びっくりレビュー<\/h1>/)
+    const tagline = html.indexOf('画面に電球を置いて、気づいた所を仲間と伝え合う')
+    expect(tagline).toBeGreaterThan(html.indexOf('びっくりレビュー</h1>'))
+    expect(tagline).toBeLessThan(html.indexOf('data-part="start-new"'))
+  })
+
   it('「新しく始める」を押すと、新しく始めるへ移る', () => {
     expect(html).toMatch(/<a[^>]*href="\/new"[^>]*>新しく始める<\/a>/)
   })
