@@ -65,7 +65,23 @@ export function frameShim(start) {
   try {
     void document.cookie
   } catch {
-    Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => {} })
+    const jar = new Map()
+    Object.defineProperty(document, 'cookie', {
+      configurable: true,
+      get: () => [...jar].map(([name, value]) => (name ? `${name}=${value}` : value)).join('; '),
+      set: (text) => {
+        const [pair, ...options] = String(text).split(';')
+        const equals = pair.indexOf('=')
+        const name = pair.slice(0, Math.max(equals, 0)).trim()
+        const gone = options.some((option) => {
+          const [key, value = ''] = option.split('=')
+          const word = key.trim().toLowerCase()
+          return (word === 'max-age' && Number(value) <= 0) || (word === 'expires' && Date.parse(value) <= Date.now())
+        })
+        if (gone) jar.delete(name)
+        else jar.set(name, pair.slice(equals + 1).trim())
+      },
+    })
   }
   if (!start) return
 
@@ -177,10 +193,20 @@ const attributesOf = (text) =>
     [...text.matchAll(/([^\s"'=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)].map((m) => [m[1].toLowerCase(), m[2] ?? m[3] ?? m[4] ?? '']),
   )
 
+const quoted = (value) => `"${value.replaceAll('"', '&quot;')}"`
+
 const tagOf = (name, attributes) =>
   `<${name}${Object.entries(attributes)
-    .map(([key, value]) => ` ${key}="${value.replaceAll('"', '&quot;')}"`)
+    .map(([key, value]) => ` ${key}=${quoted(value)}`)
     .join('')}>`
+
+/** 属性の値だけを書き換える。名前の大文字や、終わりの / は、もとのまま */
+const rewriteAttributes = (text, change) =>
+  text.replaceAll(/([^\s"'=/>]+)(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g, (all, key, equals, double, single, bare) => {
+    const value = double ?? single ?? bare
+    const to = change(key.toLowerCase(), value)
+    return to === value ? all : `${key}${equals}${quoted(to)}`
+  })
 
 const escapePattern = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -201,7 +227,8 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
   const read = (file) => readFileSync(join(buildDir, file), 'utf8')
   const external = new Set()
   const sprites = new Set()
-  const used = new Set()
+  /** 中に入れた script のファイル */
+  const embedded = new Set()
 
   const dataUrl = (file) => `data:${TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream'};base64,${readFileSync(join(buildDir, file)).toString('base64')}`
   // <symbol> を持つ SVG（絵の寄せ集め）は、data: では <use> から読めないので、HTML の中に置いて # だけで指す
@@ -223,7 +250,6 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
   const inlineRef = (ref, from) => {
     const found = find(ref, from)
     if (!found) return ref
-    used.add(found.file)
     if (found.hash && isSprite(found.file)) {
       sprites.add(found.file)
       return found.hash
@@ -231,14 +257,20 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
     return dataUrl(found.file) + found.hash
   }
 
-  const inlineCss = (css, from = '') => {
-    for (const m of css.matchAll(/@import\s+(?:url\()?\s*["']?((?:https?:)?\/\/[^"')\s]+)/g)) external.add(m[1])
-    return css
-      .replaceAll(/url\(\s*(["']?)(.*?)\1\s*\)/g, (all, _quote, ref) => {
-        const to = inlineRef(ref, from)
-        return to === ref ? all : `url("${to}")`
-      })
-      .replaceAll(/<\/(style)/gi, '<\\/$1')
+  const inlineUrls = (css, from) =>
+    css.replaceAll(/url\(\s*(["']?)(.*?)\1\s*\)/g, (all, _quote, ref) => {
+      const to = inlineRef(ref, from)
+      return to === ref ? all : `url("${to}")`
+    })
+  const inlineCss = (css, from = '', parents = []) => {
+    // @import した CSS は、その中の物も入れてから、data: にする（後ろに付く条件は、そのまま残る）
+    const imported = css.replaceAll(/@import\s+(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])(.*?)\3)/g, (all, _q, inUrl, _p, plain) => {
+      const found = find(inUrl ?? plain, from)
+      if (!found || parents.includes(found.file)) return all
+      const inner = inlineCss(read(found.file), posix.dirname(found.file), [...parents, found.file])
+      return `@import url("data:text/css;charset=utf-8;base64,${Buffer.from(inner).toString('base64')}")`
+    })
+    return inlineUrls(imported, from).replaceAll(/<\/(style)/gi, '<\\/$1')
   }
 
   /** JS の中の書き方（"/logo.png" など）と、組み立てた物の中のファイルの対応 */
@@ -256,7 +288,6 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
     if (!namePattern) return code
     return code.replace(namePattern, (ref, name, offset, whole) => {
       const file = names.get(name)
-      used.add(file)
       if (whole[offset + ref.length] === '#' && isSprite(file)) {
         sprites.add(file)
         return ''
@@ -268,11 +299,17 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
   const closed = (code) => code.replaceAll(/<\/(script)/gi, '<\\/$1').replaceAll('<!--', '\\x3C!--')
 
   const later = []
-  const token = /<!--[\s\S]*?-->|<(script|style)\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/\1\s*>|<(link|img|source|video|audio)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi
+  // コメントと、script・style（中身ごと）と、ほかのタグ。コメントや script の中の文字は、タグと数えない
+  const token = /<!--[\s\S]*?-->|<(script|style)\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/\1\s*>|<(\/body|!doctype|[a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi
   let source = read('index.html')
-  const head = /<meta\b[^>]*charset[^>]*>/i.exec(source) ?? /<head\b[^>]*>/i.exec(source) ?? /<html\b[^>]*>/i.exec(source) ?? /<!doctype[^>]*>/i.exec(source)
-  const at = head ? head.index + head[0].length : 0
-  const end = [...source.matchAll(/<\/body\s*>/gi)].at(-1)?.index ?? source.length
+  const after = {}
+  let end = source.length
+  for (const m of source.matchAll(token)) {
+    const name = m[4]?.toLowerCase()
+    if (name === '/body') end = m.index
+    else if (name && (name !== 'meta' || /charset/i.test(m[5]))) after[name] ??= m.index + m[0].length
+  }
+  const at = after.meta ?? after.head ?? after.html ?? after['!doctype'] ?? 0
   source = `${source.slice(0, at)}${SHIM_HERE}${source.slice(at, end)}${TAIL_HERE}${source.slice(end)}`
   let html = source.replace(token, (all, block, blockAttributes, body, single, singleAttributes) => {
     if (block?.toLowerCase() === 'style') return `<style${blockAttributes}>${inlineCss(body)}</style>`
@@ -281,8 +318,8 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
       if (src === undefined) return /json|importmap/i.test(rest.type ?? '') ? all : `<script${blockAttributes}>${inlineJs(body)}</script>`
       const found = find(src)
       if (!found) return all
-      used.add(found.file)
-      const script = `${tagOf('script', rest)}${closed(inlineJs(read(found.file)))}</script>`
+      embedded.add(found.file)
+      const script =`${tagOf('script', rest)}${closed(inlineJs(read(found.file)))}</script>`
       // 中に入れた script には defer が効かないので、終わりに回す
       if (defer === undefined || rest.type === 'module') return script
       later.push(script)
@@ -290,12 +327,11 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
     }
     if (!single) return all
     const name = single.toLowerCase()
-    const attributes = attributesOf(singleAttributes.replace(/\/\s*$/, ''))
     if (name === 'link') {
+      const attributes = attributesOf(singleAttributes.replace(/\/\s*$/, ''))
       const rel = (attributes.rel ?? '').toLowerCase()
       const found = find(attributes.href ?? '')
       if (!found) return all
-      used.add(found.file)
       if (rel === 'stylesheet') {
         const media = attributes.media ? ` media="${attributes.media}"` : ''
         return `<style${media}>${inlineCss(read(found.file), posix.dirname(found.file))}</style>`
@@ -303,17 +339,21 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
       if (/preload|prefetch|manifest/.test(rel)) return ''
       return tagOf('link', { ...attributes, href: inlineRef(attributes.href) })
     }
-    let changed = false
-    for (const key of ['src', 'poster', 'srcset']) {
-      if (attributes[key] === undefined) continue
-      const to =
-        key === 'srcset'
-          ? attributes[key].replaceAll(/(^|,)(\s*)([^\s,]+)/g, (_all, comma, space, ref) => comma + space + inlineRef(ref))
-          : inlineRef(attributes[key])
-      changed ||= to !== attributes[key]
-      attributes[key] = to
-    }
-    return changed ? tagOf(name, attributes) : all
+    const media = /^(img|source|video|audio)$/.test(name)
+    const drawn = name === 'use' || name === 'image'
+    const changed = rewriteAttributes(singleAttributes, (key, value) => {
+      if (key === 'style') {
+        // 属性の中の &quot; などは、引用符に戻してから探す
+        const css = value.replaceAll(/&(?:quot|#34);/g, '"').replaceAll(/&(?:apos|#39);/g, "'")
+        const to = inlineUrls(css, '')
+        return to === css ? value : to
+      }
+      if (media && (key === 'src' || key === 'poster')) return inlineRef(value)
+      if (media && key === 'srcset') return value.replaceAll(/(^|,)(\s*)([^\s,]+)/g, (_all, comma, space, ref) => comma + space + inlineRef(ref))
+      if (drawn && (key === 'href' || key === 'xlink:href')) return inlineRef(value)
+      return value
+    })
+    return changed === singleAttributes ? all : `<${single}${changed}>`
   })
 
   const shim = `<script>(${frameShim})(${JSON.stringify(startUrl).replaceAll('<', '\\u003c')})</script>`
@@ -323,7 +363,7 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
   html = html.replace(SHIM_HERE, () => shim).replace(TAIL_HERE, () => [...hidden, ...later].join(''))
 
   // 後から読む JS が残っていると、枠の中では読めない
-  const left = [...files].filter((file) => /\.m?js$/i.test(file) && !used.has(file) && html.includes(posix.basename(file)))
+  const left = [...files].filter((file) => /\.m?js$/i.test(file) && !embedded.has(file) && html.includes(posix.basename(file)))
   return { html, external: [...external], left }
 }
 

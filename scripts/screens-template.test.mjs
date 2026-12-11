@@ -93,6 +93,66 @@ describe('JS の中に、HTML のような文字がある時', () => {
   })
 })
 
+describe('SVG と style 属性、CSS の @import', () => {
+  const dir = write('refs', {
+    'index.html':
+      '<!doctype html><html><head><link rel="stylesheet" href="/css/main.css"></head><body>' +
+      '<svg viewBox="0 0 1 1"><use href="/sprite.svg#star"/><image xlink:href="/hero.png" /></svg>' +
+      `<div style="background-image:url('/hero.png')"></div><p style='background:url(&quot;/hero.png&quot;)'></p></body></html>`,
+    'css/main.css': '@import "theme.css";@import url(print.css) print;.main{color:red}',
+    'css/theme.css': '.theme{background:url(../hero.png)}',
+    'css/print.css': '.print{color:black}',
+    'sprite.svg': '<svg xmlns="http://www.w3.org/2000/svg"><symbol id="star"></symbol></svg>',
+    'hero.png': 'HERO',
+  })
+  const { html } = toSingleHtml(dir)
+  const hero = `${png}${base64('HERO')}`
+  const css = (text) => Buffer.from(/data:text\/css;charset=utf-8;base64,([A-Za-z0-9+/=]+)/.exec(text)[1], 'base64').toString()
+
+  it('<use> と <image> と style 属性の絵が、中に入る。閉じ方は、そのまま', () => {
+    assert.equal(html.includes(`<use href="#star"/><image xlink:href="${hero}" />`), true)
+    assert.equal(html.includes('<symbol id="star">'), true)
+    assert.equal(html.includes(`<div style="background-image:url(&quot;${hero}&quot;)"></div>`), true)
+    assert.equal(html.includes(`<p style="background:url(&quot;${hero}&quot;)"></p>`), true)
+    assert.equal(html.includes('<svg viewBox="0 0 1 1">'), true)
+  })
+
+  it('@import した CSS は、中の絵ごと入る。条件（print）は、残る', () => {
+    const [theme, print] = html.split('@import ').slice(1)
+    assert.equal(css(theme), `.theme{background:url("${hero}")}`)
+    assert.equal(css(print), '.print{color:black}')
+    assert.match(print, /^url\("data:text\/css;charset=utf-8;base64,[^"]+"\) print;\.main\{color:red\}/)
+  })
+})
+
+describe('コメントや script の中の、HTML のような文字', () => {
+  const dir = write('commented', {
+    'index.html':
+      '<!doctype html><!-- <meta charset="utf-8"> <head> --><html><head><script>const a=\'<meta charset="utf-8">\'</script></head>' +
+      '<body></body></html><!-- </body> -->',
+  })
+  const { html } = toSingleHtml(dir)
+
+  it('差し替えのスクリプトは、本物の <head> の後に入る', () => {
+    assert.match(html, /<html><head><script>\(function frameShim/)
+    assert.equal(html.includes('<!-- <meta charset="utf-8"> <head> -->'), true)
+    assert.equal(html.includes(`<script>const a='<meta charset="utf-8">'</script>`), true)
+    assert.equal(html.endsWith('<body></body></html><!-- </body> -->'), true)
+  })
+})
+
+describe('分かれた JS が残る組み立て（BUILD_DIR）', () => {
+  it('modulepreload にも書かれた JS は、中に入っていないと知らせる', () => {
+    const dir = write('chunks', {
+      'index.html':
+        '<!doctype html><html><head><script type="module" src="/app.js"></script><link rel="modulepreload" href="/shared.js"></head></html>',
+      'app.js': 'import "./shared.js"',
+      'shared.js': 'console.log(1)',
+    })
+    assert.deepEqual(toSingleHtml(dir).left, ['shared.js'])
+  })
+})
+
 describe('アプリの Vite で組み立てる', () => {
   it('後から読む画面と、その CSS と、画像が、1枚に入る', async () => {
     const app = write('app', {
@@ -204,6 +264,8 @@ describe('枠の中の差し替え', () => {
       location: { protocol },
       URL,
       Map,
+      Date,
+      Number,
       Proxy,
       Object,
       String,
@@ -244,5 +306,15 @@ describe('枠の中の差し替え', () => {
     assert.equal(window.sessionStorage.getItem('a'), null)
     assert.equal(document.cookie, '')
     assert.equal(document.defaultView, undefined)
+  })
+
+  it('cookie は、書いた物が、すぐ読める。期限を過ぎた指定で消える', () => {
+    const { document } = frame('blob:', '/')
+    document.cookie = 'lang=ja; path=/; max-age=3600'
+    document.cookie = 'seen=a=b'
+    assert.equal(document.cookie, 'lang=ja; seen=a=b')
+    document.cookie = 'lang=; max-age=0'
+    document.cookie = 'seen=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    assert.equal(document.cookie, '')
   })
 })

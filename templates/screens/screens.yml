@@ -46,6 +46,9 @@ jobs:
       - if: env.BUILD_COMMAND != ''
         run: ${{ env.BUILD_COMMAND }}
         working-directory: ${{ env.APP_DIR }}
+        env:
+          # BUILD_DIR を入れた時は、この組み立てが写しになるので、写しの印を付ける
+          VITE_SCREENS: ${{ env.BUILD_DIR != '' && '1' || '' }}
       - run: node .github/screens/single-html.mjs "$APP_DIR" "$RUNNER_TEMP/screens/$OUTPUT_FILE"
       - uses: actions/upload-artifact@v7
         with:

@@ -30,7 +30,7 @@ main に push すると、Actions の `screens` が動きます（Actions の画
 
 - main でない名前のブランチを使う時は、`on.push.branches` と、`jobs` の `if` の両方を直します
 - `BUILD_DIR` が空の時は、`BUILD_COMMAND` の後に、あなたの Vite の設定を読み込んで、**もう一度**組み立てます。その時だけ、次を重ねます: JS と CSS を1つにまとめる（後から読む画面 `lazy` も入る）、画像と字を中に入れる、`base` を `/` にする。あなたのファイルは変えません。出る先は型が決めるので、`outDir` を直す必要はありません
-- `BUILD_DIR` を入れた時は、出た物をそのまま1枚にします。後から読む JS は入りません（Actions に注意が出ます）
+- `BUILD_DIR` を入れた時は、出た物をそのまま1枚にします。後から読む JS は入りません（Actions に注意が出ます）。写しの印 `VITE_SCREENS` は、`BUILD_COMMAND` に付きます
 
 ## 3. 取り込む
 1. この道具を、あなたのリポジトリに入れます（「GitHub から取り込む」の画面にあるリンク）
@@ -38,6 +38,8 @@ main に push すると、Actions の `screens` が動きます（Actions の画
 3. 気づきを直して main に push し、`screens` ブランチが新しくなったら、その気づきを解決にする時に「GitHub の最新を取り込む」を選びます（新しい版になります）
 
 `screens` ブランチの HTML には、組み立てに入る値（`VITE_` で始まる環境変数など）が、そのまま入ります。秘密は入れないでください。
+
+枠は、通信を止めません。`https://…` で書いた API や CDN には、写しを開いた人の端末から、実際に送られます。本番のサーバーにつながるアプリは、写しの時だけ、見本のデータに切り替えてください（`import.meta.env.VITE_SCREENS`）。
 
 ## 4. うまく出ない時
 この道具は、HTML を閉じた枠の中の `blob:` の URL で動かします。型は、その時だけ、React Router（6 以上）が読む URL と履歴、`localStorage`・`sessionStorage`・cookie を、メモリの中の物に差し替えます（開き直すと、最初に戻ります）。
@@ -50,7 +52,7 @@ main に push すると、Actions の `screens` が動きます（Actions の画
 | React Router 5 以前 | 下の直し方 |
 | アプリが `window.location` を直に読んで、画面を分けている | その所を、行き先の道具から読むか、下の直し方に合わせる |
 | `basename` があるのに、`START_URL` が合っていない | `START_URL` を合わせる |
-| 通信が要る画面（API、ログイン） | 通信は動きません。写しの時だけ、見本のデータを出すようにする（`import.meta.env.VITE_SCREENS`） |
+| 通信が要る画面（API、ログイン） | `/api/…` のような、頭が `/` の行き先には届きません。写しの時だけ、見本のデータを出すようにする（`import.meta.env.VITE_SCREENS`） |
 | 画像の場所を、動かしながら組み立てている（`` `/images/${id}.png` ``） | `import` して使うか、場所を丸ごと書く（`'/images/cat.png'`） |
 | `public/` の画像を、頭に `/` を付けずに JS に書いている（`'cat.png'`） | `'/cat.png'` と書く |
 | `indexedDB`、Web Worker、Service Worker を使う | 写しの時は使わないようにする |
