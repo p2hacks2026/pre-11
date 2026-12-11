@@ -189,6 +189,12 @@ describe('数と、場の情報（決まり「数」「見た目」「場の URL
     expect(shown).toMatch(/<div[^>]*><a [^>]*data-part="history"[^>]*>[^<]*<\/a><button [^>]*data-part="ai-handoff"[^>]*>[^<]*<\/button><\/div>/)
   })
 
+  it('上の帯の道具の名前は、はじめへのリンク（決まり「はじめに戻る」）', () => {
+    const brand = /<a\b[^>]*data-part="brand"[^>]*>[^<]*<\/a>/.exec(view(placeWith([])))?.[0]
+    expect(brand).toContain('href="/"')
+    expect(brand).toContain('>びっくりレビュー<')
+  })
+
   it('「画面が新しくなりました」は、ほかの人が版を足した時だけ出る', () => {
     expect(countIn(view(placeWith([])), 'new-version-notice')).toBe(0)
     const withNew = view(placeWith([]), { newVersion: true })

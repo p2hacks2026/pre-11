@@ -557,7 +557,11 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
         {/* 上の帯（主の色）。場の URL と合言葉、数、変更の履歴 */}
         <header className={styles.bar} data-part="bar">
-          <span className={styles.brand}>びっくりレビュー</span>
+          {/* 道具の名前は、はじめへ戻る（決まり「はじめに戻る」）。書きかけは、聞かずに消える。
+              重ねて出る物が出ている間は、帯に触れない（main の inert と、AI に渡すの dialog） */}
+          <Link to="/" className={styles.brand} data-part="brand" title="はじめに戻る">
+            びっくりレビュー
+          </Link>
           <dl className={styles.place}>
             <div>
               <dt>場の URL</dt>
