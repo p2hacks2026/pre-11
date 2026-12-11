@@ -121,16 +121,22 @@ export function githubPlaceholder(source: GithubSource): ChosenFile {
   return { size: 0, type: fileTypeOfPath(source.path) ?? '', name: fileNameOfPath(source.path) }
 }
 
-/**
- * 名前を入れる画面をはさんで戻ってきた時の、選んでいた HTML の幅と Discord の知らせ先（行き先の state に入っている）。
- * 幅を自分で選んでいなかった時は null
- */
-export function keptChoiceOf(state: unknown): { htmlWidth: HtmlWidth | null; discord: string } {
-  const { htmlWidth, discord } = (state ?? {}) as { htmlWidth?: unknown; discord?: unknown }
-  return {
-    htmlWidth: typeof htmlWidth === 'string' && isHtmlWidth(htmlWidth) ? htmlWidth : null,
-    discord: typeof discord === 'string' ? discord : '',
-  }
+/** 名前を入れる画面をはさんで戻ってきた時の、自分で選んでいた HTML の幅（行き先の state に入っている）。選んでいなかった時は null */
+export function keptWidthOf(state: unknown): HtmlWidth | null {
+  const width = (state as { htmlWidth?: unknown } | null)?.htmlWidth
+  return typeof width === 'string' && isHtmlWidth(width) ? width : null
+}
+
+// 名前を入れる画面をはさむ間の、Discord の知らせ先。秘密なので、ブラウザの履歴（行き先の state）には入れず、ここ（メモリ）に置く
+let heldDiscord = ''
+
+/** 知らせ先を置いておく。戻ってきた画面が読んだら、空にする */
+export function holdDiscord(value: string): void {
+  heldDiscord = value
+}
+
+export function readHeldDiscord(): string {
+  return heldDiscord
 }
 
 /** 「＋」から来た時の、HTML の幅の初めの値（元の場のいちばん新しい版の幅）。画像の版など、幅が無い時と、場が無い時は null */
