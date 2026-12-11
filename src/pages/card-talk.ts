@@ -1,7 +1,7 @@
 import type { Answer, Notice } from '../api/places.ts'
 import type { AnswerInput } from '../../shared/notices.ts'
 
-// カードの「たしかに」「へんしん」（決まり「「たしかに」」「返信」）の、判断と計算。
+// カードの「たしかに」「返信」（決まり「「たしかに」」「返信」）の、判断と計算。
 // 画面の部品（CardTalk.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 export const talkMessages = {
@@ -42,7 +42,7 @@ export function beforeBang(input: { notice: Notice; name: string | null; sending
   return { do: 'send', name }
 }
 
-/** 「そうしん」を押した時。一言が空の時は、置かれない（名前を入れる画面へも移らない） */
+/** 「送信」を押した時。一言が空の時は、置かれない（名前を入れる画面へも移らない） */
 export function beforeReply(input: { word: string; name: string | null; sending: boolean }): TalkStep<{ answer: AnswerInput }> {
   const { name, sending } = input
   if (sending) return { do: 'none' }

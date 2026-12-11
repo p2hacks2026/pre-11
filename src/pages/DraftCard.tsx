@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import { wordMaxLength } from '../word.ts'
+import { isSendKey } from './keys.ts'
 import styles from './review-page.module.css'
 
 // 置く途中のカード（決まり「気づきの置き方」）。電球の横に出て、一言を書く欄と、「のせる」「やめる」ボタンが付く。
@@ -22,7 +23,22 @@ export default function DraftCard({ word, message, onWord, onPut, onCancel, inpu
     <li className={`${styles.card} ${styles.draftCard}`} data-part="draft-card" data-hot="true">
       <label className={styles.draftLabel}>
         気づいた事
-        <textarea ref={inputRef} name="word" data-part="word" maxLength={wordMaxLength} rows={3} value={word} readOnly={busy} onChange={(event) => onWord(event.target.value)} />
+        <textarea
+          ref={inputRef}
+          name="word"
+          data-part="word"
+          maxLength={wordMaxLength}
+          rows={3}
+          value={word}
+          readOnly={busy}
+          onChange={(event) => onWord(event.target.value)}
+          onKeyDown={(event) => {
+            // ⌘／Ctrl＋Enter は「のせる」と同じ（決まり「一言」）
+            if (!isSendKey(event.nativeEvent)) return
+            event.preventDefault()
+            if (!busy) onPut()
+          }}
+        />
       </label>
       <p className={styles.draftMessage} role="alert" data-part="draft-message">
         {message}
