@@ -66,10 +66,28 @@ async function orPublic<T>(viaWorker: () => Promise<T>, direct: () => Promise<T>
       return await direct()
     } catch (directError) {
       if (directError instanceof GithubError && directError.reason === 'closed') throw error
+      // Worker が「無い」と答えるのは、ログインしている時。その人に「ログインすると読めます」は当てはまらない
+      if (directError instanceof GithubError && directError.reason === 'rate_limited' && error.reason === 'not_found') throw new GithubError('github_busy')
       throw directError
     }
   }
 }
+
+/**
+ * 1回の取り込み（「場を作る」を1回押した分）の中で、直に読んだブランチの今のコミットと一覧を覚えておく物。
+ * いくつ選んでも、同じブランチの問い合わせは1回になる（ログインしない時に読める回数は少ない）。次に押した時は、新しく作って読み直す
+ */
+export type GithubReads = Map<string, Promise<unknown>>
+
+function once<T>(reads: GithubReads | undefined, key: string, read: () => Promise<T>): Promise<T> {
+  const kept = reads?.get(key) as Promise<T> | undefined
+  if (kept) return kept
+  const next = read()
+  reads?.set(key, next)
+  return next
+}
+
+const headOf = ({ repo, branch }: GithubSource, signal?: AbortSignal, reads?: GithubReads) => once(reads, `head ${repo} ${branch}`, () => publicHead(repo, branch, signal))
 
 type Branches = { defaultBranch: string | null; branches: string[] }
 
@@ -91,7 +109,7 @@ async function workerBranches(repo: string, signal?: AbortSignal): Promise<Branc
 export function fetchGithubFiles(repo: string, branch: string, signal?: AbortSignal): Promise<string[]> {
   return orPublic(
     () => workerFiles(repo, branch, signal),
-    async () => listedFiles((await publicTree(repo, branch, signal)).entries),
+    async () => listedFiles((await publicTree(repo, await publicHead(repo, branch, signal), signal)).entries),
   )
 }
 
@@ -105,12 +123,12 @@ async function workerFiles(repo: string, branch: string, signal?: AbortSignal): 
  * GitHub のファイルの、今の中身を読み、端末のファイルと同じ形（File）にする。
  * 場を作る時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）
  */
-export async function fetchGithubFile(source: GithubSource, signal?: AbortSignal): Promise<File> {
+export async function fetchGithubFile(source: GithubSource, signal?: AbortSignal, reads?: GithubReads): Promise<File> {
   const query = `repo=${encodeURIComponent(source.repo)}&branch=${encodeURIComponent(source.branch)}&path=${encodeURIComponent(source.path)}`
   const blob = await orPublic(
     async () => (await readRaw(`/api/github/file?${query}`, signal)).blob(),
     async () => {
-      const { commit } = await publicHead(source.repo, source.branch, signal)
+      const { commit } = await headOf(source, signal, reads)
       return publicRaw(source.repo, commit, source.path, MAX_FILE_BYTES, signal)
     },
   )
@@ -132,10 +150,10 @@ async function readRaw(url: string, signal?: AbortSignal): Promise<Response> {
  */
 export type GithubFolderFile = { path: string; sha: string; size: number; at?: { commit: string; path: string } }
 
-export function fetchGithubFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
+export function fetchGithubFolder(source: GithubSource, signal?: AbortSignal, reads?: GithubReads): Promise<GithubFolderFile[]> {
   return orPublic(
     () => workerFolder(source, signal),
-    () => publicFolder(source, signal),
+    () => publicFolder(source, signal, reads),
   )
 }
 
@@ -146,8 +164,9 @@ async function workerFolder(source: GithubSource, signal?: AbortSignal): Promise
   return data.files as GithubFolderFile[]
 }
 
-async function publicFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
-  const tree = await publicTree(source.repo, source.branch, signal)
+async function publicFolder(source: GithubSource, signal?: AbortSignal, reads?: GithubReads): Promise<GithubFolderFile[]> {
+  const head = await headOf(source, signal, reads)
+  const tree = await once(reads, `tree ${source.repo} ${head.tree}`, () => publicTree(source.repo, head, signal))
   if (tree.truncated) throw new GithubError('too_large')
   const files = folderFiles(tree.entries, source.path)
   if (typeof files === 'string') throw new GithubError(files)

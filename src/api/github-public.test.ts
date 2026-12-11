@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { publicBranches, publicRaw, publicTree } from './github-public.ts'
+import { publicBranches, publicHead, publicRaw, publicTree } from './github-public.ts'
 
 const COMMIT = 'a'.repeat(40)
 const TREE = 'b'.repeat(40)
@@ -32,12 +32,12 @@ describe('公開のリポジトリを端末から読む', () => {
   it('無いリポジトリ（非公開も、ログインしないと同じ）は closed', async () => {
     stubGithub([])
     await expect(publicBranches('o/n')).rejects.toMatchObject({ reason: 'closed' })
-    await expect(publicTree('o/n', 'main')).rejects.toMatchObject({ reason: 'closed' })
+    await expect(publicHead('o/n', 'main')).rejects.toMatchObject({ reason: 'closed' })
   })
 
   it('リポジトリはあってブランチが無い時は not_found', async () => {
     stubGithub([repoInfo])
-    await expect(publicTree('o/n', 'gone')).rejects.toMatchObject({ reason: 'not_found' })
+    await expect(publicHead('o/n', 'gone')).rejects.toMatchObject({ reason: 'not_found' })
   })
 
   it('回数を超えた時は rate_limited', async () => {
@@ -51,7 +51,7 @@ describe('公開のリポジトリを端末から読む', () => {
       [`/git/trees/${TREE}`, () => Response.json({ tree: [{ path: 'a.html', type: 'blob', mode: '100644', sha: TREE, size: 3 }], truncated: false })],
       ['raw.githubusercontent.com', () => new Response('abc')],
     ])
-    const tree = await publicTree('o/n', 'a/b')
+    const tree = await publicTree('o/n', await publicHead('o/n', 'a/b'))
     expect(tree.entries.map((entry) => entry.path)).toEqual(['a.html'])
     const blob = await publicRaw('o/n', tree.commit, '画面/a.html', 10)
     await expect(blob.text()).resolves.toBe('abc')
@@ -73,7 +73,7 @@ describe('公開のリポジトリを端末から読む', () => {
     stubGithub([[/\/repos\/o\/n$/, () => Response.json({ default_branch: 'main', private: true })]])
     await expect(publicBranches('o/n')).rejects.toMatchObject({ reason: 'closed' })
     stubGithub([['/commits', () => new Response('{}', { status: 409 })], repoInfo])
-    await expect(publicTree('o/n', 'main')).rejects.toMatchObject({ reason: 'not_found' })
+    await expect(publicHead('o/n', 'main')).rejects.toMatchObject({ reason: 'not_found' })
   })
 
   it('ブランチが 100 を超える時は、次の分も読む', async () => {

@@ -152,6 +152,29 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
     expect(await (await fetchGithubFile(at)).text()).toBe('abc')
   })
 
+  it('1回の取り込みの中では、いくつ読んでも、ブランチの問い合わせは1回', async () => {
+    const urls = stubPublic()
+    const reads = new Map()
+    await fetchGithubFile(at, undefined, reads)
+    await fetchGithubFile({ ...at, path: 'b.html' }, undefined, reads)
+    await fetchGithubFolder({ ...at, path: 'app/' }, undefined, reads)
+    await fetchGithubFolder({ ...at, path: 'app/' }, undefined, reads)
+    expect(urls.filter((url) => url.includes('/commits'))).toHaveLength(1)
+    expect(urls.filter((url) => url.includes('/git/trees/'))).toHaveLength(1)
+    // 次に取り込む時は、読み直す
+    await fetchGithubFile(at, undefined, new Map())
+    expect(urls.filter((url) => url.includes('/commits'))).toHaveLength(2)
+  })
+
+  it('回数を超えた時、ログインしていない人は rate_limited、ログインしている人は github_busy', async () => {
+    const limited = (error: string, status: number) =>
+      vi.stubGlobal('fetch', async (url: string) => (url.startsWith('/api/') ? Response.json({ error }, { status }) : Response.json({}, { status: 429 })))
+    limited('not_logged_in', 401)
+    await expect(fetchGithubBranches('me/app')).rejects.toMatchObject({ reason: 'rate_limited' })
+    limited('not_found', 404)
+    await expect(fetchGithubBranches('me/app')).rejects.toMatchObject({ reason: 'github_busy' })
+  })
+
   it('Kotlin のフォルダの中身は、コミットと場所で raw から読む（API の回数を使わない）', async () => {
     const urls = stubPublic()
     const list = await fetchGithubFolder({ ...at, path: 'app/' })

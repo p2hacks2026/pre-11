@@ -3,17 +3,17 @@
 
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { type GithubSource, isFolderPath, sourceName } from '../../shared/github.ts'
-import { fetchGithubBlob, fetchGithubFile, fetchGithubFolder } from '../api/github.ts'
+import { type GithubReads, fetchGithubBlob, fetchGithubFile, fetchGithubFolder } from '../api/github.ts'
 import { KotlinError, type KotlinOptions, kotlinFolderToVersionFile, kotlinMessages, kotlinToVersionFile } from './to-version.ts'
 
 /** 同時に読むファイルの数 */
 const AT_ONCE = 6
 
-export async function githubKotlinToVersionFile(source: GithubSource, options: KotlinOptions = {}): Promise<File> {
+export async function githubKotlinToVersionFile(source: GithubSource, options: KotlinOptions = {}, reads?: GithubReads): Promise<File> {
   const { signal } = options
-  if (!isFolderPath(source.path)) return kotlinToVersionFile(await fetchGithubFile(source, signal), options)
+  if (!isFolderPath(source.path)) return kotlinToVersionFile(await fetchGithubFile(source, signal, reads), options)
 
-  const list = await fetchGithubFolder(source, signal)
+  const list = await fetchGithubFolder(source, signal, reads)
   if (list.reduce((sum, file) => sum + file.size, 0) > MAX_FILE_BYTES) throw new KotlinError(kotlinMessages.tooLarge)
 
   // 1つでも読めなかったら、残りを読むのをやめる

@@ -1,6 +1,6 @@
 import { type HtmlWidth, IMAGE_HEAD_BYTES, IMAGE_TYPES, imageTypeOf } from '../../shared/files.ts'
 import { type GithubSource, isKotlinPath, sourceName } from '../../shared/github.ts'
-import { GithubError, fetchGithubFile } from '../api/github.ts'
+import { GithubError, type GithubReads, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError } from '../kotlin/to-version.ts'
@@ -31,10 +31,10 @@ export class PartialError extends Error {
 const reasonOf = (error: unknown) => (error instanceof CreatePlaceError || error instanceof GithubError ? error.reason : '')
 
 /** GitHub のファイルの今の中身を読み、版にできる事を確かめる（Worker が断る物は、場を作り始める前に、ここで断る） */
-async function readScreen(source: GithubSource, signal: AbortSignal): Promise<GithubScreen> {
+async function readScreen(source: GithubSource, signal: AbortSignal, reads: GithubReads): Promise<GithubScreen> {
   // Kotlin は、今の中身を読んで、HTML 1つにまとめる（決まり「Kotlin の取り込み」）。動かせない時は、KotlinError
-  if (isKotlinPath(source.path)) return { source, file: await githubKotlinToVersionFile(source, { signal }), kotlin: true }
-  const file = await fetchGithubFile(source, signal)
+  if (isKotlinPath(source.path)) return { source, file: await githubKotlinToVersionFile(source, { signal }, reads), kotlin: true }
+  const file = await fetchGithubFile(source, signal, reads)
   const refused = refuseReason(file)
   if (refused) throw new CreatePlaceError(refused === messages.tooLarge ? 'too_large' : 'unsupported_type')
   if (file.size === 0) throw new CreatePlaceError('failed')
@@ -51,9 +51,10 @@ async function readScreen(source: GithubSource, signal: AbortSignal): Promise<Gi
  */
 export async function readGithubScreens(sources: GithubSource[], signal: AbortSignal): Promise<GithubScreen[]> {
   const screens: GithubScreen[] = []
+  const reads: GithubReads = new Map()
   for (const source of sources) {
     try {
-      screens.push(await readScreen(source, signal))
+      screens.push(await readScreen(source, signal, reads))
     } catch (error) {
       const reason = reasonOf(error)
       if (sources.length === 1 || signal.aborted || reason === 'not_logged_in' || reason === 'rate_limited') throw error

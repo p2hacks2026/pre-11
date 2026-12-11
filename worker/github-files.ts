@@ -219,6 +219,13 @@ function limitBytes(limit: number): TransformStream<Uint8Array, Uint8Array> {
  */
 export type CheckedSource = GithubSource & { sha: string; bundled: boolean }
 
+/** 場を作る時・版を足す時に添えられた出どころ（形は、まだ確かめていない）。添えられていない時は null（端末のファイル） */
+export function namedSource(request: Request): GithubSource | null {
+  const names = ['X-Github-Repo', 'X-Github-Branch', 'X-Github-Path']
+  if (names.every((name) => request.headers.get(name) === null)) return null
+  return { repo: readHeader(request, names[0]), branch: readHeader(request, names[1]), path: readHeader(request, names[2]) }
+}
+
 /**
  * 場を作る時・版を足す時に添えられた出どころ（X-Github-Repo、X-Github-Branch、X-Github-Path。どれも encodeURIComponent した物）を確かめる。
  * 添えられていない時は null（端末のファイル）。ログインした人が、GitHub でそのファイル（Kotlin はフォルダも）を見られて、
@@ -227,21 +234,20 @@ export type CheckedSource = GithubSource & { sha: string; bundled: boolean }
  * Kotlin は、端末でまとめた HTML を送るので、種類が HTML かと、その場所があるかだけを確かめる
  */
 export async function checkSource(request: Request, env: Env, upload: { size: number; contentType: string }): Promise<CheckedSource | null | Response> {
-  const names = ['X-Github-Repo', 'X-Github-Branch', 'X-Github-Path']
-  if (names.every((name) => request.headers.get(name) === null)) return null
-  const source = { repo: readHeader(request, names[0]), branch: readHeader(request, names[1]), path: readHeader(request, names[2]) }
+  const source = namedSource(request)
+  if (!source) return null
   const bundled = isKotlinPath(source.path)
   if (!isRepoName(source.repo) || !isBranchName(source.branch) || (!bundled && !isFilePath(source.path))) return refuse(400, 'bad_source')
   if ((bundled ? HTML_TYPE : fileTypeOfPath(source.path)) !== upload.contentType) return refuse(400, 'bad_source')
   const token = await githubToken(request, env)
-  if (!token) return (await checkAsPublic(source, bundled, upload.size)) ?? refuse(401, 'not_logged_in')
+  if (!token) return (await checkAsPublic(source, bundled, upload.size, 'rate_limited')) ?? refuse(401, 'not_logged_in')
   let info: { size: number; sha: string } | null
   try {
     if (isFolderPath(source.path)) return (await isFolder(source, token)) ? { ...source, sha: '', bundled } : refuse(404, 'not_found')
     info = await readInfo(source, token)
   } catch (error) {
     // この道具を入れていない公開のリポジトリを、トークンでは読めない時と、トークンが使えなくなった時
-    if (error instanceof GithubNotFound || error instanceof GithubUnauthorized) return (await checkAsPublic(source, bundled, upload.size)) ?? refuseGithub(error)
+    if (error instanceof GithubNotFound || error instanceof GithubUnauthorized) return (await checkAsPublic(source, bundled, upload.size, 'github_busy')) ?? refuseGithub(error)
     return refuseGithub(error)
   }
   if (!info) return refuse(404, 'not_found')
@@ -251,14 +257,17 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
   return { ...source, sha: info.sha, bundled }
 }
 
-/** 出どころを、公開のリポジトリの物として確かめる。公開でない時は null（呼ぶ側が、ログインの側の断り方をする） */
-async function checkAsPublic(source: GithubSource, bundled: boolean, size: number): Promise<CheckedSource | Response | null> {
+/**
+ * 出どころを、公開のリポジトリの物として確かめる。公開でない時は null（呼ぶ側が、ログインの側の断り方をする）。
+ * busy は、GitHub が読ませない時の語（ログインしていない人には rate_limited ＝「ログインすると読めます」）
+ */
+async function checkAsPublic(source: GithubSource, bundled: boolean, size: number, busy: 'rate_limited' | 'github_busy'): Promise<CheckedSource | Response | null> {
   const result = await checkPublicSource(source, isFolderPath(source.path) ? 'folder' : bundled ? 'kotlin-file' : 'file', size)
   if (result === 'closed') return null
   if (result === 'not_found') return refuse(404, 'not_found')
   if (result === 'changed') return refuse(409, 'github_changed')
   if (result === 'too_large') return refuse(413, 'too_large')
-  if (result === 'busy') return refuse(429, 'rate_limited')
+  if (result === 'busy') return refuse(429, busy)
   return { ...source, sha: result.sha, bundled }
 }
 

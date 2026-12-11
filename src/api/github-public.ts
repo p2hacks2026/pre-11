@@ -1,4 +1,5 @@
 import { encodePath, isBranchName } from '../../shared/github.ts'
+import { type TreeEntry, treeEntries } from '../../shared/github-tree.ts'
 import { GithubError } from './github.ts'
 
 // 公開のリポジトリを、端末（ブラウザ）から GitHub に直に読む所（決まり「URL で開く」）。
@@ -74,18 +75,12 @@ export async function publicHead(repo: string, branch: string, signal?: AbortSig
   return { commit, tree }
 }
 
-export type PublicEntry = { path: string; type: string; mode: string; sha: string; size: number }
-
-/** ブランチの、今の中身の全部。commit は、中身を読む時に使う（ブランチの名前で読むと、少し前の中身が返ることがあるため） */
-export async function publicTree(repo: string, branch: string, signal?: AbortSignal): Promise<{ commit: string; entries: PublicEntry[]; truncated: boolean }> {
-  const head = await publicHead(repo, branch, signal)
+/**
+ * publicHead が返したコミットの、中身の全部。commit は、中身を読む時に使う（ブランチの名前で読むと、少し前の中身が返ることがあるため）
+ */
+export async function publicTree(repo: string, head: { commit: string; tree: string }, signal?: AbortSignal): Promise<{ commit: string; entries: TreeEntry[]; truncated: boolean }> {
   const body = (await (await read(`${repoUrl(repo)}/git/trees/${head.tree}?recursive=1`, signal)).json()) as { tree?: unknown; truncated?: unknown }
-  const entries = (Array.isArray(body.tree) ? (body.tree as Record<string, unknown>[]) : []).flatMap((item) =>
-    typeof item.path === 'string'
-      ? [{ path: item.path, type: String(item.type), mode: String(item.mode ?? ''), sha: String(item.sha ?? ''), size: typeof item.size === 'number' ? item.size : 0 }]
-      : [],
-  )
-  return { commit: head.commit, entries, truncated: body.truncated === true }
+  return { commit: head.commit, entries: treeEntries(body.tree), truncated: body.truncated === true }
 }
 
 /** コミットの時の、ファイルの中身。limit バイトより大きい時は too_large、無い時は not_found */

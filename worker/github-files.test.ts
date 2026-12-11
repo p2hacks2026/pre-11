@@ -289,6 +289,52 @@ describe('GitHub から取り込んだファイルで、場を作る（POST /api
     expect(await response.json()).toEqual({ error: 'rate_limited' })
   })
 
+  it('トークンが使えなくなった時も、公開の物なら場ができる。公開でない時は、401 と not_logged_in', async () => {
+    const { env } = await loggedIn()
+    fakeGithub({ [contents]: { status: 401, json: {} }, ...publicRoutes() })
+    expect((await createFromGithub(env)).status).toBe(201)
+    fakeGithub({ [contents]: { status: 401, json: {} } })
+    const response = await createFromGithub(env)
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ error: 'not_logged_in' })
+  })
+
+  it('公開でないフォルダと .kt は、ログインしていなければ、401 と not_logged_in', async () => {
+    const { env, DB } = await loggedIn()
+    fakeGithub({})
+    for (const path of ['app/', 'Main.kt']) expect((await createFromGithub(env, { 'X-Github-Path': encodeURIComponent(path) }, '')).status).toBe(401)
+    expect(DB.rows('SELECT id FROM places')).toEqual([])
+  })
+
+  it('「最新を取り込む」で、場の出どころと違う物は、GitHub を読みに行かずに bad_source', async () => {
+    const { env } = await loggedIn()
+    fakeGithub(publicRoutes())
+    const { placeId } = (await (await createFromGithub(env, {}, '')).json()) as { placeId: string }
+    const calls = fakeGithub({})
+    const response = await handle(
+      new Request(`https://example.test/api/places/${placeId}/versions`, {
+        method: 'POST',
+        body: html,
+        headers: {
+          'Content-Type': 'text/html',
+          'Content-Length': String(html.byteLength),
+          'X-File-Name': 'index.html',
+          'X-Name': 'a',
+          'X-Html-Width': 'phone',
+          'X-Solve': '1',
+          'X-Base-Version': '1',
+          'X-Github-Repo': encodeURIComponent('other/app'),
+          'X-Github-Branch': 'main',
+          'X-Github-Path': 'index.html',
+        },
+      }),
+      env,
+    )
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'bad_source' })
+    expect(calls).toEqual([])
+  })
+
   it('見られないリポジトリ（GitHub が 404）と、ファイルでない物は、場を作らず、404', async () => {
     const { env, DB } = await loggedIn()
     fakeGithub({ '/repos/me/secret-app/contents/pages/index.html': { json: [{ type: 'file' }] } })
