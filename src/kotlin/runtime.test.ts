@@ -7,7 +7,7 @@ import template from './testdata/template.kt?raw'
 
 // Kotlin を動かす仕組み（runtime/）を、画面（DOM）なしで動かして確かめる。player.js（DOM との橋渡し）は含めない。
 
-type Node = { tag: string; text?: unknown; children: Node[]; on: Record<string, () => void>; attrs: Record<string, unknown> }
+type Node = { tag: string; text?: unknown; style: Record<string, string | undefined>; children: Node[]; on: Record<string, () => void>; attrs: Record<string, unknown> }
 type Started = { ok: boolean; reason?: string; detail?: string }
 type Runtime = { startKotlin: (data: KotlinProject, ui: unknown) => Started }
 
@@ -167,5 +167,65 @@ describe('最初の画面が出た後のエラー', () => {
     run.button('割る')
     expect(run.errors).toEqual(['Main.kt の 5 行目：ArithmeticException（0 で割りました）'])
     expect(run.texts()).toContain('n=0')
+  })
+})
+
+describe('Android の公式サンプルにある書き方', () => {
+  it('LocalView を見て、ステータスバーの色を変える所は飛ばす', () => {
+    const run = one(`
+fun App() {
+  val view = LocalView.current
+  if (!view.isInEditMode) {
+    SideEffect { (view.context as Activity).window.statusBarColor = Color.Red.toArgb() }
+  }
+  Button(onClick = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }) { Text("ok") }
+}`)
+    expect(run.result).toEqual({ ok: true })
+    expect(run.errors).toEqual([])
+    expect(run.texts()).toEqual(['ok'])
+  })
+
+  it('Spring と、Filled だけで書くアイコン', () => {
+    const run = one(`
+fun App() {
+  val moving = Modifier.animateContentSize(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+  Row(modifier = moving) {
+    Icon(imageVector = Filled.Add, contentDescription = null)
+    Icon(imageVector = AutoMirrored.Filled.ArrowBack, contentDescription = null)
+  }
+}`)
+    expect(run.errors).toEqual([])
+    expect(run.texts()).toEqual(['+', '←'])
+  })
+
+  it('同じ名前を自分で決めている時は、そちらを使う', () => {
+    const run = one('object Filled { val Add = "自分の" }\nfun App() { Text(Filled.Add) }')
+    expect(run.texts()).toEqual(['自分の'])
+  })
+})
+
+describe('送れる箱の中の子は、縮めない', () => {
+  const shrink = (box: string) => {
+    const run = one(`fun App() { ${box} }`)
+    expect(run.errors).toEqual([])
+    return run.nodes().filter((node) => node.style.overflow === 'hidden').map((node) => node.style.flexShrink)
+  }
+  const card = 'Card { Text("a") }'
+
+  it('LazyColumn、LazyRow、verticalScroll、horizontalScroll', () => {
+    expect(shrink(`LazyColumn { items(2) { ${card} } }`)).toEqual(['0', '0'])
+    expect(shrink(`LazyRow { item { ${card} } }`)).toEqual(['0'])
+    expect(shrink(`Column(modifier = Modifier.verticalScroll(rememberScrollState())) { ${card} }`)).toEqual(['0'])
+    expect(shrink(`Row(modifier = Modifier.horizontalScroll(rememberScrollState())) { ${card} }`)).toEqual(['0'])
+  })
+
+  it('LazyVerticalGrid の行は、中身の高さのまま', () => {
+    const run = one(`fun App() { LazyVerticalGrid(columns = GridCells.Fixed(2)) { items(2) { ${card} } } }`)
+    expect(run.nodes().find((node) => node.style.display === 'grid')?.style.gridAutoRows).toBe('max-content')
+  })
+
+  it('送れない箱と、weight を付けた子は、そのまま', () => {
+    expect(shrink(`Column { ${card} }`)).toEqual([undefined])
+    expect(shrink('LazyColumn { item { Card(modifier = Modifier.weight(1f)) { Text("a") } } }')).toEqual([undefined])
   })
 })
