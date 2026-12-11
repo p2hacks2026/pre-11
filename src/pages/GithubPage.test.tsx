@@ -21,7 +21,7 @@ type Extra = {
   branches?: GithubLoad<{ defaultBranch: string | null; branches: string[] }>
   branch?: string | null
   files?: GithubLoad<string[]>
-  selectedPath?: string | null
+  selectedPaths?: string[]
   branchQuery?: string
   fileQuery?: string
 }
@@ -38,8 +38,8 @@ const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, sel
         branch={extra.branch ?? null}
         onSelectBranch={() => {}}
         files={extra.files ?? { status: 'idle' }}
-        selectedPath={extra.selectedPath ?? null}
-        onSelectPath={() => {}}
+        selectedPaths={extra.selectedPaths ?? []}
+        onTogglePath={() => {}}
         onImport={() => {}}
         branchQuery={extra.branchQuery}
         fileQuery={extra.fileQuery}
@@ -164,15 +164,15 @@ describe('画面「GitHub から選ぶ」', () => {
     expect(render('in', sampleList, 1, { branches: { status: 'loading' } })).toMatch(/<select[^>]*data-part="branch"[^>]*disabled=""/)
   })
 
-  it('ブランチを選ぶと、その中の PNG、JPEG、HTML のファイルから1つを選べる。選ぶと「取り込む」を押せる', () => {
+  it('ブランチを選ぶと、その中の PNG、JPEG、HTML のファイルを、いくつでも選べる。選ぶと「取り込む」を押せる', () => {
     const branches: Extra['branches'] = { status: 'ready', value: { defaultBranch: 'main', branches: ['main'] } }
     const files: Extra['files'] = { status: 'ready', value: ['img/top.png', 'index.html'] }
     const before = render('in', sampleList, 1, { branches, branch: 'main', files })
     expect(count(before, 'file')).toBe(2)
     expect(before).toContain('index.html')
     expect(before).toMatch(/<button[^>]*data-part="import"[^>]*disabled=""/)
-    const after = render('in', sampleList, 1, { branches, branch: 'main', files, selectedPath: 'index.html' })
-    expect(after).toMatch(/<input[^>]*checked=""[^>]*value="index.html"/)
+    const after = render('in', sampleList, 1, { branches, branch: 'main', files, selectedPaths: ['img/top.png', 'index.html'] })
+    expect(after.match(/<input type="checkbox"[^>]*checked=""/g)).toHaveLength(2)
     expect(after).not.toMatch(/<button[^>]*data-part="import"[^>]*disabled/)
   })
 
@@ -223,8 +223,8 @@ describe('絞り込みと、入れるリンク（Issue #161）', () => {
     const html = render('in', sampleList, 1, { branches, branch: 'main', files, fileQuery: 'login' })
     expect(count(html, 'file')).toBe(1)
     expect(html).not.toContain('index.html')
-    const kept = render('in', sampleList, 1, { branches, branch: 'main', files, selectedPath: 'index.html', fileQuery: 'zzz' })
-    expect(count(kept, 'file')).toBe(1)
+    const kept = render('in', sampleList, 1, { branches, branch: 'main', files, selectedPaths: ['img/top.png', 'index.html'], fileQuery: 'zzz' })
+    expect(count(kept, 'file')).toBe(2)
     expect(kept).toContain(NO_FILE_MATCH)
   })
 

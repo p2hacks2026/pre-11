@@ -59,6 +59,16 @@
   overflow-wrap: anywhere;
 }
 
+/* GitHub から、いくつも選んだ時の名前の一覧。多い時は、中で送る */
+.names {
+  max-height: 12em;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
 .note {
   margin: 0;
   font-size: 0.85rem;

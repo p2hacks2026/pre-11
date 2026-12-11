@@ -113,10 +113,10 @@ export function afterFailed(reason: string): { message: string; keepFile: boolea
   return { message: messages.failed, keepFile: true }
 }
 
-/** 新しく始める画面に戻ってきた時の、GitHub から選んだファイルの出どころ（行き先の state に入っている）。無い時と、形が違う時は null */
-export function githubChoiceOf(state: unknown): GithubSource | null {
+/** 新しく始める画面に戻ってきた時の、GitHub から選んだファイルの出どころ（行き先の state に、一覧の順で入っている）。無い時と、形が違う物がある時は [] */
+export function githubChoiceOf(state: unknown): GithubSource[] {
   const github = (state as { github?: unknown } | null)?.github
-  return isGithubSource(github) ? github : null
+  return Array.isArray(github) && github.every(isGithubSource) ? github : []
 }
 
 /** GitHub から選んだファイルを、中身を読む前に、選んだ物として扱う形（種類と名前だけ。大きさは、読んだ後に確かめる） */

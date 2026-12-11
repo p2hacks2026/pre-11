@@ -3,10 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import type { GithubSource } from '../../shared/github.ts'
 import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
-import { choiceKind, choiceLabel, matchingNames, shownNames } from './github-choice.ts'
+import { choiceKind, choiceLabel, fromBranchOf, matchingNames, shownNames } from './github-choice.ts'
 import styles from './github-page.module.css'
 import { fromPlaceOf, newPath } from './new-place.ts'
-import { useFromRepo } from './use-from-repo.ts'
+import { useFromSource } from './use-from-source.ts'
 import { type GithubLoad, useGithubLoad } from './use-github-load.ts'
 import { type GithubLogin, useGithubLogin } from './use-github-login.ts'
 import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
@@ -15,9 +15,9 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 // GitHub でログインしていない時は、「GitHub でログイン」ボタンが出て、一覧は出ない（決まり「GitHub でログイン」と、Issue #40 の AT-3）。
 // ログインすると、この道具を入れたリポジトリの一覧が出る（決まり「リポジトリを選ぶ」）。
 // リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルと、Kotlin（.kt とプロジェクトのフォルダ）が出る。
-// 「取り込む」を押すと、選んだファイルの出どころを持って、新しく始める画面に戻る（決まり「ファイルを選ぶ」）。
+// ファイルは、いくつでも選べる。「取り込む」を押すと、選んだファイルの出どころ（一覧の順）を持って、新しく始める画面に戻る（決まり「ファイルを選ぶ」）。
 // ファイルの中身は、ここでは読まない。場を作る時に読む（場を作る時の中身が版になる）。
-// ブランチとファイルは、文字を打って絞り込める。「＋」から来た時は、元の場のリポジトリが、初めから選ばれている（Issue #161）。
+// ブランチとファイルは、文字を打って絞り込める。「＋」から来た時は、元の場のリポジトリとブランチが、初めから選ばれている。
 
 /** 非公開のリポジトリを選んだ時の、確かめの文（決まり「リポジトリを選ぶ」） */
 export const PRIVATE_NOTE = 'この場の URL か合言葉を知っている人は、誰でもこの画面を見られます'
@@ -43,21 +43,25 @@ export default function GithubPage() {
   const repos = useGithubRepos(login === 'in')
   const [pickedRepoId, setSelectedRepoId] = useState<number | null>(null)
   const [chosenBranch, setChosenBranch] = useState<string | null>(null)
-  const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  // 選んだファイル。key は、選んだ時のリポジトリとブランチ（ほかのブランチを出している間は、選んでいないことにする）
+  const [picked, setPicked] = useState<{ key: string; paths: string[] } | null>(null)
   const [branchQuery, setBranchQuery] = useState('')
   const [fileQuery, setFileQuery] = useState('')
 
   // 自分で選ぶまでは、「＋」の元の場のリポジトリ（一覧に無い時は、何も選ばない）
-  const fromRepo = useFromRepo(from)?.toLowerCase()
+  const fromSource = useFromSource(from)
+  const fromRepo = fromSource?.repo.toLowerCase()
   const rememberedRepoId = repos.status === 'ready' ? (repos.repos.find((one) => one.fullName.toLowerCase() === fromRepo)?.id ?? null) : null
   const selectedRepoId = pickedRepoId ?? rememberedRepoId
 
   const repo = repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? null) : null
   const branches = useGithubLoad<Branches>(repo, (signal) => fetchGithubBranches(repo ?? '', signal))
-  // 選び直していない時は、既定のブランチ
-  const branch = chosenBranch ?? (branches.status === 'ready' ? branches.value.defaultBranch : null)
+  // 選び直していない時は、元の場のリポジトリなら、元の場のブランチ（もう無い時と、ほかのリポジトリは、既定のブランチ）
+  const fromBranch = fromBranchOf(fromSource, repo, branches.status === 'ready' ? branches.value.branches : [])
+  const branch = chosenBranch ?? fromBranch ?? (branches.status === 'ready' ? branches.value.defaultBranch : null)
   const filesKey = repo && branch ? JSON.stringify([repo, branch]) : null
   const files = useGithubLoad<string[]>(filesKey, (signal) => fetchGithubFiles(repo ?? '', branch ?? '', signal))
+  const selectedPaths = picked && picked.key === filesKey ? picked.paths : []
 
   // GitHub がログインを受け付けなかった時（期限切れ・取り消し）は、ログインしていない時と同じ出し方
   const loggedOut = repos.status === 'logged_out' || [branches, files].some((load) => load.status === 'failed' && load.reason === 'not_logged_in')
@@ -70,7 +74,7 @@ export default function GithubPage() {
       onSelectRepo={(repoId) => {
         setSelectedRepoId(repoId)
         setChosenBranch(null)
-        setSelectedPath(null)
+        setPicked(null)
         setBranchQuery('')
         setFileQuery('')
       }}
@@ -78,7 +82,7 @@ export default function GithubPage() {
       branch={branch}
       onSelectBranch={(name) => {
         setChosenBranch(name)
-        setSelectedPath(null)
+        setPicked(null)
         setFileQuery('')
       }}
       branchQuery={branchQuery}
@@ -86,12 +90,17 @@ export default function GithubPage() {
       fileQuery={fileQuery}
       onFileQuery={setFileQuery}
       files={files}
-      selectedPath={selectedPath}
-      onSelectPath={setSelectedPath}
+      selectedPaths={selectedPaths}
+      onTogglePath={(path) => {
+        if (!filesKey) return
+        const paths = selectedPaths.includes(path) ? selectedPaths.filter((one) => one !== path) : [...selectedPaths, path]
+        setPicked({ key: filesKey, paths })
+      }}
       onImport={() => {
-        if (!repo || !branch || !selectedPath) return
-        const github: GithubSource = { repo, branch, path: selectedPath }
-        navigate(back, { state: { github } })
+        if (!repo || !branch || files.status !== 'ready') return
+        // 選んだ順ではなく、一覧の順（タブの並びになる）
+        const github: GithubSource[] = files.value.filter((path) => selectedPaths.includes(path)).map((path) => ({ repo, branch, path }))
+        if (github.length > 0) navigate(back, { state: { github } })
       }}
       back={back}
     />
@@ -119,9 +128,10 @@ type ViewProps = {
   onFileQuery?: (query: string) => void
   /** 選んだブランチの中の、取り込めるファイル（Kotlin はフォルダも）の場所 */
   files: GithubLoad<string[]>
-  /** 選んだファイルの場所 */
-  selectedPath: string | null
-  onSelectPath: (path: string) => void
+  /** 選んだファイルの場所（いくつでも） */
+  selectedPaths: string[]
+  /** ファイルを、選ぶ・外す */
+  onTogglePath: (path: string) => void
   /** 「取り込む」を押した時 */
   onImport: () => void
   /** 「閉じる」の行き先（新しく始める画面。「＋」から来た時は、元の場を持ったまま）。無い時は /new */
@@ -130,7 +140,7 @@ type ViewProps = {
 
 /** 画面の中身（テストから、それぞれの時の出方を見るため、分けてある） */
 export function GithubView(props: ViewProps) {
-  const { login, repos, selectedRepoId, selectedPath, onImport, back = '/new' } = props
+  const { login, repos, selectedRepoId, selectedPaths, onImport, back = '/new' } = props
   const selected = repos.status === 'ready' ? repos.repos.find((repo) => repo.id === selectedRepoId) : undefined
   return (
     <main data-screen="github" className={styles.page}>
@@ -168,7 +178,7 @@ export function GithubView(props: ViewProps) {
 
         <section className={styles.actions} aria-label="取り込む・閉じる">
           {/* ファイルを選ぶと、押せる。押すと、新しく始める画面に戻る */}
-          <button type="button" data-part="import" disabled={login !== 'in' || !selected || !selectedPath} onClick={onImport}>
+          <button type="button" data-part="import" disabled={login !== 'in' || !selected || selectedPaths.length === 0} onClick={onImport}>
             取り込む
           </button>
           <Link to={back} className={`${styles.linkButton} ${styles.close}`} data-part="close">
@@ -236,7 +246,7 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
 }
 
 /** ブランチを選ぶ所と、ファイルを選ぶ所（リポジトリを選ぶと、選べる） */
-function BranchAndFiles({ repos, selectedRepoId, branches, branch, onSelectBranch, files, selectedPath, onSelectPath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
+function BranchAndFiles({ repos, selectedRepoId, branches, branch, onSelectBranch, files, selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
   const repo = repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? '') : ''
   const label = (path: string) => choiceLabel(path, repo)
   const names = branches.status === 'ready' ? branches.value.branches : []
@@ -249,7 +259,7 @@ function BranchAndFiles({ repos, selectedRepoId, branches, branch, onSelectBranc
   const branchMatches = matchingNames(all, branchQuery).length
   const paths = files.status === 'ready' ? files.value : []
   // 選んだファイルは、絞り込んでも隠さない（何を取り込むかが、見えるように）
-  const shownPaths = shownNames(paths, fileQuery, [selectedPath], label)
+  const shownPaths = shownNames(paths, fileQuery, selectedPaths, label)
   return (
     <>
       <div className={styles.field}>
@@ -310,7 +320,7 @@ function BranchAndFiles({ repos, selectedRepoId, branches, branch, onSelectBranc
               {shownPaths.map((path) => (
                 <li key={path} data-part="file">
                   <label>
-                    <input type="radio" name="file" value={path} checked={path === selectedPath} onChange={() => onSelectPath(path)} />
+                    <input type="checkbox" name="file" value={path} checked={selectedPaths.includes(path)} onChange={() => onTogglePath(path)} />
                     {label(path)}
                     {choiceKind(path) && (
                       <span className={styles.kind} data-part="file-kind">
