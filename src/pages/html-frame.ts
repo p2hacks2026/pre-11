@@ -31,6 +31,11 @@ export { FRAME_MESSAGE, FRAME_MOVE_PATH }
 /** 中身の高さと部品を測る直前に、枠の中で出す合図。Kotlin の版（src/kotlin/runtime/player.js）は、これで画面を下へのばす */
 export const BEFORE_MEASURE = 'pre-11:before-measure'
 
+/** 押して離す間に、これより大きく動いたら、押したと数えない（HTML の中の CSS の px。縮めて出すので、画面の上では、もっと小さい）。
+ * 指とペンは、押し離しでぶれるので大きく取る（送る時は、ブラウザが pointercancel で知らせる） */
+const PRESS_SLOP = 10
+const PRESS_SLOP_TOUCH = 24
+
 /** 中身の高さの上限（CSS の px）。とても長い HTML で、端末が重くならないように */
 export const MAX_HTML_HEIGHT = 20000
 
@@ -53,9 +58,14 @@ const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href
 // 入れ物が消えた・隠れた時は、送りの出来事が起きないので、時々見て、変わっていたら知らせる
 const follow = `let box=null,last=0,timer=0;function shown(e){return !e.checkVisibility||e.checkVisibility({visibilityProperty:true,opacityProperty:true,checkVisibilityCSS:true,checkOpacity:true})}function wide(e){try{if(e===document.scrollingElement)return false;if(e===document.body){const h=getComputedStyle(document.documentElement);if(h.overflowY==='visible'&&h.overflowX==='visible')return false}if(e.scrollHeight-e.clientHeight<=1)return false;const o=getComputedStyle(e).overflowY;if(o!=='auto'&&o!=='scroll')return false;const r=e.getBoundingClientRect();return r.top<=1&&r.bottom>=innerHeight-1&&r.left<=innerWidth*0.1&&r.right>=innerWidth*0.9&&shown(e)}catch(x){return false}}function find(){const all=document.body?[document.body].concat(Array.prototype.slice.call(document.body.getElementsByTagName('*'))):[];let best=null,most=0;for(let i=0;i<all.length;i++){const e=all[i],over=e.scrollHeight-e.clientHeight;if(over>most&&wide(e)){best=e;most=over}}return best}function inner(){return box&&box.isConnected&&box.clientHeight>0&&shown(box)?box:null}function at(){const i=inner();return scrollY+(i?i.scrollTop:0)}function size(){const d=document.documentElement,b=document.body,i=inner();return Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0,i&&d?d.scrollHeight+i.scrollHeight-i.clientHeight:0)}function tell(){last=at();send({scroll:last})}function watch(){if(!timer)timer=setInterval(function(){if(at()!==last)tell()},300)}`
 
+// 利用者が画面の中を押したのを知らせる（決まり「触った後」）。数えるのは、マウスのボタンか指を、ほとんど動かさずに押して離した時と、
+// 欄にキーで書いた時と、キーでボタンを押した時（detail が 0 の click）。知らせるのは、枠が読み直されるまでに1回だけ。送るだけの時（ホイール、指で動かす、スクロールバー）は数えない。
+// HTML のスクリプトが作った出来事（isTrusted でない物）も数えない
+const press = `let down=null,said=false;function far(e){const s=down.mouse?${PRESS_SLOP}:${PRESS_SLOP_TOUCH};return Math.abs(e.clientX-down.x)>s||Math.abs(e.clientY-down.y)>s}function pressed(){if(said)return;said=true;send({pressed:true})}addEventListener('pointerdown',function(e){if(!e.isTrusted)return;const t=e.target,bar=t&&t.nodeType===1&&t!==document.documentElement&&t!==document.body&&t.clientWidth&&(e.offsetX>=t.clientWidth||e.offsetY>=t.clientHeight);down=e.isPrimary===false||e.button||bar?null:{id:e.pointerId,x:e.clientX,y:e.clientY,mouse:e.pointerType==='mouse'}},true);addEventListener('pointermove',function(e){if(down&&e.pointerId===down.id&&far(e))down=null},true);addEventListener('pointercancel',function(e){if(down&&e.pointerId===down.id)down=null},true);addEventListener('pointerup',function(e){if(!e.isTrusted||!down||e.pointerId!==down.id)return;const still=!far(e);down=null;if(still)pressed()},true);addEventListener('input',function(e){if(e.isTrusted)pressed()},true);addEventListener('click',function(e){if(e.isTrusted&&e.detail===0)pressed()},true);`
+
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
 const frameScriptWith = (withSurvey: boolean) =>
-  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}${follow}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source!==parent||!m||m.kind!==k)return;if(typeof m.scrollTo==='number'){scrollTo(0,m.scrollTo);const i=inner();if(i)i.scrollTop=m.scrollTo-scrollY;tell()}if(m.ping===true)send({pong:true})});addEventListener('scroll',function(e){const t=e&&e.target;if(t&&t.nodeType===1&&t!==box){if(!wide(t))return;box=t;watch()}tell()},{capture:true,passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}try{dispatchEvent(new Event('${BEFORE_MEASURE}'))}catch(e){}box=find();if(box)watch();last=at();const m={height:size(),scroll:last};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
+  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}${press}${follow}${withSurvey ? survey : ''}addEventListener('message',function(e){const m=e.data;if(e.source!==parent||!m||m.kind!==k)return;if(typeof m.scrollTo==='number'){scrollTo(0,m.scrollTo);const i=inner();if(i)i.scrollTop=m.scrollTo-scrollY;tell()}if(m.ping===true)send({pong:true})});addEventListener('scroll',function(e){const t=e&&e.target;if(t&&t.nodeType===1&&t!==box){if(!wide(t))return;box=t;watch()}tell()},{capture:true,passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}try{dispatchEvent(new Event('${BEFORE_MEASURE}'))}catch(e){}box=find();if(box)watch();last=at();const m={height:size(),scroll:last};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
 const frameScript = frameScriptWith(false)
 const surveyFrameScript = frameScriptWith(true)
 
@@ -120,6 +130,11 @@ export function pingOrder(): { kind: string; ping: true } {
 /** 利用者が、枠の中の画面を触った知らせか */
 export function isTouched(data: unknown): boolean {
   return typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === FRAME_MESSAGE && (data as { touched?: unknown }).touched === true
+}
+
+/** 利用者が、枠の中の画面を押した知らせか（決まり「触った後」） */
+export function isPressed(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === FRAME_MESSAGE && (data as { pressed?: unknown }).pressed === true
 }
 
 /** 上の知らせへの返事か */

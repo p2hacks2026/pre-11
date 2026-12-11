@@ -1,7 +1,7 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { HTML_SIZES, HTML_TYPE, type HtmlWidth, htmlContentType } from '../../shared/files.ts'
 import { FRAME_HASH_NAME } from '../../shared/frame.ts'
-import { htmlParts, isPong, isTouched, layerShift, pingOrder, readFrameReport, scrollOrder } from './html-frame.ts'
+import { htmlParts, isPong, isPressed, isTouched, layerShift, pingOrder, readFrameReport, scrollOrder } from './html-frame.ts'
 import { type MoveReport, readMoveReport, samePageHash } from './link-move.ts'
 import styles from './review-page.module.css'
 
@@ -34,6 +34,8 @@ type Props = {
   reveal?: { y: number; at: number } | null
   /** HTML が別のファイルへ移ろうとした時（決まり「リンクで移る」）。この画面を離れる時は true を返す。そうでなければ、HTML は出たまま */
   onMove?: (report: MoveReport) => boolean
+  /** 利用者が、HTML の中を押した時（決まり「触った後」。送るだけの時は呼ばない） */
+  onPress?: () => void
 }
 
 /** 見える所から、どれだけ手前で読み始めるか（左右の px） */
@@ -53,7 +55,7 @@ async function toLocalUrl(src: string, signal: AbortSignal): Promise<string | nu
   return URL.createObjectURL(new Blob(htmlParts(bytes), { type: htmlContentType(bytes) }))
 }
 
-export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null, onMove }: Props) {
+export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null, onMove, onPress }: Props) {
   const size = HTML_SIZES[width]
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -72,6 +74,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   const readyNow = useRef(false)
   const latestOnLoad = useRef(onLoad)
   const latestOnMove = useRef(onMove)
+  const latestOnPress = useRef(onPress)
   // スクリプトで移った枠を、元の HTML に戻す回数と、戻した後に飛ぶ所（同じ画面の中へ移った時の # から後ろ）
   const [back, setBack] = useState({ count: 0, hash: '', resetKey })
   // 今の枠が、何を読み込んだか。同じ枠が、もう一度読み込んだら、中が移った
@@ -85,6 +88,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   useEffect(() => {
     latestOnLoad.current = onLoad
     latestOnMove.current = onMove
+    latestOnPress.current = onPress
     heightNow.current = height
   })
 
@@ -174,6 +178,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
         return
       }
       if (isPong(event.data)) return window.clearTimeout(pongTimer.current)
+      if (isPressed(event.data)) return latestOnPress.current?.()
       if (isTouched(event.data)) {
         touched.current = true
         restoredUntouched.current = false
