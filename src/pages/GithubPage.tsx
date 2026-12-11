@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import type { GithubSource } from '../../shared/github.ts'
 import { GITHUB_LOGIN_URL, fetchGithubBranches, fetchGithubFiles } from '../api/github.ts'
 import Stage from '../Stage.tsx'
-import { matchingNames, shownNames } from './github-choice.ts'
+import { fromBranchOf, matchingNames, shownNames } from './github-choice.ts'
 import styles from './github-page.module.css'
 import { fromPlaceOf, newPath } from './new-place.ts'
 import { useFromSource } from './use-from-source.ts'
@@ -57,7 +57,7 @@ export default function GithubPage() {
   const repo = repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? null) : null
   const branches = useGithubLoad<Branches>(repo, (signal) => fetchGithubBranches(repo ?? '', signal))
   // 選び直していない時は、元の場のリポジトリなら、元の場のブランチ（もう無い時と、ほかのリポジトリは、既定のブランチ）
-  const fromBranch = repo?.toLowerCase() === fromRepo && branches.status === 'ready' && branches.value.branches.includes(fromSource?.branch ?? '') ? fromSource?.branch : undefined
+  const fromBranch = fromBranchOf(fromSource, repo, branches.status === 'ready' ? branches.value.branches : [])
   const branch = chosenBranch ?? fromBranch ?? (branches.status === 'ready' ? branches.value.defaultBranch : null)
   const filesKey = repo && branch ? JSON.stringify([repo, branch]) : null
   const files = useGithubLoad<string[]>(filesKey, (signal) => fetchGithubFiles(repo ?? '', branch ?? '', signal))

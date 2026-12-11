@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Version } from '../api/places.ts'
-import { latestGithubSource, matchingNames, shownNames } from './github-choice.ts'
+import { fromBranchOf, latestGithubSource, matchingNames, shownNames } from './github-choice.ts'
 
 const version = (number: number, repo?: string, branch = 'main'): Version => ({
   number,
@@ -19,6 +19,21 @@ describe('「＋」で覚えるリポジトリとブランチ（決まり「フ�
 
   it('GitHub の版が無い場は、何も無い', () => {
     expect(latestGithubSource([version(1), version(2)])).toBeNull()
+  })
+})
+
+describe('「＋」から来た時に、初めから選ぶブランチ', () => {
+  const from = { repo: 'Me/App', branch: 'screens', path: 'a.html' }
+
+  it('元の場のリポジトリを選んでいて、そのブランチがある時', () => {
+    expect(fromBranchOf(from, 'me/app', ['main', 'screens'])).toBe('screens')
+  })
+
+  it('ほかのリポジトリ、ブランチがもう無い時、読む前、「＋」でない時は、無し（既定のブランチ）', () => {
+    expect(fromBranchOf(from, 'me/other', ['main', 'screens'])).toBeNull()
+    expect(fromBranchOf(from, 'me/app', ['main'])).toBeNull()
+    expect(fromBranchOf(from, null, [])).toBeNull()
+    expect(fromBranchOf(null, 'me/app', ['screens'])).toBeNull()
   })
 })
 

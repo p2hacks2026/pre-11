@@ -10,17 +10,19 @@ import { afterFailed, messages, refuseReason } from './new-place.ts'
 /** 読んだ画面1つ。kotlin は、まとめた HTML か（出る幅は、いつもスマホの幅） */
 export type GithubScreen = { source: GithubSource; file: File; kotlin: boolean }
 
-/** いくつも選んだうちの1つが取り込めない時。message は、画面に出す「◯◯: 」＋理由の文 */
+/** いくつも選んだうちの1つが取り込めず、場が1つもできていない時。message は、画面に出す「◯◯: 」＋理由の文 */
 export class ImportError extends Error {}
 
-/** 場をいくつか作った後で、作れなかった時。rest は、まだ作っていない物。joinTo は、できた場とつながる元の場 */
+/** 場をいくつか作った後で、作れなかった時。rest は、まだ作っていない物。joinTo は、できた場とつながる元の場。first は、1つ目のファイルの場 */
 export class PartialError extends Error {
   readonly rest: GithubSource[]
   readonly joinTo: string
-  constructor(message: string, rest: GithubSource[], joinTo: string) {
+  readonly first: string
+  constructor(message: string, rest: GithubSource[], joinTo: string, first: string) {
     super(message)
     this.rest = rest
     this.joinTo = joinTo
+    this.first = first
   }
 }
 
@@ -81,13 +83,16 @@ export async function createGithubPlaces(screens: GithubScreen[], { name, htmlWi
       const placeId = await createPlace(file, name, signal, width, joinTo ? '' : discord, source, joinTo)
       first ??= placeId
     } catch (error) {
-      if (index === 0 || signal.aborted || !joinTo) throw error
-      const message = `${fileNameOfPath(source.path)}: ${afterFailed(reasonOf(error)).message}`
-      throw new PartialError(
-        message,
-        screens.slice(index).map((screen) => screen.source),
-        joinTo,
-      )
+      if (signal.aborted) throw error
+      const reason = reasonOf(error)
+      const message = `${fileNameOfPath(source.path)}: ${afterFailed(reason).message}`
+      if (!first) {
+        // 1つ目で失敗した時は、何もできていない。ログインと知らせ先は、ファイルのせいではないので、そのまま
+        if (screens.length === 1 || reason === 'not_logged_in' || reason === 'bad_discord') throw error
+        throw new ImportError(message)
+      }
+      const rest = screens.slice(index).map((screen) => screen.source)
+      throw new PartialError(message, rest, from ?? first, first)
     }
   }
   if (!first) throw new CreatePlaceError('failed')

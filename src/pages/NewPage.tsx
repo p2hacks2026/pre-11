@@ -1,7 +1,7 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
-import { fileNameOfPath } from '../../shared/github.ts'
+import { type GithubSource, fileNameOfPath } from '../../shared/github.ts'
 import { GithubError } from '../api/github.ts'
 import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
@@ -48,6 +48,8 @@ export default function NewPage() {
   const [file, setFile] = useState<File | null>(null)
   // GitHub から選んだファイルの出どころ（一覧の順）。端末のファイルを選ぶと、消える
   const [github, setGithub] = useState(() => githubChoiceOf(location.state))
+  // 場を作る途中で失敗した後の、やり直し。残りを作り終えた時も、1つ目のファイルの場を出す（決まり「場の作り方」）
+  const resume = useRef<{ rest: GithubSource[]; first: string } | null>(null)
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
   // Discord の知らせ先（決まり「Discord への知らせ」）。入れなくてもよい
@@ -103,6 +105,8 @@ export default function NewPage() {
     setMessage('')
     // 元の場の幅を読み終わる前に押した時も、元の場の幅で作る
     const widthFor = async (html: boolean) => (html && !widthChosen.current ? ((await originWidth.current) ?? htmlWidth) : htmlWidth)
+    // 残りを、そのままやり直す時だけ（選び直した時は、新しい取り込み）
+    const resumed = resume.current?.rest === github ? resume.current.first : null
     try {
       let placeId: string
       if (github.length > 0) {
@@ -119,7 +123,7 @@ export default function NewPage() {
         placeId = await createPlace(sendFile, step.name, controller.signal, width, from ? '' : discord, null, from)
       }
       if (controller.signal.aborted) return
-      navigate(reviewPath(placeId))
+      navigate(reviewPath(resumed ?? placeId))
     } catch (error) {
       if (controller.signal.aborted) return
       if (error instanceof KotlinError || error instanceof ImportError) {
@@ -130,6 +134,7 @@ export default function NewPage() {
       if (error instanceof PartialError) {
         // できた場は残る。もう一度押した時に、同じ物が2つできないように、残りだけを、同じつながりに足す形にする
         widthChosen.current = true
+        resume.current = { rest: error.rest, first: resumed ?? error.first }
         setGithub(error.rest)
         setMessage(error.message)
         setCreating(false)

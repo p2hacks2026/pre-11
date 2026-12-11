@@ -103,5 +103,23 @@ describe('いくつも選んで、場を作る', () => {
     expect(partial.rest.map((one) => one.path)).toEqual(['b.html', 'c.html'])
     expect(created).toHaveLength(1)
     expect(partial.joinTo).toMatch(/1$/)
+    expect(partial.first).toBe(partial.joinTo)
+  })
+
+  it('「＋」の途中で作れなかった時は、元の場につなぎ、1つ目のファイルの場も持つ', async () => {
+    stubWorker({ 'a.html': html, 'b.html': html }, 1)
+    const screens = await readGithubScreens([source('a.html'), source('b.html')], signal)
+    const error = (await createGithubPlaces(screens, { ...options, from }).catch((caught: unknown) => caught)) as PartialError
+    expect(error.joinTo).toBe(from)
+    expect(error.first).not.toBe(from)
+  })
+
+  it('いくつもの1つ目で作れなかった時も、ファイルの名前が付く（場はできていない）', async () => {
+    const created = stubWorker({ 'a.html': html, 'b.html': html }, 0)
+    const screens = await readGithubScreens([source('a.html'), source('b.html')], signal)
+    const error = await createGithubPlaces(screens, options).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ImportError)
+    expect((error as Error).message).toMatch(/^a\.html: /)
+    expect(created).toEqual([])
   })
 })
