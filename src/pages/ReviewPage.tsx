@@ -5,6 +5,7 @@ import { HTML_SIZES } from '../../shared/files.ts'
 import type { Line, Point } from '../../shared/notices.ts'
 import { type Notice, type Place, type Version, addMemo, placeNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
+import AiHandoff, { handoffOpen } from './AiHandoff.tsx'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
@@ -486,7 +487,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }, [htmlWidth])
 
   // HTML が別のファイルへ移ろうとした時（決まり「リンクで移る」）。同じ名前のタブがあれば替え、無ければ文を出す。
-  // 「気づきを追加」を押している間と、気づきの詳細や解決を重ねている間は、何もしない
+  // 「気づきを追加」を押している間と、気づきの詳細や解決や「AI に渡す」を重ねている間は、何もしない
   const [moveNote, setMoveNote] = useState<{ text: string } | null>(null)
   useEffect(() => {
     if (!moveNote) return
@@ -494,7 +495,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     return () => window.clearTimeout(timer)
   }, [moveNote])
   function move(report: MoveReport): boolean {
-    if (!place || !placeId || adding || detailOpen || solving !== null || done !== null) return false
+    if (!place || !placeId || adding || detailOpen || solving !== null || done !== null || handoffOpen()) return false
     const target = moveTarget(report, place.tabs ?? [], placeId, window.location.origin)
     if (target.do === 'switch') {
       navigate(reviewPath(target.placeId))
@@ -579,6 +580,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <Link to={`${placePath}/history`} className={styles.barButton} data-part="history">
             変更の履歴
           </Link>
+          {/* 決まり「AI に渡す」。ボタンと、重ねて出る物は AiHandoff.tsx */}
+          {place && <AiHandoff placeId={place.id} />}
         </header>
         {/* つながった場のタブ（決まり「タブ」）。今の場の数は、この画面で置いた気づきも入るように、手元の数を出す */}
         <div className={styles.tabsSlot} data-part="tabs-slot">
