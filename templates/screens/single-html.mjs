@@ -183,6 +183,10 @@ const tagOf = (name, attributes) =>
 
 const escapePattern = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+// 中身を入れる間の目印（コメントなので、置き換えの対象にならない）
+const SHIM_HERE = '<!--screens:shim-->'
+const TAIL_HERE = '<!--screens:tail-->'
+
 const isOutside = (ref) => /^(https?:)?\/\//i.test(ref)
 
 /** 組み立てが出たフォルダ（index.html のある所）を、HTML 1枚にする。external は、中に入れられなかった外の URL */
@@ -236,30 +240,41 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
       .replaceAll(/<\/(style)/gi, '<\\/$1')
   }
 
-  const assets = [...files].filter((file) => !/\.(html?|m?js|css|map)$/i.test(file))
-  /** JS の中の文字（"/logo.png" など）が、組み立てた物の中のファイルを指していたら、中身に置き換える */
-  const inlineJs = (code) => {
-    let out = code
-    for (const file of assets) {
-      const names = [`/${file}`, `./${file}`, ...(file.includes('/') ? [file] : [])]
-      const all = [...new Set(names.flatMap((name) => [name, encodeURI(name)]))].map(escapePattern).join('|')
-      const pattern = new RegExp(`(?<=["'\`(])(?:${all})(?:\\?[^"'\`()#\\s]*)?(?=["'\`)#])`, 'g')
-      out = out.replace(pattern, (ref, offset, whole) => {
-        used.add(file)
-        if (whole[offset + ref.length] === '#' && isSprite(file)) {
-          sprites.add(file)
-          return ''
-        }
-        return dataUrl(file)
-      })
+  /** JS の中の書き方（"/logo.png" など）と、組み立てた物の中のファイルの対応 */
+  const names = new Map()
+  for (const file of files) {
+    if (/\.(html?|m?js|css|map)$/i.test(file)) continue
+    for (const name of [`/${file}`, `./${file}`, ...(file.includes('/') ? [file] : [])]) {
+      names.set(name, file)
+      names.set(encodeURI(name), file)
     }
-    // HTML の中の <script> が、途中で終わらないようにする
-    return out.replaceAll(/<\/(script)/gi, '<\\/$1').replaceAll('<!--', '\\x3C!--')
   }
+  const namePattern = names.size && new RegExp(`(?<=["'\`(])(${[...names.keys()].map(escapePattern).join('|')})(?:\\?[^"'\`()#\\s]*)?(?=["'\`)#])`, 'g')
+  /** JS の中の文字が、組み立てた物の中のファイルを指していたら、中身に置き換える */
+  const inlineJs = (code) => {
+    if (!namePattern) return code
+    return code.replace(namePattern, (ref, name, offset, whole) => {
+      const file = names.get(name)
+      used.add(file)
+      if (whole[offset + ref.length] === '#' && isSprite(file)) {
+        sprites.add(file)
+        return ''
+      }
+      return dataUrl(file)
+    })
+  }
+  /** ファイルの JS を HTML の中に入れる時に、<script> が途中で終わらないようにする */
+  const closed = (code) => code.replaceAll(/<\/(script)/gi, '<\\/$1').replaceAll('<!--', '\\x3C!--')
 
   const later = []
   const token = /<!--[\s\S]*?-->|<(script|style)\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/\1\s*>|<(link|img|source|video|audio)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi
-  let html = read('index.html').replace(token, (all, block, blockAttributes, body, single, singleAttributes) => {
+  let source = read('index.html')
+  const head = /<meta\b[^>]*charset[^>]*>/i.exec(source) ?? /<head\b[^>]*>/i.exec(source) ?? /<html\b[^>]*>/i.exec(source) ?? /<!doctype[^>]*>/i.exec(source)
+  const at = head ? head.index + head[0].length : 0
+  const bodyEnd = source.toLowerCase().lastIndexOf('</body>')
+  const end = bodyEnd < 0 ? source.length : bodyEnd
+  source = `${source.slice(0, at)}${SHIM_HERE}${source.slice(at, end)}${TAIL_HERE}${source.slice(end)}`
+  let html = source.replace(token, (all, block, blockAttributes, body, single, singleAttributes) => {
     if (block?.toLowerCase() === 'style') return `<style${blockAttributes}>${inlineCss(body)}</style>`
     if (block) {
       const { src, crossorigin: _c, integrity: _i, defer, ...rest } = attributesOf(blockAttributes)
@@ -267,7 +282,7 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
       const found = find(src)
       if (!found) return all
       used.add(found.file)
-      const script = `${tagOf('script', rest)}${inlineJs(read(found.file))}</script>`
+      const script = `${tagOf('script', rest)}${closed(inlineJs(read(found.file)))}</script>`
       // 中に入れた script には defer が効かないので、終わりに回す
       if (defer === undefined || rest.type === 'module') return script
       later.push(script)
@@ -302,16 +317,10 @@ export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
   })
 
   const shim = `<script>(${frameShim})(${JSON.stringify(startUrl).replaceAll('<', '\\u003c')})</script>`
-  const head = /<meta\b[^>]*charset[^>]*>/i.exec(html) ?? /<head\b[^>]*>/i.exec(html) ?? /<html\b[^>]*>/i.exec(html) ?? /<!doctype[^>]*>/i.exec(html)
-  const at = head ? head.index + head[0].length : 0
-  html = `${html.slice(0, at)}${shim}${html.slice(at)}`
-
   const hidden = [...sprites].map(
     (file) => `<div aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;visibility:hidden">${read(file).replace(/<\?xml[^>]*\?>/, '')}</div>`,
   )
-  const tail = [...hidden, ...later].join('')
-  const end = html.toLowerCase().lastIndexOf('</body>')
-  html = end < 0 ? html + tail : `${html.slice(0, end)}${tail}${html.slice(end)}`
+  html = html.replace(SHIM_HERE, () => shim).replace(TAIL_HERE, () => [...hidden, ...later].join(''))
 
   // 後から読む JS が残っていると、枠の中では読めない
   const left = [...files].filter((file) => /\.m?js$/i.test(file) && !used.has(file) && html.includes(posix.basename(file)))

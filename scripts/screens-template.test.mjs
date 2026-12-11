@@ -78,6 +78,20 @@ describe('組み立てた物を HTML 1枚にする', () => {
   })
 })
 
+describe('JS の中に、HTML のような文字がある時', () => {
+  const dir = write('tricky', {
+    'index.html': '<!doctype html><html><head><script type="module" src="/app.js"></script><script><!--\nwindow.a=1\n//--></script></head></html>',
+    'app.js': 'const page="<head><meta charset=utf-8></head><body></body>"',
+  })
+  const { html } = toSingleHtml(dir)
+
+  it('差し込む場所を間違えない。もとから HTML にある短い script は、そのまま', () => {
+    assert.match(html, /<head><script>\(function frameShim/)
+    assert.equal(html.includes('const page="<head><meta charset=utf-8></head><body></body>"</script>'), true)
+    assert.equal(html.includes('<script><!--\nwindow.a=1\n//--></script></head></html>'), true)
+  })
+})
+
 describe('アプリの Vite で組み立てる', () => {
   it('後から読む画面と、その CSS と、画像が、1枚に入る', async () => {
     const app = write('app', {
