@@ -23,7 +23,10 @@ describe('画面「はじめ」', () => {
 
   it('道具の名前と一行の説明が、ボタンより上に出る', () => {
     expect(html).toMatch(/<h1[^>]*data-part="app-name"[^>]*>.*びっくりレビュー<\/h1>/)
-    const tagline = html.indexOf('画面に電球を置いて、気づいた所を仲間と伝え合う')
+    // 文は、折る所で分けてある。タグを外して、仕様書の言葉のとおりに続いている事を確かめる
+    const paragraph = html.match(/<p[^>]*data-part="tagline"[^>]*>.*?<\/p>/)?.[0] ?? ''
+    expect(paragraph.replace(/<[^>]*>/g, '')).toBe('画面に電球を置いて、気づいた所を仲間と伝え合う')
+    const tagline = html.indexOf('data-part="tagline"')
     expect(tagline).toBeGreaterThan(html.indexOf('びっくりレビュー</h1>'))
     expect(tagline).toBeLessThan(html.indexOf('data-part="start-new"'))
   })

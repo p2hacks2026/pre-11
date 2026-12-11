@@ -37,8 +37,10 @@
 .tagline {
   margin: 8px 0 0;
   font-size: 0.95rem;
-  /* 折り返す時に、終わりの1〜2文字だけが次の行に残らないようにする */
-  text-wrap: balance;
+}
+
+.tagline span {
+  display: inline-block;
 }
 
 .page button,
