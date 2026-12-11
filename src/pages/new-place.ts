@@ -1,5 +1,5 @@
 import { isDiscordWebhook } from '../../shared/discord.ts'
-import { HTML_TYPE, IMAGE_TYPES, MAX_FILE_BYTES, fileTypeOf } from '../../shared/files.ts'
+import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, MAX_FILE_BYTES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
 import { type GithubSource, fileNameOfPath, fileTypeOfPath, isGithubSource } from '../../shared/github.ts'
 import { isKotlinFileName } from '../kotlin/to-version.ts'
 
@@ -119,4 +119,28 @@ export function githubChoiceOf(state: unknown): GithubSource | null {
 /** GitHub から選んだファイルを、中身を読む前に、選んだ物として扱う形（種類と名前だけ。大きさは、読んだ後に確かめる） */
 export function githubPlaceholder(source: GithubSource): ChosenFile {
   return { size: 0, type: fileTypeOfPath(source.path) ?? '', name: fileNameOfPath(source.path) }
+}
+
+/** 名前を入れる画面をはさんで戻ってきた時の、自分で選んでいた HTML の幅（行き先の state に入っている）。選んでいなかった時は null */
+export function keptWidthOf(state: unknown): HtmlWidth | null {
+  const width = (state as { htmlWidth?: unknown } | null)?.htmlWidth
+  return typeof width === 'string' && isHtmlWidth(width) ? width : null
+}
+
+// 名前を入れる画面をはさむ間の、Discord の知らせ先。秘密なので、ブラウザの履歴（行き先の state）には入れず、ここ（メモリ）に置く
+let heldDiscord = ''
+
+/** 知らせ先を置いておく。戻ってきた画面が読んだら、空にする */
+export function holdDiscord(value: string): void {
+  heldDiscord = value
+}
+
+export function readHeldDiscord(): string {
+  return heldDiscord
+}
+
+/** 「＋」から来た時の、HTML の幅の初めの値（元の場のいちばん新しい版の幅）。画像の版など、幅が無い時と、場が無い時は null */
+export function latestWidthOf(place: { versions: { htmlWidth?: string | null }[] } | null): HtmlWidth | null {
+  const width = place?.versions.at(-1)?.htmlWidth
+  return width && isHtmlWidth(width) ? width : null
 }

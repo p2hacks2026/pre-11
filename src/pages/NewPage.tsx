@@ -1,13 +1,13 @@
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, isHtmlWidth } from '../../shared/files.ts'
+import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
 import { fileNameOfPath } from '../../shared/github.ts'
 import { GithubError, fetchGithubFile } from '../api/github.ts'
-import { CreatePlaceError, createPlace } from '../api/places.ts'
+import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, messages, newPath, refuseKotlinReason, refuseNewReason, refuseReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, messages, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, refuseReason, reviewPath } from './new-place.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
@@ -17,6 +17,8 @@ import styles from './new-page.module.css'
 // GitHub から選んだファイルは、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、ファイルの場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
 // レビューの場の「＋」から来た時（`?from=元の場`）は、できた場が元の場とつながる（決まり「タブ」）。Discord の欄は出さず、元の場の知らせ先を使う。「戻る」は、元のレビューの場へ。
+// HTML の幅は、元の場のいちばん新しい版の幅から始まる。
+// 名前を入れる画面をはさむ時は、GitHub から選んだファイル・幅・知らせ先を持って行き、戻ってきた時に、そのまま出す（端末で選んだファイルは、持って行けない）。
 
 export default function NewPage() {
   const navigate = useNavigate()
@@ -26,15 +28,29 @@ export default function NewPage() {
   const imageInput = useRef<HTMLInputElement>(null)
   const htmlInput = useRef<HTMLInputElement>(null)
   const kotlinInput = useRef<HTMLInputElement>(null)
-  // HTML の出る幅（決まり「HTML の置き方」）。最初は、スマホの幅
-  const [htmlWidth, setHtmlWidth] = useState<HtmlWidth>('phone')
+  // 名前を入れる画面をはさんで戻ってきた時の、自分で選んでいた幅
+  const [keptWidth] = useState(() => keptWidthOf(location.state))
+  // HTML の出る幅（決まり「HTML の置き方」）。最初は、スマホの幅（「＋」から来た時は、元の場の幅）
+  const [htmlWidth, setHtmlWidth] = useState<HtmlWidth>(keptWidth ?? 'phone')
+  // 自分で選んだ幅は、元の場の幅で上書きしない
+  const widthChosen = useRef(keptWidth !== null)
+  const originWidth = useRef<Promise<HtmlWidth | null>>(Promise.resolve(null))
+  useEffect(() => {
+    if (!from) return
+    // 読めない時は、スマホの幅のまま（場は作れる）
+    originWidth.current = fetchPlace(from).then(latestWidthOf, () => null)
+    void originWidth.current.then((width) => {
+      if (width && !widthChosen.current) setHtmlWidth(width)
+    })
+  }, [from])
   const [file, setFile] = useState<File | null>(null)
   // GitHub から選んだファイルの出どころ。端末のファイルを選ぶと、消える
   const [github, setGithub] = useState(() => githubChoiceOf(location.state))
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
   // Discord の知らせ先（決まり「Discord への知らせ」）。入れなくてもよい
-  const [discord, setDiscord] = useState('')
+  const [discord, setDiscord] = useState(readHeldDiscord)
+  useEffect(() => holdDiscord(''), [])
 
   // 送っている途中で、この画面を離れたら、送るのをやめる（後から、勝手にレビューの場へ飛ばないように）
   const sending = useRef<AbortController | null>(null)
@@ -59,6 +75,11 @@ export default function NewPage() {
     if (isHtmlWidth(event.target.value)) setHtmlWidth(event.target.value)
   }
 
+  // もう選ばれている幅を押した時は、change が出ないので、押した事で「自分で選んだ」とする
+  function markWidthChosen() {
+    widthChosen.current = true
+  }
+
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
@@ -68,8 +89,9 @@ export default function NewPage() {
       return
     }
     if (step.do === 'go') {
-      // 名前を入れたら、この画面に戻る
-      navigate(step.to, { state: { from: newPath(from) } })
+      // 名前を入れたら、この画面に戻る。選んだ物は、back に入れて持って行く
+      holdDiscord(discord)
+      navigate(step.to, { state: { from: newPath(from), back: { github, htmlWidth: widthChosen.current ? htmlWidth : null } } })
       return
     }
     const controller = new AbortController()
@@ -87,7 +109,10 @@ export default function NewPage() {
       if (!sendFile) throw new CreatePlaceError('failed')
       // Kotlin は、まとめた HTML を版にする。動かせない時は、場を作らない
       if (kotlin) sendFile = await kotlinToVersionFile(sendFile, { signal: controller.signal })
-      const placeId = await createPlace(sendFile, step.name, controller.signal, kotlin ? 'phone' : htmlWidth, from ? '' : discord, github, from)
+      // 元の場の幅を読み終わる前に押した時も、元の場の幅で作る。画像と Kotlin は、幅を使わないので、待たない
+      const waits = !kotlin && !widthChosen.current && fileTypeOf(sendFile) === HTML_TYPE
+      const width = waits ? ((await originWidth.current) ?? htmlWidth) : htmlWidth
+      const placeId = await createPlace(sendFile, step.name, controller.signal, kotlin ? 'phone' : width, from ? '' : discord, github, from)
       if (controller.signal.aborted) return
       navigate(reviewPath(placeId))
     } catch (error) {
@@ -156,11 +181,11 @@ export default function NewPage() {
         <fieldset className={styles.group} data-part="html-width" disabled={kotlin}>
           <legend>HTML の幅</legend>
           <label>
-            <input type="radio" name="html-width" value="phone" checked={kotlin || htmlWidth === 'phone'} onChange={chooseWidth} />
+            <input type="radio" name="html-width" value="phone" checked={kotlin || htmlWidth === 'phone'} onChange={chooseWidth} onClick={markWidthChosen} />
             スマホの幅
           </label>
           <label>
-            <input type="radio" name="html-width" value="pc" checked={!kotlin && htmlWidth === 'pc'} onChange={chooseWidth} />
+            <input type="radio" name="html-width" value="pc" checked={!kotlin && htmlWidth === 'pc'} onChange={chooseWidth} onClick={markWidthChosen} />
             PC の幅
           </label>
         </fieldset>

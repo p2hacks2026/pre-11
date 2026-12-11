@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
-import { afterChoose, afterFailed, beforeCreate, refuseNewReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, beforeCreate, keptWidthOf, latestWidthOf, refuseNewReason, reviewPath } from './new-place.ts'
 
 describe('選んだファイルの確かめ（決まり「場の作り方」）', () => {
   it('何も選んでいない時は、「画像か HTML か Kotlin を選んでください」', () => {
@@ -104,5 +104,19 @@ describe('Discord の知らせ先（決まり「Discord への知らせ」）', 
     const shown = beforeCreate(png, '見る人', 'https://example.com/hook')
     expect(shown).toEqual({ do: 'show', message: expect.stringContaining('Webhook') })
     expect(afterFailed('bad_discord')).toEqual({ message: expect.stringContaining('Webhook'), keepFile: true })
+  })
+})
+
+describe('名前を入れる画面をはさんで戻った時と、「＋」の幅', () => {
+  it('持って戻った幅を読む。形が違う物は使わない', () => {
+    expect(keptWidthOf({ htmlWidth: 'pc' })).toBe('pc')
+    expect(keptWidthOf(null)).toBeNull()
+    expect(keptWidthOf({ htmlWidth: 'wide' })).toBeNull()
+  })
+
+  it('元の場のいちばん新しい版の幅を使う', () => {
+    expect(latestWidthOf({ versions: [{ htmlWidth: 'phone' }, { htmlWidth: 'pc' }] })).toBe('pc')
+    expect(latestWidthOf({ versions: [{ htmlWidth: 'pc' }, {}] })).toBeNull()
+    expect(latestWidthOf(null)).toBeNull()
   })
 })
