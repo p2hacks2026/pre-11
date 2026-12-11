@@ -188,8 +188,11 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
     const box = list.current
     const item = box?.querySelector('input:checked')?.closest('li')
     if (!box || !item) return
+    // 隠れている分だけを送る（下の端で半分見えている物を押した時に、一覧が大きく動かないように）
     const top = item.getBoundingClientRect().top - box.getBoundingClientRect().top
-    if (top < 0 || top + item.offsetHeight > box.clientHeight) box.scrollTop += top
+    const below = top + item.offsetHeight - box.clientHeight
+    if (top < 0) box.scrollTop += top
+    else if (below > 0) box.scrollTop += below
   }, [selectedRepoId, repos.status])
   return (
     <fieldset className={styles.group} data-part="repos">
@@ -297,11 +300,10 @@ function BranchAndFiles({ branches, branch, onSelectBranch, files, selectedPath,
               value={fileQuery}
               onChange={(event) => onFileQuery?.(event.target.value)}
             />
-            {matchingNames(paths, fileQuery).length === 0 && (
-              <p className={styles.count} role="status" data-part="no-file-match">
-                {NO_FILE_MATCH}
-              </p>
-            )}
+            {/* 置き場所は、いつも置いておく（後から作った物は、読み上げられないことがある） */}
+            <p className={styles.count} role="status" data-part="no-file-match">
+              {matchingNames(paths, fileQuery).length === 0 ? NO_FILE_MATCH : ''}
+            </p>
             <ul className={styles.list}>
               {shownPaths.map((path) => (
                 <li key={path} data-part="file">
