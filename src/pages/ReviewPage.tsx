@@ -555,7 +555,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <dl className={styles.place}>
             <div>
               <dt>場の URL</dt>
-              <dd data-part="place-url">{`${origin}${placePath}`}</dd>
+              {/* 帯に入りきらない時は、終わりを省いて出る。重ねると、全部が読める */}
+              <dd data-part="place-url" title={`${origin}${placePath}`}>{`${origin}${placePath}`}</dd>
             </div>
             <div>
               <dt>場の合言葉</dt>
@@ -572,17 +573,22 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
               <dd data-part="lit-count">{counts.lit}</dd>
             </div>
           </dl>
-          {/* ほかの人が版を足した時だけ出る（決まり「更新」） */}
-          {newVersion && (
-            <button type="button" className={styles.newVersion} data-part="new-version-notice" onClick={onShowNewVersion}>
-              画面が新しくなりました
-            </button>
-          )}
-          <Link to={`${placePath}/history`} className={styles.barButton} data-part="history">
-            変更の履歴
-          </Link>
-          {/* 決まり「AI に渡す」。ボタンと、重ねて出る物は AiHandoff.tsx */}
-          {place && <AiHandoff placeId={place.id} />}
+          {/* 帯の右の端のボタン。1行に入らない時は、まとまったまま次の行へ移る */}
+          <div className={styles.barActions}>
+            {/* ほかの人が版を足した時だけ出る（決まり「更新」） */}
+            {newVersion && (
+              <button type="button" className={styles.newVersion} data-part="new-version-notice" onClick={onShowNewVersion}>
+                画面が新しくなりました
+              </button>
+            )}
+            <div className={styles.barLinks}>
+              <Link to={`${placePath}/history`} className={styles.barButton} data-part="history">
+                変更の履歴
+              </Link>
+              {/* 決まり「AI に渡す」。ボタンと、重ねて出る物は AiHandoff.tsx */}
+              {place && <AiHandoff placeId={place.id} />}
+            </div>
+          </div>
         </header>
         {/* つながった場のタブ（決まり「タブ」）。今の場の数は、この画面で置いた気づきも入るように、手元の数を出す */}
         <div className={styles.tabsSlot} data-part="tabs-slot">
