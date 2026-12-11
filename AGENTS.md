@@ -68,6 +68,7 @@
 - D1 の表は、`npm run dev` と `npm run deploy` が、動く前に `migrations/` から作る（`dev` は手元の D1、`deploy` は置き場所の D1）。手元の表だけを作り直すのは `npm run db:migrate`
 - Node.js は 24（`.node-version`。CI も同じ版で動く）。動くのは、22.22 以上の 22、24、26 以上（23 と 25 は、テストの道具が動かない）
 - 検査の道具: lint は oxlint（`npm run lint`。`any` と `var` は、ここで落ちる）、テストは Vitest（`npm run test`）。テストのファイルは、確かめる物の隣に `<名前>.test.ts`（`.tsx`）で置く
+- Workers にしか無い流れの扱いは、テスト（Node）では通らない。GitHub から取り込む道（場を作る・版を足す）を直した時は、`node scripts/github-import-check.mjs` でも確かめる（GitHub にはつながず、手元のデータにも混ざらない）
 - 作業を始める前に、`git pull` で main を最新にし、`npm install` を動かす（ほかの人が道具を足していると、動かないため）
 
 行き先（`:placeId` は場、`:noticeId` は気づき）:
