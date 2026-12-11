@@ -12,7 +12,7 @@
     "db:migrate": "wrangler d1 migrations apply pre-11-db --local",
     "build": "wrangler types && tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test scripts/spec-lock.test.mjs scripts/title-number.test.mjs scripts/diff-check.test.mjs && vitest run",
+    "test": "node --test scripts/spec-lock.test.mjs scripts/title-number.test.mjs scripts/diff-check.test.mjs scripts/screens-template.test.mjs && vitest run",
     "check": "node scripts/spec-lock.mjs guard && npm run lint && npm run build && npm run test",
     "preview": "npm run db:migrate && npm run build && vite preview",
     "deploy": "npm run build && wrangler d1 migrations apply pre-11-db --remote && wrangler deploy",
