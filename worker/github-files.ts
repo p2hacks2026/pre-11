@@ -132,8 +132,8 @@ export async function listFolder(request: Request, env: Env): Promise<Response> 
       .filter((entry) => entry.type === 'blob' && entry.mode !== LINK_MODE && entry.path.startsWith(prefix) && SHA.test(entry.sha))
       .map((entry) => ({ path: entry.path.slice(prefix.length), sha: entry.sha, size: entry.size }))
       .filter((file) => kotlinRole(file.path) !== null)
-    // 画像は、まとめる時に base64 になって約 4/3 倍になるので、その大きさで数える（全部読んでから断らないように）
-    const bundledSize = files.reduce((sum, file) => sum + (kotlinRole(file.path) === 'image' ? Math.ceil(file.size / 3) * 4 : file.size), 0)
+    // 画像は、まとめる時に base64（約 4/3 倍）になって、2つの名前で2回入るので、その大きさで数える（全部読んでから断らないように）
+    const bundledSize = files.reduce((sum, file) => sum + (kotlinRole(file.path) === 'image' ? Math.ceil(file.size / 3) * 8 : file.size), 0)
     if (files.length > MAX_FOLDER_FILES || bundledSize > MAX_FILE_BYTES) return refuse(413, 'too_large')
     return Response.json({ files }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {

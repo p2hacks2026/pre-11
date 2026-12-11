@@ -202,9 +202,9 @@ describe('.kt 1つの版と、GitHub の側の断り', () => {
     expect((await upload(env, '/api/places', 'x', 'app/')).status).toBe(404)
   })
 
-  it('画像は、まとめた後の大きさ（約 4/3 倍）で数える', async () => {
+  it('画像は、まとめた後の大きさ（約 8/3 倍）で数える', async () => {
     const { env } = await loggedIn()
-    fakeGithub([dir('app'), blob('app/A.kt'), blob('app/big.png', 60 * 1024 * 1024)])
+    fakeGithub([dir('app'), blob('app/A.kt'), blob('app/big.png', 30 * 1024 * 1024)])
     expect((await get(env, `/api/github/folder?repo=me/cats&branch=main&path=${encodeURIComponent('app/')}`)).status).toBe(413)
   })
 
