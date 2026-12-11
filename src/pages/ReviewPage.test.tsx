@@ -189,6 +189,21 @@ describe('数と、場の情報（決まり「数」「見た目」「場の URL
     expect(shown).toMatch(/<div[^>]*><a [^>]*data-part="history"[^>]*>[^<]*<\/a><button [^>]*data-part="ai-handoff"[^>]*>[^<]*<\/button><\/div>/)
   })
 
+  it('上の帯の道具の名前は、はじめへのリンク（決まり「はじめに戻る」）', () => {
+    const brand = /<a\b[^>]*data-part="brand"[^>]*>[^<]*<\/a>/.exec(view(placeWith([])))?.[0]
+    expect(brand).toContain('href="/"')
+    expect(brand).toContain('>びっくりレビュー<')
+  })
+
+  it('重ねて出る物がある間は、道具の名前に触れない（帯は、inert が付く main の中）', () => {
+    const shown = renderToString(
+      <StaticRouter location="/review/abc123/detail/1">
+        <ReviewView placeId="abc123" place={placeWith([notice(1, [bulbLine([10, 10])])])} loading={false} />
+      </StaticRouter>,
+    )
+    expect(shown).toMatch(/<main\b[^>]*data-screen="review"[^>]*\binert=""[^>]*>[\s\S]*data-part="brand"[\s\S]*<\/main>/)
+  })
+
   it('「画面が新しくなりました」は、ほかの人が版を足した時だけ出る', () => {
     expect(countIn(view(placeWith([])), 'new-version-notice')).toBe(0)
     const withNew = view(placeWith([]), { newVersion: true })

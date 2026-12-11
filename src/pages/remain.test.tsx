@@ -90,9 +90,9 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
     const place = placeWith([notice(1), notice(2, { fixed: true, lit: true, bangs: 2 })])
 
     // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」・カードの「たしかに」「返信」「ひろげる」「解決」（どれも、足すだけ）
-    // 「ぜんぶしまう」「ぜんぶ開く」は、この画面の見え方を変えるだけ
+    // 「ぜんぶしまう」「ぜんぶ開く」は、この画面の見え方を変えるだけ。道具の名前は、はじめへ移るだけ（決まり「はじめに戻る」）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-bang', 'card-reply', 'card-memo', 'card-open', 'work-start', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window', 'close-all', 'open-all', 'ai-handoff']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-bang', 'card-reply', 'card-memo', 'card-open', 'work-start', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window', 'close-all', 'open-all', 'ai-handoff', 'brand']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
     expect(cards).toHaveLength(1)

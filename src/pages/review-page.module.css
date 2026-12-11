@@ -45,10 +45,23 @@
   color: #fff;
 }
 
+/* 道具の名前。下線で、押せる事が分かるようにする。上下の padding は押せる範囲を広げるためで、同じだけの margin で帯の高さは変えない */
 .brand {
+  margin: -6px 0;
+  padding: 6px 0;
+  color: #fff;
   font-weight: 600;
   font-size: 1.1rem;
   letter-spacing: 0.04em;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 5px;
+}
+
+/* 重ねた時も、文字は白のまま（読みやすさ）。下線を、明かりの色で太くする */
+.brand:hover {
+  text-decoration-color: var(--light);
+  text-decoration-thickness: 3px;
 }
 
 .place,
