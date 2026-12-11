@@ -1,6 +1,7 @@
+import type { GithubSource } from '../../shared/github.ts'
 import type { Version } from '../api/places.ts'
 
-// 画面「GitHub から選ぶ」の、一覧の絞り込みと、「＋」から来た時に覚えているリポジトリ。
+// 画面「GitHub から選ぶ」の、一覧の絞り込みと、「＋」から来た時に覚えているリポジトリとブランチ。
 
 /** 打った文字を含む名前（英字の大文字と小文字、前後の空白は気にしない）。何も打っていない時は、全部 */
 export function matchingNames(names: string[], query: string): string[] {
@@ -14,7 +15,7 @@ export function shownNames(names: string[], query: string, keep: (string | null)
   return names.filter((name) => matched.has(name) || keep.includes(name))
 }
 
-/** いちばん新しい「GitHub から取り込んだ版」のリポジトリ（持ち主/名前）。GitHub の版が無い場は null。versions は古い順 */
-export function latestGithubRepo(versions: Version[]): string | null {
-  return [...versions].reverse().find((version) => version.github)?.github?.repo ?? null
+/** いちばん新しい「GitHub から取り込んだ版」の出どころ。GitHub の版が無い場は null。versions は古い順 */
+export function latestGithubSource(versions: Version[]): GithubSource | null {
+  return [...versions].reverse().find((version) => version.github)?.github ?? null
 }

@@ -58,8 +58,8 @@ describe('「＋」から来た時の、新しく始める画面（決まり「�
       branch: null,
       onSelectBranch: () => {},
       files: { status: 'idle' as const },
-      selectedPath: null,
-      onSelectPath: () => {},
+      selectedPaths: [],
+      onTogglePath: () => {},
       onImport: () => {},
     }
     const view = (back?: string) =>

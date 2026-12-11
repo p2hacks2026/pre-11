@@ -2,12 +2,13 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
 import { fileNameOfPath } from '../../shared/github.ts'
-import { GithubError, fetchGithubFile } from '../api/github.ts'
+import { GithubError } from '../api/github.ts'
 import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, messages, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, refuseReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, backPath, beforeCreate, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, reviewPath } from './new-place.ts'
+import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
 import styles from './new-page.module.css'
 
 // 画面「新しく始める」。
@@ -16,6 +17,7 @@ import styles from './new-page.module.css'
 // Kotlin（zip か .kt）は、「場を作る」を押した時に、端末の中で HTML にまとめて送る（決まり「Kotlin の取り込み」）。
 // GitHub から選んだファイルは、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、ファイルの場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
+// いくつも選んだ時は、全部読めてから、ファイルごとに場を作ってつなげる（github-places.ts）。
 // レビューの場の「＋」から来た時（`?from=元の場`）は、できた場が元の場とつながる（決まり「タブ」）。Discord の欄は出さず、元の場の知らせ先を使う。「戻る」は、元のレビューの場へ。
 // HTML の幅は、元の場のいちばん新しい版の幅から始まる。
 // 名前を入れる画面をはさむ時は、GitHub から選んだファイル・幅・知らせ先を持って行き、戻ってきた時に、そのまま出す（端末で選んだファイルは、持って行けない）。
@@ -44,7 +46,7 @@ export default function NewPage() {
     })
   }, [from])
   const [file, setFile] = useState<File | null>(null)
-  // GitHub から選んだファイルの出どころ。端末のファイルを選ぶと、消える
+  // GitHub から選んだファイルの出どころ（一覧の順）。端末のファイルを選ぶと、消える
   const [github, setGithub] = useState(() => githubChoiceOf(location.state))
   const [message, setMessage] = useState('')
   const [creating, setCreating] = useState(false)
@@ -57,7 +59,7 @@ export default function NewPage() {
   useEffect(() => () => sending.current?.abort(), [])
 
   // 選んだ物が Kotlin か。Kotlin の時は、HTML の幅は選べず、スマホの幅
-  const kotlin = !github && file !== null && isKotlinFileName(file.name)
+  const kotlin = github.length === 0 && file !== null && isKotlinFileName(file.name)
 
   // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す。Kotlin は、受け取れる名前が違う
   function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseNewReason) {
@@ -67,7 +69,7 @@ export default function NewPage() {
     if (!chosen) return
     const next = afterChoose(chosen, refuse)
     setFile(next.file)
-    setGithub(null)
+    setGithub([])
     setMessage(next.message)
   }
 
@@ -83,7 +85,8 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
-    const step = beforeCreate(github ? githubPlaceholder(github) : file, readName() ?? '', from ? '' : discord, kotlin ? refuseKotlinReason : refuseNewReason)
+    const chosen = github.length > 0 ? githubPlaceholder(github[0]) : file
+    const step = beforeCreate(chosen, readName() ?? '', from ? '' : discord, kotlin ? refuseKotlinReason : refuseNewReason)
     if (step.do === 'show') {
       setMessage(step.message)
       return
@@ -98,35 +101,46 @@ export default function NewPage() {
     sending.current = controller
     setCreating(true)
     setMessage('')
+    // 元の場の幅を読み終わる前に押した時も、元の場の幅で作る
+    const widthFor = async (html: boolean) => (html && !widthChosen.current ? ((await originWidth.current) ?? htmlWidth) : htmlWidth)
     try {
-      let sendFile = file
-      if (github) {
-        // GitHub のファイルの、今の中身を読む（ログインした人のトークンで、Worker が読む）
-        sendFile = await fetchGithubFile(github, controller.signal)
-        const reason = refuseReason(sendFile)
-        if (reason) throw new CreatePlaceError(reason === messages.tooLarge ? 'too_large' : 'unsupported_type')
+      let placeId: string
+      if (github.length > 0) {
+        // GitHub のファイルの、今の中身を全部読んでから、場を作る（ログインした人のトークンで、Worker が読む）
+        const screens = await readGithubScreens(github, controller.signal)
+        const width = await widthFor(screens.some((screen) => !screen.kotlin && fileTypeOf(screen.file) === HTML_TYPE))
+        placeId = await createGithubPlaces(screens, { name: step.name, htmlWidth: width, discord, from, signal: controller.signal })
+      } else {
+        if (!file) throw new CreatePlaceError('failed')
+        // Kotlin は、まとめた HTML を版にする。動かせない時は、場を作らない
+        const sendFile = kotlin ? await kotlinToVersionFile(file, { signal: controller.signal }) : file
+        // 画像と Kotlin は、幅を使わないので、待たない
+        const width = kotlin ? 'phone' : await widthFor(fileTypeOf(sendFile) === HTML_TYPE)
+        placeId = await createPlace(sendFile, step.name, controller.signal, width, from ? '' : discord, null, from)
       }
-      if (!sendFile) throw new CreatePlaceError('failed')
-      // Kotlin は、まとめた HTML を版にする。動かせない時は、場を作らない
-      if (kotlin) sendFile = await kotlinToVersionFile(sendFile, { signal: controller.signal })
-      // 元の場の幅を読み終わる前に押した時も、元の場の幅で作る。画像と Kotlin は、幅を使わないので、待たない
-      const waits = !kotlin && !widthChosen.current && fileTypeOf(sendFile) === HTML_TYPE
-      const width = waits ? ((await originWidth.current) ?? htmlWidth) : htmlWidth
-      const placeId = await createPlace(sendFile, step.name, controller.signal, kotlin ? 'phone' : width, from ? '' : discord, github, from)
       if (controller.signal.aborted) return
       navigate(reviewPath(placeId))
     } catch (error) {
       if (controller.signal.aborted) return
-      if (error instanceof KotlinError) {
+      if (error instanceof KotlinError || error instanceof ImportError) {
         setMessage(error.message)
         setCreating(false)
+        return
+      }
+      if (error instanceof PartialError) {
+        // できた場は残る。もう一度押した時に、同じ物が2つできないように、残りだけを、同じつながりに足す形にする
+        widthChosen.current = true
+        setGithub(error.rest)
+        setMessage(error.message)
+        setCreating(false)
+        navigate(newPath(error.joinTo), { replace: true, state: { github: error.rest, htmlWidth } })
         return
       }
       const reason = error instanceof CreatePlaceError || error instanceof GithubError ? error.reason : ''
       const failed = afterFailed(reason)
       if (!failed.keepFile) {
         setFile(null)
-        setGithub(null)
+        setGithub([])
       }
       setMessage(failed.message)
       setCreating(false)
@@ -171,7 +185,19 @@ export default function NewPage() {
 
         <dl className={styles.chosen}>
           <dt>選んだ物の名前</dt>
-          <dd data-part="chosen-name">{github ? fileNameOfPath(github.path) : file?.name}</dd>
+          <dd data-part="chosen-name">
+            {github.length > 1 ? (
+              <ul className={styles.names}>
+                {github.map((source) => (
+                  <li key={source.path}>{fileNameOfPath(source.path)}</li>
+                ))}
+              </ul>
+            ) : github.length === 1 ? (
+              fileNameOfPath(github[0].path)
+            ) : (
+              file?.name
+            )}
+          </dd>
         </dl>
 
         <p className={styles.note} data-part="html-note">
