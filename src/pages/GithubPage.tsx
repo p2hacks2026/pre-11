@@ -185,6 +185,8 @@ type ViewProps = {
 export function GithubView(props: ViewProps) {
   const { login, repos, selectedRepoId, openedRepo = null, onOpenUrl, urlMessage = '', selectedPaths, onImport, back = '/new' } = props
   const selected = repos.status === 'ready' ? repos.repos.find((repo) => repo.id === selectedRepoId) : undefined
+  // 非公開かどうかは、一覧で分かる。読み終わる前に取り込むと、確かめの文が出ないままになる（URL で開いた時）
+  const checking = login === 'loading' || (login === 'in' && (repos.status === 'idle' || repos.status === 'loading'))
   return (
     <main data-screen="github" className={styles.page}>
       <title>GitHub から選ぶ</title>
@@ -229,7 +231,7 @@ export function GithubView(props: ViewProps) {
 
         <section className={styles.actions} aria-label="取り込む・閉じる">
           {/* ファイルを選ぶと、押せる。押すと、新しく始める画面に戻る */}
-          <button type="button" data-part="import" disabled={(!selected && !openedRepo) || selectedPaths.length === 0} onClick={onImport}>
+          <button type="button" data-part="import" disabled={checking || (!selected && !openedRepo) || selectedPaths.length === 0} onClick={onImport}>
             取り込む
           </button>
           <Link to={back} className={`${styles.linkButton} ${styles.close}`} data-part="close">

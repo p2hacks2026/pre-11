@@ -344,3 +344,21 @@ describe('非公開のリポジトリで Kotlin を選んだ時の文（決ま�
     expect(count(chosen(1, ['android/', 'src/Main.kt']), 'private-code-note')).toBe(0)
   })
 })
+
+describe('非公開かどうかが分かるまで', () => {
+  const importButton = (login: GithubLogin, repos: GithubRepos) =>
+    render(login, repos, null, { openedRepo: 'me/secret-app', files: { status: 'ready', value: ['/'] }, selectedPaths: ['/'] }).match(/<button[^>]*data-part="import"[^>]*>/)?.[0] ?? ''
+
+  it('ログインの確かめと、一覧の読み込みが終わるまで、「取り込む」は押せない', () => {
+    expect(importButton('loading', { status: 'idle' })).toContain('disabled')
+    expect(importButton('in', { status: 'loading' })).toContain('disabled')
+    expect(importButton('out', { status: 'idle' })).not.toContain('disabled')
+    expect(importButton('in', sampleList)).not.toContain('disabled')
+  })
+
+  it('いちばん上のフォルダ（/）でも、コードの文が出る。PNG だけの時は出ない', () => {
+    const chosen = (path: string) => render('in', sampleList, 2, { files: { status: 'ready', value: [path] }, selectedPaths: [path] })
+    expect(count(chosen('/'), 'private-code-note')).toBe(1)
+    expect(count(chosen('shot.png'), 'private-code-note')).toBe(0)
+  })
+})
