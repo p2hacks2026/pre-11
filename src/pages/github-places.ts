@@ -47,7 +47,7 @@ async function readScreen(source: GithubSource, signal: AbortSignal, reads: Gith
 
 /**
  * 選んだ物を、順に全部読む。1つだけ選んだ時は、失敗をそのまま投げる。
- * いくつも選んだ時は、どのファイルかが分かる文（ImportError）にする。ログインが切れた時と、GitHub の回数を超えた時は、ファイルのせいではないので、そのまま
+ * いくつも選んだ時は、どのファイルかが分かる文（ImportError）にする。ログインが切れた時と、GitHub が混んでいる時は、ファイルのせいではないので、そのまま
  */
 export async function readGithubScreens(sources: GithubSource[], signal: AbortSignal): Promise<GithubScreen[]> {
   const screens: GithubScreen[] = []
@@ -57,7 +57,7 @@ export async function readGithubScreens(sources: GithubSource[], signal: AbortSi
       screens.push(await readScreen(source, signal, reads))
     } catch (error) {
       const reason = reasonOf(error)
-      if (sources.length === 1 || signal.aborted || reason === 'not_logged_in' || reason === 'rate_limited') throw error
+      if (sources.length === 1 || signal.aborted || reason === 'not_logged_in' || reason === 'rate_limited' || reason === 'github_busy') throw error
       throw new ImportError(`${sourceName(source)}: ${error instanceof KotlinError ? error.message : afterFailed(reason).message}`)
     }
   }
@@ -91,8 +91,8 @@ export async function createGithubPlaces(screens: GithubScreen[], { name, htmlWi
       const reason = reasonOf(error)
       const message = `${sourceName(source)}: ${afterFailed(reason).message}`
       if (!first) {
-        // 1つ目で失敗した時は、何もできていない。ログインと知らせ先は、ファイルのせいではないので、そのまま
-        if (screens.length === 1 || reason === 'not_logged_in' || reason === 'rate_limited' || reason === 'bad_discord') throw error
+        // 1つ目で失敗した時は、何もできていない。ログイン、GitHub の混雑、知らせ先は、ファイルのせいではないので、そのまま
+        if (screens.length === 1 || reason === 'not_logged_in' || reason === 'rate_limited' || reason === 'github_busy' || reason === 'bad_discord') throw error
         throw new ImportError(message)
       }
       const rest = screens.slice(index).map((screen) => screen.source)

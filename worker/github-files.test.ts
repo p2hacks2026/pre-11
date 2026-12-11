@@ -289,6 +289,16 @@ describe('GitHub から取り込んだファイルで、場を作る（POST /api
     expect(await response.json()).toEqual({ error: 'rate_limited' })
   })
 
+  it('トークンで読めず、公開の確かめも断られた時: 404 の人は github_busy、トークンが使えない人は rate_limited', async () => {
+    const { env } = await loggedIn()
+    for (const [status, word] of [[404, 'github_busy'], [401, 'rate_limited']] as const) {
+      fakeGithub({ [contents]: { status, json: {} }, '/me/secret-app.git/info/refs': { status: 429 } })
+      const response = await createFromGithub(env)
+      expect(response.status).toBe(429)
+      expect(await response.json()).toEqual({ error: word })
+    }
+  })
+
   it('トークンが使えなくなった時も、公開の物なら場ができる。公開でない時は、401 と not_logged_in', async () => {
     const { env } = await loggedIn()
     fakeGithub({ [contents]: { status: 401, json: {} }, ...publicRoutes() })

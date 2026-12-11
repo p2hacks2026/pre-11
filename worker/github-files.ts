@@ -246,8 +246,10 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
     if (isFolderPath(source.path)) return (await isFolder(source, token)) ? { ...source, sha: '', bundled } : refuse(404, 'not_found')
     info = await readInfo(source, token)
   } catch (error) {
-    // この道具を入れていない公開のリポジトリを、トークンでは読めない時と、トークンが使えなくなった時
-    if (error instanceof GithubNotFound || error instanceof GithubUnauthorized) return (await checkAsPublic(source, bundled, upload.size, 'github_busy')) ?? refuseGithub(error)
+    // この道具を入れていない公開のリポジトリを、トークンでは読めない時と、トークンが使えなくなった時（ログインし直せば読めるので、rate_limited）
+    if (error instanceof GithubNotFound || error instanceof GithubUnauthorized) {
+      return (await checkAsPublic(source, bundled, upload.size, error instanceof GithubNotFound ? 'github_busy' : 'rate_limited')) ?? refuseGithub(error)
+    }
     return refuseGithub(error)
   }
   if (!info) return refuse(404, 'not_found')
