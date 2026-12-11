@@ -22,7 +22,8 @@ export async function askSuggestions(placeId: string, signal?: AbortSignal): Pro
   const timer = setTimeout(giveUp, WAIT_MS)
   signal?.addEventListener('abort', giveUp)
   try {
-    const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/suggestions`, { method: 'POST', signal: stop.signal })
+    // 本文は無いが、この頭が無いと断られる（ほかのサイトから呼べないように）
+    const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/suggestions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: stop.signal })
     const data = (await response.json()) as Partial<SuggestionsData> & { error?: string }
     if (response.ok && Array.isArray(data.suggestions) && data.suggestions.length > 0) return { ok: true, suggestions: data.suggestions }
     if (data.error === 'suggest_not_configured') return { ok: false, message: suggestMessages.notConfigured }

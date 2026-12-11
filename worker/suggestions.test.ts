@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Layout } from '../shared/layout.ts'
 import type { SuggestionsData } from '../shared/suggestions.ts'
 import { handle } from './index.ts'
-import { MAX_IMAGE_BYTES, MAX_SENT_PARTS, readSuggestions } from './suggestions.ts'
+import { MAX_IMAGE_BYTES, MAX_SENT_NOTICES, MAX_SENT_PARTS, MAX_SENT_REPLIES, readSuggestions } from './suggestions.ts'
 import { fakeEnv, solving } from './testing/fakes.ts'
 
 // 決まり「クラメちゃんの提案」の、Worker の側。Claude を呼ぶ所は、fetch を偽物にして、送った物そのものを見る
@@ -79,7 +79,7 @@ function fakeClaude(reply: { suggestions?: unknown; stopReason?: string; status?
 }
 
 const ask = (env: Env, placeId: string, ip = '192.0.2.1') =>
-  handle(new Request(`https://secret-host.test/api/places/${placeId}/suggestions`, { method: 'POST', headers: { 'X-Name': encodeURIComponent('押す人GHI'), 'CF-Connecting-IP': ip } }), env)
+  handle(new Request(`https://secret-host.test/api/places/${placeId}/suggestions`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Name': encodeURIComponent('押す人GHI'), 'CF-Connecting-IP': ip } }), env)
 
 const content = (sent: Sent) => (sent.body.messages as { content: { type: string; text?: string; source?: { media_type: string; data: string } }[] }[])[0].content
 
@@ -163,6 +163,26 @@ describe('送る物', () => {
     const sent = fakeClaude()
     await ask(env, placeId)
     expect(content(sent[0])[0].text?.match(/^- p /gm)).toHaveLength(MAX_SENT_PARTS)
+    expect(content(sent[0])[0].text).toContain('後ろの 20 個は省いています')
+  })
+
+  it('気づきと返信が多い時は、新しい方を決めた数まで', async () => {
+    const { env, placeId, DB } = await makePlace()
+    for (let number = 1; number <= MAX_SENT_NOTICES + 2; number++) {
+      DB.run(`INSERT INTO notices (place_id, number, version_number, lines, word, created_at, created_by) VALUES ('${placeId}', ${number}, 1, '[]', '一言${number}番', '', 'a')`)
+    }
+    for (let number = 1; number <= MAX_SENT_REPLIES + 2; number++) {
+      DB.run(`INSERT INTO answers (place_id, notice_number, number, version_number, lines, word, created_at, created_by) VALUES ('${placeId}', 52, ${number}, 1, '[]', '返信${number}番', '', 'a')`)
+    }
+    const sent = fakeClaude()
+    await ask(env, placeId)
+    const text = content(sent[0])[0].text ?? ''
+    expect(text.match(/^気づき \d+:/gm)).toHaveLength(MAX_SENT_NOTICES)
+    expect(text).toContain('古い 2 件は省いています')
+    expect(text).not.toContain('一言2番')
+    expect(text).toContain('一言3番')
+    expect(text).not.toContain('返信2番')
+    expect(text).toContain('返信3番')
   })
 
   it('版が増えた後は、新しい版の画面を送る', async () => {
@@ -214,6 +234,55 @@ describe('断る時', () => {
     expect([response.status, await response.json()]).toEqual([503, { error: 'suggest_not_configured' }])
     expect(sent).toHaveLength(0)
     expect(DB.rows('SELECT * FROM suggestion_requests')).toHaveLength(0)
+  })
+
+  it('ほかのサイトから送れる形（JSON の頭が無い POST）は 400。AI は呼ばない', async () => {
+    const { env, placeId } = await makePlace()
+    const sent = fakeClaude()
+    for (const headers of [undefined, { 'Content-Type': 'text/plain' }]) {
+      const response = await handle(new Request(`https://secret-host.test/api/places/${placeId}/suggestions`, { method: 'POST', headers }), env)
+      expect(response.status).toBe(400)
+    }
+    expect(sent).toHaveLength(0)
+  })
+
+  it('地図の無い版で気づきも無い時は、送る物が無いので聞かない', async () => {
+    const { env, placeId, DB } = await makePlace()
+    DB.run('UPDATE versions SET layout = NULL')
+    const sent = fakeClaude()
+    expect((await ask(env, placeId)).status).toBe(502)
+    expect(sent).toHaveLength(0)
+  })
+
+  it.each([
+    ['PNG', [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 4, 146, 0, 0, 35, 40]],
+    ['JPEG', [255, 216, 255, 224, 0, 4, 0, 0, 255, 192, 0, 11, 8, 35, 40, 4, 146, 1, 1, 17, 0]],
+  ])('縦が 8000px を超える %s は 413', async (kind, head) => {
+    const { env, placeId } = await makePlace(null, { image: new Uint8Array(head), headers: kind === 'JPEG' ? { 'Content-Type': 'image/jpeg' } : {} })
+    const sent = fakeClaude()
+    expect((await ask(env, placeId)).status).toBe(413)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('代わりのモデルが答えた時は、切り替えの印より後ろを読む', async () => {
+    const { env, placeId } = await makePlace()
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        id: 'msg_1',
+        type: 'message',
+        role: 'assistant',
+        model: 'claude-opus-4-8',
+        content: [
+          { type: 'text', text: '{"sugg' },
+          { type: 'fallback', from: { model: 'claude-opus-5-5' }, to: { model: 'claude-opus-4-8' } },
+          { type: 'text', text: JSON.stringify({ suggestions: [answer('代わりの題', null)] }) },
+        ],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+    )
+    const { suggestions } = (await (await ask(env, placeId)).json()) as SuggestionsData
+    expect(suggestions[0].title).toBe('代わりの題')
   })
 
   it('無い場は 404。GET は 404', async () => {

@@ -16,6 +16,11 @@ const DEFAULT_MODEL = 'claude-opus-5-5'
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 /** 地図から送る部品の数の上限（大きい画面で、費用と待ち時間がふくらまないように。気づきの部品は、別に添える） */
 export const MAX_SENT_PARTS = 500
+/** 送る気づきの数と、気づきごとの返信の数の上限（どちらも新しい方を残す。費用がふくらまないように） */
+export const MAX_SENT_NOTICES = 50
+export const MAX_SENT_REPLIES = 10
+/** 画像の縦か横がこれを超えると、API が断る（px） */
+const MAX_IMAGE_SIDE = 8000
 const TIMEOUT_MS = 60_000
 const HOUR_MS = 60 * 60 * 1000
 const PER_DEVICE_AN_HOUR = 10
@@ -34,7 +39,26 @@ type MaterialNotice = {
   enclosingPart?: PartRatio
 }
 
-export type Material = { screen: Screen | null; notices: MaterialNotice[] }
+export type Material = {
+  screen: Screen | null
+  notices: MaterialNotice[]
+  /** 上限で省いた物 */
+  omitted: { parts: number; notices: number }
+}
+
+/** PNG か JPEG の頭から読んだ、縦と横の長い方（px）。読めない時は 0 */
+function longestSide(bytes: Uint8Array): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (bytes[0] === 0x89) return bytes.length >= 24 ? Math.max(view.getUint32(16), view.getUint32(20)) : 0
+  // JPEG は、区切り（FF と種類）をたどって、大きさの書いてある区切り（SOF）を探す
+  for (let at = 2; at + 9 <= bytes.length && bytes[at] === 0xff; ) {
+    const kind = bytes[at + 1]
+    if (kind === 0xff) at += 1
+    else if (kind >= 0xc0 && kind <= 0xcf && kind !== 0xc4 && kind !== 0xc8 && kind !== 0xcc) return Math.max(view.getUint16(at + 5), view.getUint16(at + 7))
+    else at += 2 + view.getUint16(at + 2)
+  }
+  return 0
+}
 
 /** Claude に送る物を読む。いちばん新しい版の画面と、解決していない気づき */
 export async function readMaterial(env: Env, placeId: string): Promise<Material | 'not_found' | 'too_large'> {
@@ -48,6 +72,7 @@ export async function readMaterial(env: Env, placeId: string): Promise<Material 
     if (!file) return 'not_found'
     if (file.size > MAX_IMAGE_BYTES) return 'too_large'
     const bytes = new Uint8Array(await file.arrayBuffer())
+    if (longestSide(bytes) > MAX_IMAGE_SIDE) return 'too_large'
     screen = { kind: 'image', mediaType: bytes[0] === 0x89 ? 'image/png' : 'image/jpeg', bytes }
   } else if (layout) {
     screen = { kind: 'html', width: layout.width, parts: layout.parts.slice(0, MAX_SENT_PARTS).map((part) => partRatio(part, layout)) }
@@ -57,18 +82,19 @@ export async function readMaterial(env: Env, placeId: string): Promise<Material 
   const answers = await env.DB.prepare('SELECT notice_number, word FROM answers WHERE place_id = ? ORDER BY notice_number, number')
     .bind(placeId)
     .all<{ notice_number: number; word: string }>()
-  const notices = items.map(({ number, lines, part, enclosingPart }) => {
+  const notices = items.slice(-MAX_SENT_NOTICES).map(({ number, lines, part, enclosingPart }) => {
     const [x, y] = clampPoint(bulbPoint(lines))
     return {
       number,
       word: words.results.find((one) => one.number === number)?.word ?? '',
-      replies: answers.results.filter((one) => one.notice_number === number && one.word !== '').map((one) => one.word),
+      replies: answers.results.filter((one) => one.notice_number === number && one.word !== '').map((one) => one.word).slice(-MAX_SENT_REPLIES),
       position: { x: roundRatio(x), y: roundRatio(y) },
       part,
       ...(enclosingPart ? { enclosingPart } : {}),
     }
   })
-  return { screen, notices }
+  const omitted = { parts: Math.max((layout?.parts.length ?? 0) - MAX_SENT_PARTS, 0), notices: items.length - notices.length }
+  return { screen, notices, omitted }
 }
 
 const SYSTEM = `あなたは、画面のレビューの道具の案内役「クラメちゃん」です。渡される画面の中身と、利用者が付けた気づきを読んで、画面のデザインの提案を、${MAX_SUGGESTIONS}つまで返します。
@@ -105,16 +131,18 @@ const SCHEMA = {
 const partText = ({ tag, text, x, y, width, height }: PartRatio) => `${tag} ${JSON.stringify(text)} 左${x}% 上${y}% 幅${width}% 高さ${height}%`
 
 /** 送る物を、Claude への頼み（画像があれば画像と、文）にする */
-export function messageContent({ screen, notices }: Material): Anthropic.Beta.BetaContentBlockParam[] {
+export function messageContent({ screen, notices, omitted }: Material): Anthropic.Beta.BetaContentBlockParam[] {
   const lines: string[] = []
   if (!screen) lines.push('画面は、送られていません（部品の地図が無い版です）。気づきだけを基にしてください。')
   else if (screen.kind === 'image') lines.push('画面は、上の画像です。')
   else {
     lines.push(`画面は、部品の地図で送ります。出る幅は ${screen.width}px です。位置と大きさは、画面の中身の全体に対する割合です。`)
     lines.push(...screen.parts.map((part) => `- ${partText(part)}`))
+    if (omitted.parts > 0) lines.push(`部品が多いので、後ろの ${omitted.parts} 個は省いています。省いた所に何が無いかは、言い切らないでください。`)
   }
 
   lines.push('', notices.length > 0 ? '解決していない気づき:' : '解決していない気づきは、ありません。')
+  if (omitted.notices > 0) lines.push(`（多いので、古い ${omitted.notices} 件は省いています）`)
   for (const { number, word, replies, position, part, enclosingPart } of notices) {
     lines.push(`気づき ${number}: ${JSON.stringify(word)}（左${position.x}% 上${position.y}%）`)
     if (replies.length > 0) lines.push(`  返信: ${replies.map((reply) => JSON.stringify(reply)).join('、')}`)
@@ -199,6 +227,8 @@ async function countRequest(env: Env, placeId: string, requester: string): Promi
 }
 
 export async function askSuggestions(placeId: string, request: Request, env: SuggestEnv): Promise<Response> {
+  // 本文は要らないが、この頭を求める。ほかのサイトや、版の HTML の枠の中のスクリプトからは、事前の確かめで止まって、押さないうちに送れなくなる
+  if (!/^application\/json\b/i.test(request.headers.get('Content-Type') ?? '')) return refuse(400, 'bad_request')
   const exists = await env.DB.prepare('SELECT 1 AS found FROM versions WHERE place_id = ? LIMIT 1').bind(placeId).first()
   if (!exists) return refuse(404, 'not_found')
   const apiKey = env.ANTHROPIC_API_KEY?.trim()
@@ -207,6 +237,8 @@ export async function askSuggestions(placeId: string, request: Request, env: Sug
   const material = await readMaterial(env, placeId)
   if (material === 'not_found') return refuse(404, 'not_found')
   if (material === 'too_large') return refuse(413, 'too_large')
+  // 地図の無い版で、気づきも無い時は、送る物が無い（聞くと、見ていない画面の作り話になる）
+  if (!material.screen && material.notices.length === 0) return refuse(502, 'suggest_failed')
   if (!(await countRequest(env, placeId, await deviceMark(request, apiKey)))) return refuse(429, 'suggest_busy')
 
   let suggestions: Suggestion[] | null

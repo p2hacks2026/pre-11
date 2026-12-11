@@ -72,7 +72,7 @@ describe('聞く', () => {
     expect(url).toBe('/api/places/abc123/suggestions')
     expect(init).toMatchObject({ method: 'POST' })
     expect(init?.body).toBeUndefined()
-    expect(init?.headers).toBeUndefined()
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
   })
 
   it.each([
