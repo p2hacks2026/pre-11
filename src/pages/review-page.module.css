@@ -386,9 +386,13 @@
   column-gap: 8px;
   padding-left: 8px;
   min-height: 12px;
-  border-radius: 0 0 var(--round-large) var(--round-large);
   background: var(--main);
   color: #fff;
+}
+
+/* 下の角を丸くするのは、帯がカードのいちばん下の時だけ（返信の欄やミニメモが下に出ると、帯は途中になる） */
+.cardTools:last-child {
+  border-radius: 0 0 var(--round-large) var(--round-large);
 }
 
 /* ミニメモは、カードのボタンの下 */
@@ -396,7 +400,7 @@
   padding-top: 8px;
 }
 
-/* 「解決」は、右の端 */
+/* 「解決」。折り返す時は、ほかのボタンの続きに並ぶ */
 .solveButton {
   margin: 8px 8px 8px 0;
   padding: 4px 16px;

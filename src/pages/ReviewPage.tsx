@@ -430,7 +430,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} />
-        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は右の端 */}
+        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は、1行に収まる時は右の端 */}
         <CardTools className={styles.cardTools}>
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />
           <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
