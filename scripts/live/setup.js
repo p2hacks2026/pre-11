@@ -67,6 +67,9 @@ const blocked = [
   ['[data-part="open-url"]', 'GitHub'],
 ]
 
+// 枠の中では、ファイルを保存できない（直に開いた時は、保存できる）
+if (window.parent !== window) blocked.push(['[data-part="handoff-save"]', 'JSON の保存'])
+
 document.addEventListener(
   'click',
   (event) => {

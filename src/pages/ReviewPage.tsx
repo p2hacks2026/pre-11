@@ -5,6 +5,7 @@ import { HTML_SIZES } from '../../shared/files.ts'
 import type { Line, Point } from '../../shared/notices.ts'
 import { type Notice, type Place, type Version, addMemo, placeNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
+import AiHandoff from './AiHandoff.tsx'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
@@ -509,6 +510,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <Link to={`${placePath}/history`} className={styles.barButton} data-part="history">
             変更の履歴
           </Link>
+          {/* 決まり「AI に渡す」。ボタンと、重ねて出る物は AiHandoff.tsx */}
+          {place && <AiHandoff placeId={place.id} />}
         </header>
         {/* つながった場のタブ（決まり「タブ」）。今の場の数は、この画面で置いた気づきも入るように、手元の数を出す */}
         <div className={styles.tabsSlot} data-part="tabs-slot">

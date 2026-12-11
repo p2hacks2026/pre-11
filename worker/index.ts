@@ -2,6 +2,7 @@ import { frameMove } from './frame-move.ts'
 import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
 import { addBang, addMemo, placeAnswer, placeNotice, setWorking } from './notices.ts'
+import { getParts } from './parts.ts'
 import { addVersion, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
@@ -81,6 +82,9 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
 
   // /api/places/:placeId/history（決まり「変更の履歴」）
   if (sub === 'history' && number === undefined) return getHistory(placeId, env)
+
+  // /api/places/:placeId/parts（決まり「AI に渡す」）
+  if (sub === 'parts' && number === undefined) return getParts(placeId, env)
 
   // /api/places/:placeId/versions/:number/file
   if (sub === 'versions' && leaf === 'file' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {

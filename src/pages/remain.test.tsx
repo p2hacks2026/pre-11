@@ -91,7 +91,7 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
 
     // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」・カードの「たしかに」「へんしん」「ひろげる」「解決」（どれも、足すだけ）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-bang', 'card-reply', 'card-memo', 'card-open', 'work-start', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-bang', 'card-reply', 'card-memo', 'card-open', 'work-start', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window', 'ai-handoff']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
     expect(cards).toHaveLength(1)
