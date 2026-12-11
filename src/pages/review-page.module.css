@@ -94,7 +94,7 @@
   margin-left: auto;
   padding: 8px 16px;
   border: 1.5px solid rgba(255, 255, 255, 0.75);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: transparent;
   color: #fff;
   text-decoration: none;
@@ -121,7 +121,7 @@
 .message {
   margin: 8px auto 0;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--round-large);
   background: var(--light);
   color: var(--ink);
   font-weight: 600;
@@ -144,7 +144,7 @@
   margin: 0;
   padding: 8px 16px;
   border: 2px solid var(--ink);
-  border-radius: 16px;
+  border-radius: var(--round-large);
   background: var(--light);
   color: var(--ink);
   font-weight: 600;
@@ -175,7 +175,7 @@
   position: relative;
   max-height: 72dvh;
   overflow: auto;
-  border-radius: 4px;
+  border-radius: var(--round-large);
   background: #fff;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
@@ -270,7 +270,7 @@
   height: 18px;
   padding: 0 4px;
   border: 1.5px solid #fff;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--main);
   color: #fff;
   font-size: 0.7rem;
@@ -293,7 +293,7 @@
 .page .cardSwitch button {
   padding: 4px 16px;
   border: 1.5px solid #cfd2ee;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: transparent;
   color: #fff;
 }
@@ -311,7 +311,7 @@
 .card {
   position: relative;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--round-large);
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
@@ -340,6 +340,7 @@
   width: 100%;
   padding: 16px 16px 8px;
   border: 0;
+  border-radius: var(--round-large) var(--round-large) 0 0;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -358,7 +359,7 @@
   min-width: 26px;
   height: 26px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--main);
   color: #fff;
   font-weight: 600;
@@ -385,7 +386,7 @@
   column-gap: 8px;
   padding-left: 8px;
   min-height: 12px;
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 var(--round-large) var(--round-large);
   background: var(--main);
   color: #fff;
 }
@@ -397,14 +398,19 @@
 
 /* 「解決」は、右の端 */
 .solveButton {
-  margin: 8px 8px 8px auto;
+  margin: 8px 8px 8px 0;
   padding: 4px 16px;
   border: 1.5px solid #fff;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: transparent;
   color: #fff;
   font-weight: 600;
   font-size: 0.85rem;
+}
+
+/* 1行に収まる時（CardTools.tsx が印を付ける）は、右の端 */
+.cardTools[data-oneline='true'] .solveButton {
+  margin-left: auto;
 }
 
 .solveButton:disabled {
@@ -429,7 +435,7 @@
   width: 100%;
   padding: 8px;
   border: 2px solid var(--ink);
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: #fff;
   color: var(--ink);
   font: inherit;
@@ -454,7 +460,7 @@
 .draftActions button {
   padding: 8px 16px;
   border: 1.5px solid var(--main);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--main);
   color: #fff;
 }

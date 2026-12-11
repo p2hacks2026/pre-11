@@ -1,0 +1,20 @@
+/* 角の丸み（決まり「見た目」。Issue #198）は、3つだけ。
+   ボタンと札は両端が丸い形。タブ、文字を入れる欄、ミニメモのペンの色と消しゴムは小さい丸み。
+   画面の枠、カード、紙の色の箱、重ねて出る所は大きい丸み。形そのものが丸い物と、夜の街、線、測っている所の枠は、この外 */
+
+:root {
+  --round-pill: 999px;
+  --round-small: 8px;
+  --round-large: 14px;
+}
+
+/* 指定の無いボタンと欄（部品ごとの指定がある所は、そちらが勝つ） */
+button {
+  border-radius: var(--round-pill);
+}
+
+input,
+textarea,
+select {
+  border-radius: var(--round-small);
+}

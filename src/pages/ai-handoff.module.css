@@ -4,7 +4,7 @@
 .barButton {
   padding: 8px 16px;
   border: 1.5px solid rgba(255, 255, 255, 0.75);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: transparent;
   color: #fff;
   font: inherit;
@@ -19,7 +19,7 @@
   max-height: calc(100% - 32px);
   padding: 16px 24px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--round-large);
   background: #efe9dc;
   color: #22243a;
   font-family: system-ui, sans-serif;
@@ -46,7 +46,7 @@
   height: min(52vh, 480px);
   padding: 8px 16px;
   border: 1.5px solid #6268ce;
-  border-radius: 8px;
+  border-radius: var(--round-small);
   background: #fff;
   color: #22243a;
   font: inherit;
@@ -79,7 +79,7 @@
 .sub {
   padding: 8px 16px;
   border: 1.5px solid #6268ce;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

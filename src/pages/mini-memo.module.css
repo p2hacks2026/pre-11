@@ -5,7 +5,7 @@
   display: grid;
   gap: 8px;
   padding: 8px;
-  border-radius: 4px;
+  border-radius: var(--round-large);
   background: #efe9dc;
   color: #343857;
 }
@@ -21,7 +21,7 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   border: 1.5px dashed #b9b2a2;
-  border-radius: 4px;
+  border-radius: var(--round-small);
 }
 
 .tools {
@@ -30,7 +30,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 8px;
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: #6268ce;
 }
 
@@ -40,7 +40,7 @@
   min-height: 32px;
   padding: 0;
   border: 2px solid rgb(255 255 255 / 60%);
-  border-radius: 50%;
+  border-radius: var(--round-small);
 }
 
 .color[aria-pressed='true'],
@@ -56,7 +56,7 @@
   min-height: 36px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--round-pill);
   background: #efe9dc;
   color: #343857;
   font: inherit;
@@ -85,4 +85,9 @@
   margin: 0;
   color: #b3261e;
   font-size: 0.85rem;
+}
+
+/* 消しゴムは「選ぶ所」なので、ペンの色と同じ小さい丸み */
+.eraser {
+  border-radius: var(--round-small);
 }

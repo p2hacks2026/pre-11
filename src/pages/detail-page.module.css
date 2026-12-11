@@ -33,7 +33,7 @@
   min-width: 0;
   margin: 0 auto;
   padding: 0 16px 16px;
-  border-radius: 12px;
+  border-radius: var(--round-large);
   background: var(--paper);
   box-shadow: 0 12px 40px rgb(0 0 0 / 45%);
   font-family: system-ui, sans-serif;
@@ -53,7 +53,7 @@
   .page {
     min-height: 100%;
     padding: 0 8px 8px;
-    border-radius: 0;
+    border-radius:var(--round-large);
   }
 }
 
@@ -82,7 +82,7 @@
 
 .linkButton {
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--blue);
   color: #fff;
   font-weight: 600;

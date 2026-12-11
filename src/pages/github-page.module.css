@@ -12,7 +12,7 @@
   min-height: 44px;
   padding: 8px 16px;
   border: 2px solid #6268ce;
-  border-radius: 8px;
+  border-radius: var(--round-pill);
   background: #6268ce;
   color: #fff;
   font: inherit;
@@ -42,7 +42,7 @@
 .group legend {
   width: 100%;
   padding: 8px 8px;
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--round-large) var(--round-large) 0 0;
   background: #6268ce;
   color: #fff;
   font-size: 0.9rem;
@@ -56,7 +56,7 @@
   overflow-y: auto;
   border: 1px solid #c9c2b3;
   border-top: 0;
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--round-large) var(--round-large);
   background: #fff;
   list-style: none;
 }
@@ -84,7 +84,7 @@
   min-height: 44px;
   padding: 8px;
   border: 1px solid #343857;
-  border-radius: 8px;
+  border-radius: var(--round-small);
   background: #fff;
   font: inherit;
   font-size: 1rem;
@@ -119,7 +119,7 @@
   padding: 8px;
   border: 1px solid #c9c2b3;
   border-top: 0;
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--round-large) var(--round-large);
   background: #fff;
 }
 
@@ -134,7 +134,7 @@
   min-height: 44px;
   padding: 8px;
   border: 1px solid #343857;
-  border-radius: 8px;
+  border-radius: var(--round-small);
   background: #fff;
   font: inherit;
   font-size: 1rem;
@@ -166,7 +166,7 @@
   margin-left: auto;
   padding: 2px 8px;
   border: 1px solid #6268ce;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   color: #343857;
   font-size: 0.75rem;
   font-weight: 600;
