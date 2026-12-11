@@ -59,12 +59,18 @@ type Build = {
 /** 版の出どころ。commit は、Web のアプリの版だけに入る、組み立てたコミット */
 export type VersionSource = CheckedSource & { commit?: string }
 
-const buildToken = (env: Env) => (env as BuildEnv).GITHUB_BUILD_TOKEN?.trim() || null
+/** 組み立てに使う鍵と、組み立て用のリポジトリの Actions の URL の頭 */
+type Target = { token: string; actions: string }
 
-/** 組み立て用のリポジトリの Actions の URL の頭。置き場所の設定 GITHUB_BUILD_REPO が無い時と、形が違う時は、この道具のリポジトリ */
-function actionsPath(env: Env): string {
-  const named = (env as BuildEnv).GITHUB_BUILD_REPO?.trim()
-  return `/repos/${named && isRepoName(named) ? named : TOOL_REPO}/actions`
+/**
+ * 組み立て用のリポジトリは、置き場所の設定 GITHUB_BUILD_REPO（無い時は、この道具のリポジトリ）。
+ * 鍵が無い時と、設定が「持ち主/名前」の形でない時は null（組み立てを使えない）
+ */
+function buildTarget(env: Env): Target | null {
+  const { GITHUB_BUILD_TOKEN, GITHUB_BUILD_REPO } = env as BuildEnv
+  const token = GITHUB_BUILD_TOKEN?.trim()
+  const repo = GITHUB_BUILD_REPO?.trim() || TOOL_REPO
+  return token && isRepoName(repo) ? { token, actions: `/repos/${repo}/actions` } : null
 }
 const isOpen = (status: Status) => status === 'queued' || status === 'running'
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
@@ -130,8 +136,8 @@ async function deviceMark(request: Request, token: string): Promise<string> {
  * 返すのは { buildId, status, commit }。同じリポジトリ、コミット、フォルダの済んだ結果があれば、組み立てずに、それを返す
  */
 async function requestBuild(request: Request, env: Env): Promise<Response> {
-  const token = buildToken(env)
-  if (!token) return refuse(503, 'build_not_configured')
+  const target = buildTarget(env)
+  if (!target) return refuse(503, 'build_not_configured')
   const wanted = await readWanted(request)
   if (!wanted) return refuse(400, 'bad_build')
   const { repo, branch, path, placeId } = wanted
@@ -181,7 +187,7 @@ async function requestBuild(request: Request, env: Env): Promise<Response> {
   if (open.results.length >= AT_ONCE) for (const build of open.results) await refresh(env, build)
 
   const id = newId()
-  const requester = await deviceMark(request, token)
+  const requester = await deviceMark(request, target.token)
   // 上限の確かめと、行を足すことは、1つの文で（同時に頼まれても、超えないように）
   const added = await env.DB.prepare(
     `INSERT INTO builds (id, repo, branch, commit_sha, path, status, requester, created_at)
@@ -197,9 +203,9 @@ async function requestBuild(request: Request, env: Env): Promise<Response> {
   const forget = () => env.DB.prepare('DELETE FROM builds WHERE id = ?').bind(id).run()
   let response: Response
   try {
-    response = await fetch(`https://api.github.com${actionsPath(env)}/workflows/${WORKFLOW}/dispatches`, {
+    response = await fetch(`https://api.github.com${target.actions}/workflows/${WORKFLOW}/dispatches`, {
       method: 'POST',
-      headers: githubHeaders(token),
+      headers: githubHeaders(target.token),
       body: JSON.stringify({ ref: 'main', inputs: { build_id: id, repo, commit, path } }),
     })
   } catch (error) {
@@ -211,8 +217,8 @@ async function requestBuild(request: Request, env: Env): Promise<Response> {
     await forget()
     console.error(`build dispatch ${response.status}`)
     if (await isBusy(response)) return refuse(429, 'build_busy')
-    // 鍵が使えない（期限切れ、許可が無い）時と、組み立ての設定が無い時
-    if ([401, 403, 404].includes(response.status)) return refuse(503, 'build_not_configured')
+    // 鍵が使えない（期限切れ、承認待ち、許可が無い）時と、組み立ての設定が無い・動かせない時
+    if ([401, 403, 404, 422].includes(response.status)) return refuse(503, 'build_not_configured')
     throw new Error(`build dispatch ${response.status}`)
   }
   await response.body?.cancel()
@@ -252,13 +258,13 @@ async function getBuildFile(id: string, env: Env): Promise<Response> {
 
 /** 済んでいない組み立ての今の様子を、GitHub から読んで、表に入れる。読めない時は、そのまま（次に聞かれた時に、また読む） */
 async function refresh(env: Env, build: Build): Promise<Build | null> {
-  const token = buildToken(env)
+  const target = buildTarget(env)
   const turn = await env.DB.prepare("UPDATE builds SET checked_at = ? WHERE id = ? AND status IN ('queued', 'running') AND (checked_at IS NULL OR checked_at <= ?)")
     .bind(new Date().toISOString(), build.id, ago(CHECK_MS))
     .run()
-  if (token && turn.meta.changes === 1) {
+  if (target && turn.meta.changes === 1) {
     try {
-      await progress(env, build, token)
+      await progress(env, build, target)
     } catch (error) {
       console.error(error)
     }
@@ -283,9 +289,9 @@ async function finish(env: Env, id: string, status: Status, error: string | null
 }
 
 /** 実行を、名前（組み立ての設定の run-name）で探す。まだ出ていない時は null */
-async function findRun(env: Env, build: Build, token: string): Promise<Run | null> {
-  if (build.run_id !== null) return (await readGithub(`${actionsPath(env)}/runs/${build.run_id}`, token)) as Run
-  const list = (await readGithub(`${actionsPath(env)}/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`, token)) as {
+async function findRun(env: Env, build: Build, target: Target): Promise<Run | null> {
+  if (build.run_id !== null) return (await readGithub(`${target.actions}/runs/${build.run_id}`, target.token)) as Run
+  const list = (await readGithub(`${target.actions}/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`, target.token)) as {
     workflow_runs?: Run[]
   }
   const run = list.workflow_runs?.find((one) => one.display_title === `build ${build.id}`) ?? null
@@ -293,8 +299,8 @@ async function findRun(env: Env, build: Build, token: string): Promise<Run | nul
   return run
 }
 
-async function progress(env: Env, build: Build, token: string): Promise<void> {
-  const run = await findRun(env, build, token)
+async function progress(env: Env, build: Build, target: Target): Promise<void> {
+  const run = await findRun(env, build, target)
   if (!run) return
   if (run.status !== 'completed') {
     if (run.status === 'in_progress') await env.DB.prepare("UPDATE builds SET status = 'running' WHERE id = ? AND status = 'queued'").bind(build.id).run()
@@ -310,9 +316,9 @@ async function progress(env: Env, build: Build, token: string): Promise<void> {
     .run()
   if (claimed.meta.changes !== 1) return
   try {
-    const { artifacts = [] } = (await readGithub(`${actionsPath(env)}/runs/${run.id}/artifacts`, token)) as { artifacts?: Artifact[] }
-    if (run.conclusion === 'success') await storeHtml(env, build, token, artifacts)
-    else await storeFailure(env, build, token, artifacts)
+    const { artifacts = [] } = (await readGithub(`${target.actions}/runs/${run.id}/artifacts`, target.token)) as { artifacts?: Artifact[] }
+    if (run.conclusion === 'success') await storeHtml(env, build, target, artifacts)
+    else await storeFailure(env, build, target, artifacts)
   } catch (error) {
     await env.DB.prepare('UPDATE builds SET claimed_at = NULL WHERE id = ?').bind(build.id).run()
     throw error
@@ -322,14 +328,14 @@ async function progress(env: Env, build: Build, token: string): Promise<void> {
 /** 成果物（zip）を R2 の一時の所に置いて、中の name を、take に渡す。使い終わったら、zip は消す。中に無い時は、take に null */
 async function withArtifact<T>(
   env: Env,
-  token: string,
+  target: Target,
   artifact: Artifact,
   name: string,
   take: (entry: { stream: ReadableStream<Uint8Array>; size: number } | null) => Promise<T>,
 ): Promise<T> {
   // GitHub は、置き場所の URL（鍵が要らない）へ移すだけなので、移る先には、鍵を付けずに読みに行く
-  const moved = await fetch(`https://api.github.com${actionsPath(env)}/artifacts/${artifact.id}/zip`, {
-    headers: githubHeaders(token),
+  const moved = await fetch(`https://api.github.com${target.actions}/artifacts/${artifact.id}/zip`, {
+    headers: githubHeaders(target.token),
     redirect: 'manual',
   })
   const location = moved.headers.get('Location')
@@ -356,12 +362,12 @@ async function withArtifact<T>(
 }
 
 /** できた HTML を R2 に置いて、done にする */
-async function storeHtml(env: Env, build: Build, token: string, artifacts: Artifact[]): Promise<void> {
+async function storeHtml(env: Env, build: Build, target: Target, artifacts: Artifact[]): Promise<void> {
   const artifact = artifacts.find((one) => one.name === 'html')
   if (!artifact) return finish(env, build.id, 'failed', NO_RECORD)
   // zip は、中身より少しだけ大きくなることがある
   if (artifact.size_in_bytes > MAX_FILE_BYTES + 1024 * 1024) return finish(env, build.id, 'failed', TOO_LARGE)
-  await withArtifact(env, token, artifact, 'app.html', async (entry) => {
+  await withArtifact(env, target, artifact, 'app.html', async (entry) => {
     if (!entry || entry.size < 1) return finish(env, build.id, 'failed', NO_RECORD)
     if (entry.size > MAX_FILE_BYTES) return finish(env, build.id, 'failed', TOO_LARGE)
     const key = `builds/${build.id}.html`
@@ -379,11 +385,11 @@ async function storeHtml(env: Env, build: Build, token: string, artifacts: Artif
 }
 
 /** 失敗の記録（組み立ての記録の終わりの方）を読んで、failed にする */
-async function storeFailure(env: Env, build: Build, token: string, artifacts: Artifact[]): Promise<void> {
+async function storeFailure(env: Env, build: Build, target: Target, artifacts: Artifact[]): Promise<void> {
   const artifact = artifacts.find((one) => one.name === 'log')
   let record = ''
   if (artifact && artifact.size_in_bytes <= MAX_LOG_BYTES) {
-    record = await withArtifact(env, token, artifact, 'log.txt', async (entry) =>
+    record = await withArtifact(env, target, artifact, 'log.txt', async (entry) =>
       entry && entry.size <= MAX_LOG_BYTES ? new Response(entry.stream).text() : '',
     )
   }

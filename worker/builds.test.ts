@@ -269,13 +269,34 @@ describe('組み立て用のリポジトリ（GITHUB_BUILD_REPO）', () => {
     expect((await poll(env, id)).status).toBe('done')
   })
 
-  it('設定が無い時と、形が違う時は、この道具のリポジトリ', async () => {
-    for (const named of [undefined, '', 'app-build', 'a/b/c', 'o/..', 'https://github.com/o/r', 'o/r?x=1']) {
+  it('設定が無い時（空も同じ）は、この道具のリポジトリ', async () => {
+    for (const named of [undefined, '', '  ']) {
       const github = stubGithub()
       const base = setup()
       const env = { ...base.env, GITHUB_BUILD_REPO: named } as Env
       expect((await ask(env)).status, String(named)).toBe(200)
       expect(actionsCalls(github.calls), String(named)).toEqual(['https://api.github.com/repos/p2hacks2026/pre-11/actions/workflows/build-app.yml/dispatches'])
+    }
+  })
+
+  it('形が違う時は 503 build_not_configured で、GitHub には何も頼まない', async () => {
+    for (const named of ['app-build', 'a/b/c', 'o/..', 'https://github.com/o/r', 'o/r?x=1']) {
+      const github = stubGithub()
+      const base = setup()
+      const env = { ...base.env, GITHUB_BUILD_REPO: named } as Env
+      expect(await ask(env), named).toMatchObject({ status: 503, body: { error: 'build_not_configured' } })
+      expect(github.calls, named).toEqual([])
+      expect(base.DB.rows('SELECT id FROM builds'), named).toEqual([])
+    }
+  })
+
+  it('GitHub が頼みを断った時（承認待ち、許可が無い、設定が動かせない）は 503 で、行は残らない', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const dispatch of [401, 403, 404, 422]) {
+      stubGithub({ dispatch })
+      const { env, DB } = setup()
+      expect(await ask(env), String(dispatch)).toMatchObject({ status: 503, body: { error: 'build_not_configured' } })
+      expect(DB.rows('SELECT id FROM builds'), String(dispatch)).toEqual([])
     }
   })
 
