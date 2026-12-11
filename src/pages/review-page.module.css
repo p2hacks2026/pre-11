@@ -523,6 +523,16 @@
     overflow: auto;
     padding: 16px 8px 16px 0;
   }
+
+  /* 気づきのカードが1枚も無い時は、カードの場所まで、画面の枠を広げる。縦と横の割合を保ち、
+     画面の全体が、高さ（72dvh）と元の大きさに収まる所まで。今より小さくはしない（縦長の画面は、今のまま） */
+  .work[data-roomy='true'] .screenColumn {
+    width: max(min(44vw, 560px), min(100%, var(--screen-width, 0px), calc(72dvh * var(--screen-ratio, 0))));
+  }
+
+  .work[data-roomy='true'] .cards {
+    display: none;
+  }
 }
 
 /* 幅が狭い時は、「気づきを追加」を少し小さくする */
