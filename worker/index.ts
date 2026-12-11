@@ -4,7 +4,7 @@ import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
 import { addBang, addMemo, placeAnswer, placeNotice, setWorking } from './notices.ts'
 import { getParts } from './parts.ts'
-import { addVersion, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
+import { addVersion, countPlaces, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
 // D1 は env.DB、R2 は env.FILES で使う。
@@ -47,6 +47,11 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
   // /api/places/open（決まり「途中の場を開く」。場の番号は16文字なので、"open" とはぶつからない）
   if (placeId === 'open' && sub === undefined) {
     return request.method === 'POST' ? openPlace(request, env) : notFound()
+  }
+
+  // /api/places/counts（決まり「前に入った場」。"open" と同じく、場の番号とはぶつからない）
+  if (placeId === 'counts' && sub === undefined) {
+    return request.method === 'POST' ? countPlaces(request, env) : notFound()
   }
 
   // /api/places/:placeId/notices

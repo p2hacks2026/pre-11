@@ -109,6 +109,12 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
       return password === place.password ? json({ placeId: place.id }) : refuse(404, 'not_found')
     }
     const base = `/api/places/${place.id}`
+    // はじめの画面の「前に入った場」の数（見本の場は1つだけ）
+    if (path === '/api/places/counts' && method === 'POST') {
+      const asked = bodyOf(init.body)?.placeIds ?? []
+      const lit = place.notices.filter((one) => one.fixed).length
+      return json({ places: asked.includes(place.id) ? [{ placeId: place.id, open: place.notices.length - lit, lit }] : [] })
+    }
     // 気づきへ送る物の大きさの上限も、worker/notices.ts と同じ
     if (path.startsWith(`${base}/notices`) && new TextEncoder().encode(init.body ?? '').length > MAX_NOTICE_BYTES) return refuse(413, 'too_large')
     if (method === 'GET' && path === base) return json(current())

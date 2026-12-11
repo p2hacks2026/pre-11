@@ -194,6 +194,21 @@ export async function addVersion(
   return data.number
 }
 
+/** 場の2つの数。open は解決していない気づきの数、lit は灯った明かり（解決した気づき）の数 */
+export type PlaceCounts = { placeId: string; open: number; lit: number }
+
+/** 覚えている場の数を、まとめて読む（決まり「前に入った場」）。無くなった場は、返事に載らない。読めなかった時は、エラーを投げる */
+export async function fetchPlaceCounts(placeIds: string[]): Promise<PlaceCounts[]> {
+  const response = await fetch('/api/places/counts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ placeIds }),
+  })
+  const data = (await response.json().catch(() => ({}))) as { places?: PlaceCounts[] }
+  if (!response.ok || !Array.isArray(data.places)) throw new Error(`場の数を読めませんでした（${response.status}）`)
+  return data.places
+}
+
 /** 合言葉で場を開く（決まり「途中の場を開く」）。その合言葉の場の番号を返す。その合言葉の場が無い時は null */
 export async function openPlace(password: string): Promise<string | null> {
   const response = await fetch('/api/places/open', {
