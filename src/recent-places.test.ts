@@ -66,6 +66,13 @@ describe('前に入った場を覚える', () => {
     expect(ids()).toEqual(['a'])
   })
 
+  it('開いている間に増えたタブ（ほかの人が足した場）へ替えても、覚えない', () => {
+    enterPlace(place('a', ['a']))
+    enterPlace(place('a', ['a', 'b']))
+    enterPlace(place('b', ['a', 'b']))
+    expect(ids()).toEqual(['a'])
+  })
+
   it('はじめに戻った後は、タブの場でも、入った場として覚える', () => {
     enterPlace(place('a', ['a', 'b']))
     visit('b', ['a', 'b'])
@@ -88,7 +95,7 @@ describe('前に入った場を覚える', () => {
   it('「外す」で、一覧から消える', () => {
     visit('a')
     visit('b')
-    expect(removeRecentPlace('b').map((one) => one.placeId)).toEqual(['a'])
+    removeRecentPlace('b')
     expect(ids()).toEqual(['a'])
   })
 

@@ -35,6 +35,13 @@ export default function HomePage() {
     }
   }, [])
 
+  // 「外す」。出ている行から、押した行だけを引く。端末を読み直すと、別のタブで入った場（数を読んでいない）が
+  // 現れて、「開けません」に見えるため
+  function remove(placeId: string) {
+    removeRecentPlace(placeId)
+    setRecent((shown) => shown.filter((place) => place.placeId !== placeId))
+  }
+
   // 欄で Enter を押した時も、ボタンを押した時と同じ
   async function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -101,7 +108,7 @@ export default function HomePage() {
         </p>
       </form>
 
-      <RecentPlaces places={recent} counts={counts} onRemove={(placeId) => setRecent(removeRecentPlace(placeId))} />
+      <RecentPlaces places={recent} counts={counts} onRemove={remove} />
 
       <Link to="/help" className={styles.linkButton} data-part="help">
         使い方

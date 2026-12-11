@@ -18,7 +18,6 @@ export default function RecentPlaces({ places, counts, onRemove }: Props) {
   if (places.length === 0) return null
   return (
     <section className={styles.recent} aria-label="前に入った場" data-part="recent-places">
-      <h2 className={styles.title}>前に入った場</h2>
       <ul className={styles.list}>
         {places.map(({ placeId, fileName, repo }) => {
           const found = counts?.get(placeId)
@@ -46,7 +45,7 @@ export default function RecentPlaces({ places, counts, onRemove }: Props) {
               <button
                 type="button"
                 className={styles.remove}
-                aria-label={gone ? '外す（開けない場）' : `外す（${fileName}）`}
+                aria-label={gone ? '外す（開けない場）' : `外す（${repo ? `${repo} ` : ''}${fileName}）`}
                 data-part="recent-remove"
                 onClick={() => onRemove(placeId)}
               >

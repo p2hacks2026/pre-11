@@ -53,6 +53,15 @@ describe('POST /api/places/counts', () => {
     expect(db.rows('SELECT * FROM history')).toHaveLength(before)
   })
 
+  it('本物の長さ（16文字）の番号が20個でも、通る', async () => {
+    const { env } = fakeEnv()
+    const placeId = await newPlace(env)
+    expect(placeId).toHaveLength(16)
+    const response = await ask(env, JSON.stringify({ placeIds: [placeId, ...Array(19).fill('x'.repeat(16))] }))
+    expect(response.status).toBe(200)
+    expect(((await response.json()) as { places: unknown[] }).places).toHaveLength(1)
+  })
+
   it('場の番号が無い時は、空。形が違う時と、20個を超える時は、断る', async () => {
     const { env } = fakeEnv()
     const empty = await ask(env, '{"placeIds":[]}')

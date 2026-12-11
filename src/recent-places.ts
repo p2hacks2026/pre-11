@@ -46,11 +46,9 @@ export function readRecentPlaces(): RecentPlace[] {
   }
 }
 
-/** 「外す」。端末の一覧から消すだけで、場そのものは消さない。残った一覧を返す */
-export function removeRecentPlace(placeId: string): RecentPlace[] {
-  const rest = readRecentPlaces().filter((place) => place.placeId !== placeId)
-  write(rest)
-  return rest
+/** 「外す」。端末の一覧から消すだけで、場そのものは消さない */
+export function removeRecentPlace(placeId: string): void {
+  write(readRecentPlaces().filter((place) => place.placeId !== placeId))
 }
 
 // 今いるレビューの場と、そのタブの場。ここに入っている場が出た時は、入ったのではなく、タブを替えた（か、同じ場に戻った）だけ
