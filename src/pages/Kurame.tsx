@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react'
+import guide from '../../design/guide.png'
+import type { Suggestion } from '../../shared/suggestions.ts'
+import { askSuggestions } from '../api/suggestions.ts'
+import styles from './kurame.module.css'
+
+// 決まり「クラメちゃんの提案」。レビューの場の左下の端から、クラメちゃんが顔を出す。押すと吹き出し（幅が狭い時は、下から出る欄）。
+// 「この画面の提案を聞く」を押した時だけ聞く。提案は、この部品の中だけに持ち、閉じる・タブを替える・場を開き直すと消える。
+// 絵は design/guide.png を丸く切り抜いて出す（立ち絵に差し替えた時も、上の方の顔が出る）。
+
+export type Talk =
+  | { kind: 'idle' }
+  | { kind: 'thinking' }
+  | { kind: 'done'; suggestions: Suggestion[] }
+  | { kind: 'error'; message: string }
+
+type BubbleProps = { talk: Talk; onAsk: () => void; onClose: () => void }
+
+/** 吹き出しの中身 */
+export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <section
+      ref={panel}
+      className={styles.bubble}
+      data-part="kurame-bubble"
+      aria-label="クラメちゃんの提案"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        // 置く状態をやめる Esc には、渡さない
+        event.stopPropagation()
+        onClose()
+      }}
+    >
+      <header className={styles.head}>
+        <img src={guide} alt="" />
+        <h2>クラメちゃんの提案</h2>
+        <button type="button" className={styles.close} data-part="kurame-close" onClick={onClose}>
+          閉じる
+        </button>
+      </header>
+
+      <div className={styles.body} aria-live="polite">
+        {talk.kind === 'thinking' && <p data-part="kurame-thinking">クラメちゃんが考えています…</p>}
+        {talk.kind === 'error' && <p data-part="kurame-error">{talk.message}</p>}
+        {talk.kind === 'done' && (
+          <ol className={styles.list}>
+            {talk.suggestions.map((suggestion, at) => (
+              <li key={at} data-part="kurame-suggestion">
+                <h3>{suggestion.title}</h3>
+                <p>{suggestion.body}</p>
+                <p className={styles.tags}>
+                  <span>{suggestion.basis}</span>
+                  {suggestion.noticeNumber !== null && <span>{`気づき ${suggestion.noticeNumber} について`}</span>}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+
+      <footer className={styles.foot}>
+        {/* disabled にすると、フォーカスが外れて、Esc やキーボードで続けられなくなるので、押せない印だけ付ける */}
+        <button type="button" className={styles.ask} data-part="kurame-ask" aria-disabled={talk.kind === 'thinking'} onClick={() => talk.kind !== 'thinking' && onAsk()}>
+          この画面の提案を聞く
+        </button>
+        <p>押すと、画面と気づきの一言を、AI（Claude）に送ります。名前は送りません</p>
+      </footer>
+    </section>
+  )
+}
+
+export default function Kurame({ placeId }: { placeId: string }) {
+  const [open, setOpen] = useState(false)
+  const [talk, setTalk] = useState<Talk>({ kind: 'idle' })
+  const face = useRef<HTMLButtonElement>(null)
+  // 今聞いている物。閉じた後や、場を離れた後に届いた答えは、出さない
+  const asking = useRef<AbortController | null>(null)
+  useEffect(() => () => asking.current?.abort(), [])
+
+  function close() {
+    asking.current?.abort()
+    asking.current = null
+    setTalk({ kind: 'idle' })
+    setOpen(false)
+    face.current?.focus({ preventScroll: true })
+  }
+  async function ask() {
+    const mine = new AbortController()
+    asking.current = mine
+    setTalk({ kind: 'thinking' })
+    const asked = await askSuggestions(placeId, mine.signal)
+    if (asking.current !== mine) return
+    setTalk(asked.ok ? { kind: 'done', suggestions: asked.suggestions } : { kind: 'error', message: asked.message })
+  }
+
+  return (
+    <>
+      {open && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} />}
+      <button ref={face} type="button" className={styles.face} data-part="kurame" aria-label="クラメちゃん" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <img src={guide} alt="" />
+      </button>
+    </>
+  )
+}

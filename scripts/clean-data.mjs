@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const DB = 'pre-11-db'
 const BUCKET = 'pre-11-files'
 /** 場にぶら下がる表。この順で消すと、表のつながりの決まりに引っかからない（最後に places）。github_logins は消さない */
-const CHILD_TABLES = ['history', 'bangs', 'answers', 'notice_versions', 'notices', 'versions']
+const CHILD_TABLES = ['history', 'bangs', 'answers', 'notice_versions', 'notices', 'versions', 'suggestion_requests']
 /** 組み立ての結果（builds）は、場にぶら下がらない。全部を消す時は全部、場1つを消す時は、残す間（7日）を過ぎた物だけ */
 const OLD_BUILD = "created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-7 days')"
 

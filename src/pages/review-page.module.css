@@ -596,6 +596,9 @@
 
 .carrier img {
   margin-top: -6px;
+  /* 絵の縦横が変わっても、つぶれないように */
+  object-fit: cover;
+  object-position: center top;
 }
 
 /* 幅が広い時（PC と、タブレットの横）: 画面が左、カードが右。カードの列は、その中で送れる */

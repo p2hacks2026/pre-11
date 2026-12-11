@@ -59,6 +59,12 @@
 }
 
 /* 解決した電球を集めて運ぶ案内役 */
+/* 絵の縦横が変わっても、つぶれないように */
+.guide img {
+  object-fit: cover;
+  object-position: center top;
+}
+
 .guide,
 .carried {
   position: fixed;

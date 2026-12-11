@@ -3,7 +3,7 @@ import { isBranchName, isFolderPath, isRepoName } from '../shared/github.ts'
 import { githubHeaders, isBusy, readGithub } from './github-api.ts'
 import { type CheckedSource, namedSource } from './github-files.ts'
 import { blobSha, publicWebApp } from './github-public.ts'
-import { refuse, withLength } from './requests.ts'
+import { deviceMark, refuse, withLength } from './requests.ts'
 import { unzipEntry } from './unzip.ts'
 
 // 決まり「Web のアプリの組み立て」。公開のリポジトリの Web のアプリを、組み立て用のリポジトリの GitHub Actions
@@ -112,23 +112,6 @@ async function readWanted(request: Request): Promise<Wanted | null> {
   if (!isRepoName(repo) || !isBranchName(branch) || !isFolderPath(path)) return null
   if (placeId !== null && (typeof placeId !== 'string' || !/^[a-z0-9]{16}$/.test(placeId))) return null
   return { repo, branch, path, placeId }
-}
-
-/** IPv6 は、1つの回線が /64 の中のアドレスをいくつでも使えるので、頭の 64 ビットでまとめる */
-function network(ip: string): string {
-  if (!ip.includes(':')) return ip
-  const [head, tail] = ip.split('::')
-  const left = head ? head.split(':') : []
-  const right = tail ? tail.split(':') : []
-  const all = tail === undefined ? left : [...left, ...Array<string>(Math.max(8 - left.length - right.length, 0)).fill('0'), ...right]
-  return all.slice(0, 4).map((part) => Number.parseInt(part, 16).toString(16)).join(':')
-}
-
-/** 頼んだ端末の印。IP そのものは残さない（鍵を混ぜるので、印から IP を当てられない） */
-async function deviceMark(request: Request, token: string): Promise<string> {
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${token}:${network(ip)}`))
-  return [...new Uint8Array(digest)].slice(0, 16).map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /**

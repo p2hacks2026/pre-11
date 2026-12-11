@@ -25,6 +25,11 @@ describe('画面「使い方」', () => {
     expect(count('explanation')).toBeGreaterThanOrEqual(10)
   })
 
+  it('クラメちゃんの名前と、提案を聞く時に送る物が書いてある', () => {
+    expect(html).toContain('クラメちゃんです')
+    expect(html).toContain('画面と、気づきの一言（返信も）を、AI（Claude）に送ります。名前は送りません')
+  })
+
   it('「閉じる」を押すと、はじめへ移る', () => {
     expect(html).toMatch(/<a[^>]*href="\/"[^>]*>閉じる<\/a>/)
   })

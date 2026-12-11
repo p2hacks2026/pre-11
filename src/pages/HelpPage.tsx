@@ -34,6 +34,7 @@ const sections: Section[] = [
       { button: 'ぜんぶ開く・ぜんぶしまう', text: '全部の気づきのカードを、まとめて開いたり、しまったりします。' },
       { button: '画面', text: '「気づきを追加」を押していない時は、画面を送ったり、HTML のボタンを押したりできます。' },
       { button: '変更の履歴', text: 'いつ、誰が、何をしたかの一覧が開きます。' },
+      { button: 'クラメちゃんの提案', text: '左下のクラメちゃんを押して「この画面の提案を聞く」を押すと、画面のデザインの提案が出ます。押した時だけ、画面と、気づきの一言（返信も）を、AI（Claude）に送ります。名前は送りません。提案は残りません。' },
     ],
   },
   {
@@ -60,7 +61,7 @@ export default function HelpPage() {
 
       <figure className={styles.guide} data-part="guide">
         <img src={guide} alt="案内役のキャラクター" width={96} height={96} />
-        <figcaption className={styles.bubble}>ボタンの使い方を、画面ごとに案内します。</figcaption>
+        <figcaption className={styles.bubble}>クラメちゃんです。ボタンの使い方を、画面ごとに案内します。</figcaption>
       </figure>
 
       <div className={styles.sections} data-part="explanations">
