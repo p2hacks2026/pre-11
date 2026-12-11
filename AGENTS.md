@@ -47,7 +47,7 @@
 - 変数・関数: camelCase。型と React の部品は、PascalCase。D1 の表と列は、snake_case
 - 使わない書き方: `any`、`var`
 - 画面の語: `name`（名前を入れる）、`home`（はじめ）、`new`（新しく始める）、`review`（レビューの場）、`detail`（気づきの詳細）、`history`（変更の履歴）、`help`（使い方）、`github`（GitHub から選ぶ）。行き先（URL）も、ファイル名も、絵のファイルも、この語に揃える
-- 絵のファイル名: レイアウトは `design/layout-<画面の語>-pc.png` と `design/layout-<画面の語>-tablet.png`。部品は `design/mark-off.png`、`design/mark-on.png`、`design/guide.png`
+- 絵のファイル名: レイアウトは `design/layout-<画面の語>-pc.png` と `design/layout-<画面の語>-tablet.png`。部品は `design/mark-off.png`、`design/mark-on.png`、`design/guide.png`。クラメちゃんの絵は `design/guide-full.png`（立ち絵）、`design/guide-face.png`（顔。丸く切り抜いて使う）、`design/guide-carry-off.png`（消えた電球を運ぶ）、`design/guide-carry-on.png`（灯った電球を運ぶ）
 
 ## 6. 技術とフォルダ
 <!-- 当日: 使う技術と、フォルダの役割を書く -->
