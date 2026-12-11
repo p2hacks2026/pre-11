@@ -1,4 +1,4 @@
-# 今の画面の写し（scripts/screens.mjs）を作って、screens ブランチに置く。
+# 今の画面の写しと、動く HTML（scripts/screens.mjs）を作って、screens ブランチに置く。
 # この道具の「GitHub から取り込む」「GitHub の最新を取り込む」で、今の画面をレビューに回すため。
 # screens ブランチは、写しだけのブランチ（main と履歴がつながっていない）。書くのは、この設定だけ。main には書かない。
 name: screens

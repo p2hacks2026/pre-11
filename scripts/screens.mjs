@@ -4,13 +4,14 @@
 // 見本のデータは、動かすたびに作る一時の置き場所に入れて、終わったら消す（手元の D1 と R2 には、混ざらない）。
 // ブラウザの場所が違う時は、CHROME_PATH で教える。道具は足していない（ブラウザとは、CDP を WebSocket で話す）。
 // 同じコードからは同じ写しになるように、場の番号・合言葉・時刻・ホストの名前は、決めた文字に置き換える。
+// あわせて、押して動かせる HTML（live-home.html と live-review.html。作り方は scripts/live/）も作る。
 // main に入ると、CI（.github/workflows/screens.yml）が、これを動かして、screens ブランチに置く。
 
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -21,7 +22,7 @@ const SIZE = { width: 1280, height: 800 }
 /** 見本の名前（本当の名前は入れない） */
 const [A, B, C] = ['見本A', '見本B', '見本C']
 /** 置き換えた後の、決めた文字 */
-const FIXED = { placeId: 'samplePlace00001', password: 'sample01', origin: 'https://review.example', iso: '2026-12-05T03:00:00.000Z', when: '12月5日 12:00' }
+const FIXED = { placeId: 'sampleplace00001', password: 'sample01', origin: 'https://review.example', iso: '2026-12-05T03:00:00.000Z', when: '12月5日 12:00' }
 const NAME_KEY = 'pre-11:name'
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -349,6 +350,48 @@ function checkCopy(word, html, secrets) {
   if (secrets.some((value) => value && html.includes(value))) throw new Error(`${word}.html に、置き換え忘れがあります`)
 }
 
+// ---- 動く HTML ----
+
+/** 手元のサーバーの返事（場・履歴・版のファイル）を、動く HTML に入れる見本のデータにする。毎回変わる文字は、置き換える */
+async function readSample(origin, sample, swaps) {
+  const read = async (path) => {
+    const response = await fetch(`${origin}${path}`)
+    if (!response.ok) throw new Error(`見本を読めません: ${path} → ${response.status}`)
+    return response
+  }
+  const place = await (await read(`/api/places/${sample.placeId}`)).json()
+  const { rows } = await (await read(`/api/places/${sample.placeId}/history`)).json()
+  const files = []
+  for (const version of place.versions) {
+    const response = await read(version.fileUrl)
+    files.push(`data:${response.headers.get('Content-Type')};base64,${Buffer.from(await response.arrayBuffer()).toString('base64')}`)
+  }
+  const swapped = JSON.parse(swapAll(JSON.stringify({ place, history: rows }), swaps))
+  swapped.place.versions.forEach((version, index) => (version.fileUrl = files[index]))
+  return swapped
+}
+
+/** 動く HTML（live-home.html と live-review.html）を作り、開いて画面が出る事を確かめる */
+async function buildLive(state, browser, origin, sample, swaps) {
+  const dataFile = join(state, 'live.json')
+  writeFileSync(dataFile, JSON.stringify({ sample: await readSample(origin, sample, swaps), origin: FIXED.origin, name: A }))
+  const built = spawnSync(process.execPath, [join(root, 'scripts/live/build.mjs'), dataFile, outDir], {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'production' },
+  })
+  if (built.status !== 0) throw new Error('動く HTML を作れません')
+  for (const [file, ready] of [
+    ['live-home.html', [has('[data-screen="home"]')]],
+    ['live-review.html', [has('[data-part="bulb-link"]', 3)]],
+  ]) {
+    const tab = await openTab(browser, null)
+    await tab.goto(pathToFileURL(join(outDir, file)).href)
+    await settle(tab, ready, file)
+    await tab.close()
+  }
+}
+
 async function main(state) {
   const wrangler = join(root, 'node_modules/wrangler/bin/wrangler.js')
   const migrate = spawnSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'pre-11-db', '--local', '--persist-to', state], {
@@ -410,6 +453,7 @@ async function main(state) {
       writeFileSync(join(outDir, `${word}.html`), html)
       console.log(`${word}.html（${Math.ceil(Buffer.byteLength(html) / 1024)}KB）`)
     }
+    await buildLive(state, browser, origin, sample, swaps)
     console.log(`写しを置いた所: ${outDir}`)
   } finally {
     await browser?.close()
