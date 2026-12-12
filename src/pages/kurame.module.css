@@ -23,6 +23,8 @@
   height: 100%;
   object-fit: cover;
   object-position: center top;
+  /* 首を、少し下の方を軸にかしげる（中の絵だけ。外の枠と、押せる所は動かさない） */
+  transform-origin: 50% 90%;
 }
 
 .bubble {
@@ -182,4 +184,87 @@
   .bubble {
     animation: none;
   }
+}
+
+/* 小さな動き（決まり「案内役」）。端末が動きを減らす設定の時は、出さない。点滅はしない。transform だけで動かす */
+@media (prefers-reduced-motion: no-preference) {
+  /* ふだんは止まっていて、6 秒に 1 回だけ、首をかしげる */
+  .face img {
+    animation: tilt 6s ease-in-out infinite;
+  }
+
+  /* 考えている間（吹き出しの顔）は、左右にゆっくり首を振る */
+  .head[data-thinking='true'] img {
+    transform-origin: 50% 90%;
+    animation: ponder 3.2s ease-in-out infinite;
+  }
+
+  /* 文の後ろの点が、順に小さく弾む */
+  .dots span {
+    display: inline-block;
+    animation: dot 1.4s ease-in-out infinite;
+  }
+
+  .dots span:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+
+  .dots span:nth-child(3) {
+    animation-delay: 0.36s;
+  }
+}
+
+@keyframes tilt {
+  0%,
+  70%,
+  100% {
+    transform: rotate(0);
+  }
+
+  /* 回す間だけ少し大きくして、丸い枠の隅に隙間が出ないようにする */
+  78% {
+    transform: rotate(-8deg) scale(1.1);
+  }
+
+  88% {
+    transform: rotate(6deg) scale(1.1);
+  }
+}
+
+/* 左右に ±6 度、1.6 秒で 1 往復の半分（始まりと終わりは、まっすぐから） */
+@keyframes ponder {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  25% {
+    transform: rotate(-6deg);
+  }
+
+  75% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+
+  30% {
+    transform: translateY(-6px);
+  }
+}
+
+/* 目には見せず、読み上げだけに残す文字 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

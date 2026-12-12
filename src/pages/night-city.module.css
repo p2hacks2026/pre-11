@@ -63,6 +63,8 @@
 .guide img {
   object-fit: cover;
   object-position: center top;
+  /* 弾みと沈みは、足元を軸に */
+  transform-origin: 50% 100%;
 }
 
 .guide,
