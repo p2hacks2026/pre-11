@@ -1,5 +1,17 @@
 // 端末が「動きを減らす」設定の時（決まり「案内役」。運ぶ動きを出さず、電球はすぐ出る。解決した後の窓も、すぐ灯る）
 
+// 運ぶ動きと、お祝いの長さ（決まり「案内役」「夜の街」）。目で追える速さにする
+/** 気づきを置く時に、電球を運ぶ長さ（1 秒以上） */
+export const PLACE_CARRY_MS = 1200
+/** 解決した電球を、夜の街へ運ぶ長さ（2 秒以上） */
+export const CITY_CARRY_MS = 2200
+/** 夜の街に着いた後、案内役が留まってから消えるまでの長さ（0.5 秒ほど） */
+export const CITY_HOLD_MS = 500
+/** 窓が灯った時の、きらきらの長さ（2 秒ほど） */
+export const SPARKLE_MS = 2000
+/** 窓が灯った時の、「おめでとう！」の吹き出しの長さ（3 秒ほど） */
+export const BUBBLE_MS = 3000
+
 /** 端末が動きを減らす設定（prefers-reduced-motion: reduce）か */
 export function reducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true

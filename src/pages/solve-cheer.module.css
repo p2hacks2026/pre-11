@@ -1,0 +1,116 @@
+/* 解決のお祝い（決まり「夜の街」）。色は、レビューの場の変数（--light 明かり、--paper 紙、--ink 文字、--main 主）。
+   きらきらは点滅させない: 薄い所から、ゆっくり（0.5 秒かけて）見え、ゆっくり広がりながら、薄くなって消える。1 回だけ。明るさを速く上げ下げしない */
+
+.sparkles {
+  position: fixed;
+  z-index: 31;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.star {
+  position: absolute;
+  left: calc(var(--size) / -2);
+  top: calc(var(--size) / -2);
+  width: var(--size);
+  height: var(--size);
+  background: var(--light);
+  /* 4 つの角の星 */
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  opacity: 0;
+}
+
+/* 動きを減らす設定の時は、星そのものを出さない（JavaScript でも出さない） */
+@media (prefers-reduced-motion: no-preference) {
+  .star {
+    animation: drift 2s ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sparkles {
+    display: none;
+  }
+}
+
+@keyframes drift {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+
+  25% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(1.2);
+  }
+}
+
+/* 画面の下の真ん中。ほかの操作は止めない */
+.bubble {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  /* left: 50% の箱は、幅が右半分までに縮むので、文の長さにして、画面の幅の中に収める */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 20px 8px 8px;
+  border: 2px solid var(--light);
+  border-radius: var(--round-pill);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.bubble p {
+  margin: 0;
+}
+
+.bubble img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  background: var(--paper);
+}
+
+/* 3 秒のうち、0.3 秒でゆっくり出て、最後の 0.4 秒でゆっくり消える（点滅ではない） */
+@media (prefers-reduced-motion: no-preference) {
+  .bubble {
+    animation: cheer 3s ease-in-out both;
+  }
+}
+
+@keyframes cheer {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+
+  10%,
+  87% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 0);
+  }
+}
