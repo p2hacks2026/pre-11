@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { type PlaceCounts, fetchPlaceCounts, openPlace } from '../api/places.ts'
 import { leaveReview, readRecentPlaces, removeRecentPlace } from '../recent-places.ts'
-import Bulb from './Bulb.tsx'
+import AppIntro from './AppIntro.tsx'
 import { afterFind, beforeOpen, openMessages } from './home-open.ts'
 import styles from './home-page.module.css'
 import RecentPlaces from './RecentPlaces.tsx'
@@ -70,17 +70,7 @@ export default function HomePage() {
     <main data-screen="home" className={styles.page}>
       <title>はじめ</title>
 
-      <header className={styles.heading}>
-        <h1 className={styles.name} data-part="app-name">
-          <Bulb lit={false} size={26} />
-          びっくりレビュー
-        </h1>
-        <p className={styles.tagline} data-part="tagline">
-          {/* 折り返す時は、読点の後で折る（語の途中で切れないように） */}
-          <span>画面に電球を置いて、</span>
-          <span>気づいた所を仲間と伝え合う</span>
-        </p>
-      </header>
+      <AppIntro />
 
       <Link to="/new" className={styles.linkButton} data-part="start-new">
         新しく始める

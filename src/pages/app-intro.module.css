@@ -1,0 +1,22 @@
+/* 道具の名前と一行の説明。夜の地の上に、紙の色の文字で出る（決まり「見た目」）。画面「はじめ」と画面「名前を入れる」で同じ */
+.heading {
+  text-align: center;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.tagline {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+}
+
+.tagline span {
+  display: inline-block;
+}

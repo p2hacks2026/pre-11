@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { checkName, nameMaxLength, saveName } from '../name.ts'
+import AppIntro from './AppIntro.tsx'
 import styles from './name-page.module.css'
 
 // 「入る」の後の行き先。開こうとした画面（RequireName が渡す from）があれば、そこ。無ければ、はじめ
@@ -38,6 +39,8 @@ export default function NamePage() {
   return (
     <main data-screen="name" className={styles.page}>
       <title>名前を入れる</title>
+
+      <AppIntro />
 
       <form className={styles.form} onSubmit={enter} noValidate>
         <label className={styles.field}>
