@@ -4,6 +4,7 @@ import { RUNTIME } from './build-html.ts'
 import { myAppZip } from './testdata/my-app.ts'
 import lang from './testdata/lang.kt?raw'
 import template from './testdata/template.kt?raw'
+import nav from './testdata/nav.kt?raw'
 
 // Kotlin を動かす仕組み（runtime/）を、画面（DOM）なしで動かして確かめる。player.js（DOM との橋渡し）は含めない。
 
@@ -249,5 +250,86 @@ describe('送れる箱の中の子は、縮めない', () => {
   it('送れない箱と、weight を付けた子は、そのまま', () => {
     expect(shrink(`Column { ${card} }`)).toEqual([undefined])
     expect(shrink('LazyColumn { item { Card(modifier = Modifier.weight(1f)) { Text("a") } } }')).toEqual([undefined])
+  })
+})
+
+describe('画面の移りを知らせる（決まり「移った先の画面」の Kotlin の版）', () => {
+  const sent: unknown[] = []
+  const open = (frameName = '', source = nav) => {
+    sent.length = 0
+    vi.stubGlobal('name', frameName)
+    vi.stubGlobal('parent', { postMessage: (data: unknown, target: string) => sent.push([data, target]) })
+    return one(source.replace(/\r\n/g, '\n'))
+  }
+  const tell = (screen: string) => [{ kind: 'pre-11:html-frame', screen }, '*']
+
+  it('cart へ移ると /cart、戻ると / を、1回ずつ知らせる', () => {
+    const run = open()
+    expect(run.errors).toEqual([])
+    expect(run.texts()).toEqual(['ホーム画面', 'カートへ', '商品3へ'])
+    expect(sent).toEqual([])
+    run.button('カートへ')
+    expect(run.texts()).toContain('カート画面')
+    expect(sent).toEqual([tell('/cart')])
+    run.button('戻る')
+    expect(run.texts()).toContain('ホーム画面')
+    expect(sent).toEqual([tell('/cart'), tell('/')])
+  })
+
+  it('同じ行き先のまま描き直した時は、知らせない', () => {
+    const run = open()
+    run.button('カートへ')
+    run.button('もう一度カート')
+    expect(sent).toEqual([tell('/cart')])
+    run.button('戻る')
+    expect(sent).toEqual([tell('/cart')])
+    run.button('戻る')
+    expect(sent).toEqual([tell('/cart'), tell('/')])
+  })
+
+  it('引数のある行き先は、「?」から後ろを除いた path にする', () => {
+    const run = open()
+    run.button('商品3へ')
+    expect(run.texts()).toContain('商品 3')
+    expect(sent).toEqual([tell('/detail/3')])
+    run.button('戻る')
+    expect(sent).toEqual([tell('/detail/3'), tell('/')])
+  })
+
+  it('枠の名前 pre-11:screen:/cart で、cart から始まる。知らせは送らず、戻ると始まりの行き先', () => {
+    const run = open('pre-11:screen:/cart')
+    expect(run.texts()).toContain('カート画面')
+    expect(sent).toEqual([])
+    run.button('戻る')
+    expect(run.texts()).toContain('ホーム画面')
+    expect(sent).toEqual([tell('/')])
+  })
+
+  it('名前が、改行で、ほかの語と並んでいても読める。引数のある行き先からも始まる', () => {
+    expect(open('pre-11:hash:#a\npre-11:screen:/cart').texts()).toContain('カート画面')
+    expect(open('pre-11:screen:/detail/7\npre-11:hash:#a').texts()).toContain('商品 7')
+  })
+
+  it('無い行き先と「/」と、形の違う path は、始まりの行き先から（落ちない）', () => {
+    for (const frameName of ['pre-11:screen:/nope', 'pre-11:screen:/', 'pre-11:screen:/home', 'pre-11:screen:/a/../cart', 'pre-11:screen:/detail/%zz', 'pre-11:screen:cart', 'pre-11:screen:', 'ふつうの名前']) {
+      const run = open(frameName)
+      expect(run.errors).toEqual([])
+      expect(run.texts()).toContain('ホーム画面')
+      expect(sent).toEqual([])
+    }
+  })
+
+  it('NavHost を使わない画面は、何も知らせない', () => {
+    const run = open('', 'fun App() { var n by remember { mutableStateOf(0) }\n Button(onClick = { n++ }) { Text("n=$n") } }')
+    run.button('n=0')
+    expect(run.texts()).toEqual(['n=1'])
+    expect(sent).toEqual([])
+  })
+
+  it('path の形が合わない行き先へ移っても、知らせない（画面は移る）', () => {
+    const run = open('', 'fun App() { val nav = rememberNavController()\n NavHost(nav, "home") { composable("home") { Button(onClick = { nav.navigate("a b") }) { Text("行く") } }\n composable("a b") { Text("空白あり") } } }')
+    run.button('行く')
+    expect(run.texts()).toEqual(['空白あり'])
+    expect(sent).toEqual([])
   })
 })

@@ -350,18 +350,54 @@ const ICONS = {
 };
 
 // ---------- ナビゲーション ----------
+// 画面の移りを、枠の外へ知らせる（決まり「移った先の画面」の Kotlin の版）。path は shared/github.ts の isScreenPath と同じ形だけ
+function isScreenPath(v) {
+  // 制御文字と空白は、path に使えない（わざと制御文字を探す）
+  // oxlint-disable-next-line no-control-regex
+  if (typeof v !== 'string' || v.length < 1 || v.length > 512 || v.charAt(0) !== '/' || v.startsWith('//') || /[\x00-\x20\x7f?#\\]/.test(v)) return false;
+  try { return new URL(v, 'http://app.invalid').pathname === v; } catch (x) { return false; }
+}
+// 行き先の名前を、path にする。始まりの行き先は「/」、ほかは「/」に名前を続けた物（「?」から後ろは除く）
+function routePath(route, start) {
+  const r = String(route).split('?')[0];
+  return r === String(start).split('?')[0] ? '/' : '/' + r;
+}
+// 枠の名前（window.name）の「pre-11:screen:/cart」の行の path。無い時と、形が違う時は null
+function frameScreen() {
+  const n = typeof globalThis.name === 'string' ? globalThis.name : '';
+  for (const line of n.split('\n')) {
+    if (line.startsWith('pre-11:screen:')) { const p = line.slice(14); return isScreenPath(p) ? p : null; }
+  }
+  return null;
+}
+function tellScreen(path) {
+  if (!isScreenPath(path)) return;
+  try {
+    const up = typeof parent === 'object' && parent && parent !== globalThis ? parent : null;
+    if (up) up.postMessage({ kind: 'pre-11:html-frame', screen: path }, '*');
+  } catch (x) { /* 知らせられない時は、何もしない */ }
+}
+
 class NavCtl {
-  constructor(I) { this.I = I; this.stack = []; this.routes = []; }
+  constructor(I) { this.I = I; this.stack = []; this.routes = []; this.start = null; this.shown = '/'; }
   kstr() { return 'NavController'; }
+  // 今の行き先の path が前と変わった時だけ、外へ知らせる
+  tell() {
+    if (!this.stack.length || this.start === null) return;
+    const path = routePath(this.stack[this.stack.length - 1], this.start);
+    if (path === this.shown) return;
+    this.shown = path;
+    tellScreen(path);
+  }
   callMember(name, a) {
     switch (name) {
       case 'navigate': {
         const route = kstr(a.pos[0]);
         if (a.trailing) { /* navigate(route) { popUpTo(...) } は無視 */ }
-        this.stack.push(route); this.I.scheduleRender(); return UNIT;
+        this.stack.push(route); this.tell(); this.I.scheduleRender(); return UNIT;
       }
       case 'popBackStack': case 'navigateUp': {
-        if (this.stack.length > 1) { this.stack.pop(); this.I.scheduleRender(); return true; }
+        if (this.stack.length > 1) { this.stack.pop(); this.tell(); this.I.scheduleRender(); return true; }
         return false;
       }
     }
@@ -1073,7 +1109,14 @@ function installCompose(I) {
     I.navReg = routes;
     try { I.callFn(gg.content('builder'), [], node); } finally { I.navReg = prevReg; }
     if (!(nav instanceof NavCtl)) throw I.err('NavHost には rememberNavController() で作った物を渡してください', node);
-    if (!nav.stack.length) nav.stack.push(start);
+    if (!nav.stack.length) {
+      nav.start = start;
+      nav.stack.push(start);
+      // 枠の名前の行き先（移った先の画面のタブ）から始める。無い行き先と「/」は、始まりの行き先から。知らせは送らない
+      const from = frameScreen();
+      const route = from === null ? '' : from.slice(1);
+      if (route && route !== start.split('?')[0] && routes.some(r => { try { return matchRoute(r.route, route); } catch (x) { return null; } })) { nav.stack.push(route); nav.shown = from; }
+    }
     const cur = nav.stack[nav.stack.length - 1];
     for (const r of routes) {
       const args = matchRoute(r.route, cur);
