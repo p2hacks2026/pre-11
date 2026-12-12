@@ -19,10 +19,21 @@ describe('画面「使い方」', () => {
 
   it('ボタンごとの使い方の説明が出る', () => {
     expect(count('explanations')).toBe(1)
-    for (const button of ['新しく始める', '途中の場を開く', '場を作る', '気づきを追加', '電球とカード', '変更の履歴', '「!」を足す', '答えとして置く', '直す!']) {
-      expect(html, button).toContain(button)
+    for (const button of ['新しく始める', '途中の場を開く', '前に入った場の一覧', 'Kotlin を選ぶ', '場を作る', '気づきを追加', '電球とカード', '電球と線の切り替え', 'タブと「＋」', '変更の履歴', 'AI に渡す', 'たしかに', '返信', 'かく', 'ひろげる', '取り組む', '解決', '夜の街の窓']) {
+      // 説明の項目の名前として出る（ほかの文の中に出ているだけでは、通さない）
+      expect(html, button).toMatch(new RegExp(`data-part="explanation"[^>]*>(?:(?!</dt>).)*>${button}<`))
     }
     expect(count('explanation')).toBeGreaterThanOrEqual(10)
+  })
+
+  it('今の画面に無いボタン（7 版より前の「!」を足す・答えとして置く・直す!）の説明は、出ない', () => {
+    for (const text of ['「!」を足す', '答えを描く', '答えとして置く', '直す!', '気づきの詳細']) {
+      expect(html, text).not.toContain(text)
+    }
+  })
+
+  it('この道具の一行の説明が、はじめの画面と同じ文で出る', () => {
+    expect(html).toContain('画面に電球を置いて、気づいた所を仲間と伝え合う')
   })
 
   it('クラメちゃんの名前と、提案を聞く時に送る物が書いてある', () => {
