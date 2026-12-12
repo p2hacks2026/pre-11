@@ -9,7 +9,7 @@ import { type Notice, type Place, type Version, addMemo, createPlace, placeNotic
 import { readName } from '../name.ts'
 import AiHandoff, { handoffOpen } from './AiHandoff.tsx'
 import Kurame from './Kurame.tsx'
-import Bulb from './Bulb.tsx'
+import { BulbMark } from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
 import { carryBounce, PLACE_CARRY_MS, reducedMotion } from './motion.ts'
@@ -794,7 +794,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             pressBulb(notice.number)
           }}
         >
-          <Bulb lit={false} />
+          <BulbMark lit={false} />
           <span className={styles.bulbNumber} data-part="bulb-number" aria-hidden="true">
             {notice.number}
           </span>
@@ -814,7 +814,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       )}
       {draft && !carry && (
         <span className={`${styles.bulb} ${styles.draftBulb}`} style={{ left: `${draft.point[0]}%`, top: `${draft.point[1]}%` }} data-part="draft-bulb">
-          <Bulb lit={false} />
+          <BulbMark lit={false} />
         </span>
       )}
     </>
@@ -1028,7 +1028,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
         {/* 「気づきを追加」。大きく、右下に置く */}
         <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting || makingTab}>
-          <Bulb lit size={40} />
+          <BulbMark lit size={40} />
           <span>気づきを追加</span>
         </button>
 

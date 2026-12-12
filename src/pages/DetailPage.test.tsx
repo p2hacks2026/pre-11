@@ -81,6 +81,8 @@ describe('画面「気づきの詳細」', () => {
     expect(html).toContain('src="/api/places/abc123/versions/2/file"')
     expect(html).toContain('src="/api/places/abc123/versions/3/file"')
     expect(html.split('data-part="detail-bulb"')).toHaveLength(2)
+    // 解決した気づきの電球は、灯った絵（決まり「電球の絵」）
+    expect(html).toMatch(/data-part="detail-bulb"[^>]*><span[^>]*><img[^>]*src="[^"]*mark-on-128/)
     expect(html).toContain('left:50%;top:35%')
   })
 

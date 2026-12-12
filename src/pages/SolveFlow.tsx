@@ -8,7 +8,7 @@ import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to
 import { GITHUB_LOGIN_URL, GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, type Place, type Version, addVersion, screenOfAfter, screenOfVersion } from '../api/places.ts'
 import { readName } from '../name.ts'
-import Bulb from './Bulb.tsx'
+import { BulbMark } from './Bulb.tsx'
 import type { BulbOnScreen } from './review-bulbs.ts'
 import { afterImportFailed, latestSource, messages as latestMessages } from './review-latest.ts'
 import { afterSolveFailed, isChosen, sameBytes, solveMessages } from './review-solve.ts'
@@ -291,7 +291,7 @@ export function SolveSelect({ before, after, bulbs, pressed, busy, onSolve, onCa
         <SolveScreen side="before" caption="前" src={before.fileUrl} kind={before.kind === 'html' ? 'html' : 'image'} htmlWidth={before.htmlWidth} screen={screenOfVersion(before)} touchable>
           {bulbs.map(({ notice, point: [x, y] }) => (
             <span key={notice.number} className={styles.bulb} style={{ left: `${x}%`, top: `${y}%` }} data-part="solve-bulb" data-chosen={chosen.includes(notice.number)}>
-              <Bulb lit={false} size={24} />
+              <BulbMark lit={false} size={24} />
               <b>{notice.number}</b>
             </span>
           ))}

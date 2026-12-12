@@ -130,7 +130,9 @@ describe('電球（決まり「気づきの置き方」「明かり」「電球�
     expect(bulb).toContain('data-notice="1"')
     expect(bulb).toContain('data-lit="false"')
     expect(styleOf(bulb)).toBe('left:30%;top:40%')
-    expect(shown).toContain('fill="#e0393e"')
+    // 絵は、デザイナーが描いた消えた電球（決まり「電球の絵」。中に赤い「!」がある）。SVG の「!」は重ねない
+    expect(shown).toMatch(/<img[^>]*src="[^"]*mark-off-128[^"]*"[^>]*data-part="bulb-picture"/)
+    expect(shown).not.toContain('fill="#e0393e"')
   })
 
   it('解決した気づき（7版より前の「直す!」が付いた物）の電球とカードは、出ない', () => {

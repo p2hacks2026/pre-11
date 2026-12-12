@@ -328,11 +328,11 @@
   pointer-events: none;
 }
 
-.bulb svg {
+.bulb [data-part='bulb-picture'] {
   transition: transform 0.15s;
 }
 
-.bulb[data-hot='true'] svg {
+.bulb[data-hot='true'] [data-part='bulb-picture'] {
   transform: scale(1.25);
 }
 

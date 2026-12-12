@@ -2,6 +2,7 @@ import { type CSSProperties, type FocusEvent, type PointerEvent, useEffect, useL
 import { Link, useNavigate } from 'react-router'
 import type { PlaceCounts } from '../api/places.ts'
 import type { RecentPlace } from '../recent-places.ts'
+import { BulbMark } from './Bulb.tsx'
 import { reviewPath } from './new-place.ts'
 import nightStyles from './night-city.module.css'
 import { goneText, placeName, recentBuildings, tagShift, tagSide, windowLabel, windowState } from './recent-city.ts'
@@ -123,7 +124,10 @@ export default function RecentPlaces({ places, counts, onRemove }: Props) {
                       if (open && state !== 'gone') navigate(reviewPath(placeId))
                       else setShown(placeId)
                     }}
-                  />
+                  >
+                    {/* 窓の中の電球の印（決まり「電球の絵」）。灯った窓は灯った絵、灯らない窓と、無くなった場の窓は消えた絵 */}
+                    <BulbMark lit={state === 'lit'} size={18} />
+                  </button>
                   {open && (
                     <PlaceTag
                       place={place}
