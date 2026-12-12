@@ -32,6 +32,8 @@ const TYPES = {
   '.wasm': 'application/wasm',
 }
 
+// 枠の外とのやり取りの印（shared/frame.ts の FRAME_MESSAGE と、FRAME_SCREEN_NAME の「pre-11:screen:」と同じ。この物は、外の物を使えないので、写してある）
+
 // ---- ここから、ブラウザの中で動く物（文字にして HTML に入れる。外の物を使わない） ----
 
 /**
@@ -85,9 +87,24 @@ export function frameShim(start) {
   }
   if (!start) return
 
+  // 移った先の画面のタブ（枠の名前に「pre-11:screen:/cart」）は、その path からアプリを開く
+  const named = /^pre-11:screen:(\/[^\n]*)/.exec(String(window.name ?? ''))
+  if (named) start = named[1]
   const origin = 'http://app.invalid'
   const stack = [{ url: new URL(start, origin).href, state: null }]
   let index = 0
+  // アプリの中の URL の path が変わったら、枠の外へ知らせる（枠の外が、移った先の画面のタブを作る・替える）。? と # の違いだけの時は、知らせない
+  let told = new URL(stack[0].url).pathname
+  const tell = () => {
+    const path = new URL(stack[index].url).pathname
+    if (path === told) return
+    told = path
+    try {
+      if (window.parent && window.parent !== window) window.parent.postMessage({ kind: 'pre-11:html-frame', screen: path }, '*')
+    } catch {
+      // 知らせられない時は、知らせない
+    }
+  }
   const now = () => new URL(stack[index].url)
   const next = (url) => (url === undefined || url === null ? stack[index].url : new URL(url, now()).href)
   const fakeHistory = {
@@ -101,14 +118,17 @@ export function frameShim(start) {
     pushState(state, _title, url) {
       const entry = { url: next(url), state }
       stack.splice(++index, stack.length, entry)
+      tell()
     },
     replaceState(state, _title, url) {
       stack[index] = { url: next(url), state }
+      tell()
     },
     go(delta) {
       const to = index + (delta || 0)
       if (to === index || to < 0 || to >= stack.length) return
       index = to
+      tell()
       setTimeout(() => window.dispatchEvent(new PopStateEvent('popstate', { state: stack[index].state })))
     },
     back() {

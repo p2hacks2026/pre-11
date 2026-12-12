@@ -20,6 +20,11 @@ const version = (number: number, extra: Partial<Version> = {}): Version => ({
 const github = { repo: 'me/secret-app', branch: 'feature/top', path: 'pages/index.html' }
 
 describe('版の出どころの文', () => {
+  it('移った先の画面のタブの版には、画面の path も出る（決まり「移った先の画面」）', () => {
+    expect(versionSource(version(1, { github: { ...github, path: '/', webApp: true, screen: '/cart' } }))).toMatchObject({ screen: '画面 /cart' })
+    expect(versionSource(version(1, { github }))).not.toHaveProperty('screen')
+  })
+
   it('GitHub から取り込んだ版は、リポジトリの名前、ブランチ、ファイルの場所、取り込んだ時刻（日本の時刻）', () => {
     expect(versionSource(version(1, { github }))).toEqual({
       repo: 'me/secret-app',

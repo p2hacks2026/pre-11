@@ -18,7 +18,7 @@ export type CompareTools = {
   /** 前の画面の版のファイル */
   readBefore: (version: Version) => Promise<Blob>
   /** HTML の部品の地図。測れない時は null */
-  layoutOf: (file: Blob, width: HtmlWidth) => Promise<Layout | null>
+  layoutOf: (file: Blob, width: HtmlWidth, screen?: string | null) => Promise<Layout | null>
   /** 画像を2つ比べる */
   compareImages: (before: Blob, after: Blob, notices: CandidateNotice[]) => Promise<Comparison>
 }
@@ -39,6 +39,6 @@ export async function compareScreens(before: Version, after: AfterScreen, notice
   if (after.kind === 'image') return tools.compareImages(file, after.file, notices)
   // 修正後の出る幅が無い時は、前の版と同じ幅（版にする時の決め方 htmlWidthFor と同じ）
   const beforeWidth = before.htmlWidth ?? 'phone'
-  const [prev, next] = await Promise.all([tools.layoutOf(file, beforeWidth), tools.layoutOf(after.file, after.htmlWidth ?? beforeWidth)])
+  const [prev, next] = await Promise.all([tools.layoutOf(file, beforeWidth, before.github?.screen ?? null), tools.layoutOf(after.file, after.htmlWidth ?? beforeWidth, after.github?.screen ?? null)])
   return compareVersions({ kind: 'html', layout: prev }, { kind: 'html', layout: next }, notices)
 }

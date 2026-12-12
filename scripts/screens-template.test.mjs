@@ -311,7 +311,7 @@ describe('本物の React Router の履歴', () => {
 })
 
 describe('枠の中の差し替え', () => {
-  function frame(protocol, start) {
+  function frame(protocol, start, extra = {}) {
     const popped = []
     const denied = () => {
       throw new Error('SecurityError')
@@ -322,6 +322,7 @@ describe('枠の中の差し替え', () => {
         return this === window
       },
     }
+    Object.assign(window, extra)
     Object.defineProperty(window, 'localStorage', { configurable: true, get: denied })
     Object.defineProperty(window, 'sessionStorage', { configurable: true, get: denied })
     const document = {}
@@ -365,6 +366,48 @@ describe('枠の中の差し替え', () => {
     assert.deepEqual(popped, [{ idx: 0 }])
     // window の関数は、本物の window で呼ぶ
     assert.equal(view.addEventListener(), true)
+  })
+
+  it('アプリの中の URL の path が変わったら、枠の外へ知らせる。? と # だけの違いは、知らせない', () => {
+    const told = []
+    const { document } = frame('blob:', '/', { parent: { postMessage: (message, target) => told.push([message, target]) }, name: '' })
+    const history = document.defaultView.history
+    history.pushState(null, '', '/cart?id=1')
+    history.pushState(null, '', '/cart?id=2#top')
+    history.replaceState(null, '', '/cart')
+    history.pushState(null, '', '/pay')
+    history.go(-1)
+    history.go(-1)
+    history.go(-1)
+    assert.deepEqual(
+      told.map(([message]) => JSON.parse(JSON.stringify(message))),
+      [
+        { kind: 'pre-11:html-frame', screen: '/cart' },
+        { kind: 'pre-11:html-frame', screen: '/pay' },
+        { kind: 'pre-11:html-frame', screen: '/cart' },
+        { kind: 'pre-11:html-frame', screen: '/' },
+      ],
+    )
+    assert.equal(
+      told.every(([, target]) => target === '*'),
+      true,
+    )
+  })
+
+  it('枠の名前が「pre-11:screen:/cart」の時は、その path からアプリを開く。知らせは、そこから先の path の変わりだけ', () => {
+    const told = []
+    const { document } = frame('blob:', '/', { parent: { postMessage: (message) => told.push(message) }, name: 'pre-11:screen:/cart\npre-11:hash:#top' })
+    const view = document.defaultView
+    assert.equal(view.location.pathname, '/cart')
+    view.history.pushState(null, '', '/cart/item')
+    assert.deepEqual(JSON.parse(JSON.stringify(told)), [{ kind: 'pre-11:html-frame', screen: '/cart/item' }])
+  })
+
+  it('外へ知らせられない時（親が自分自身、postMessage が無い）は、知らせずに、そのまま動く', () => {
+    const { window, document } = frame('blob:', '/', {})
+    assert.equal(window.parent, undefined)
+    document.defaultView.history.pushState(null, '', '/cart')
+    assert.equal(document.defaultView.location.pathname, '/cart')
   })
 
   it('触れない覚え書きと cookie は、メモリの中の物にする。START_URL が空なら、URL は差し替えない', () => {

@@ -13,6 +13,8 @@ type Props = {
   src: string
   kind: 'image' | 'html'
   htmlWidth?: HtmlWidth
+  /** 移った先の画面のタブの版の、アプリを開く path（決まり「移った先の画面」） */
+  screen?: string | null
   /** true の時は、HTML の中身を送れる */
   touchable?: boolean
   children?: ReactNode
@@ -24,7 +26,7 @@ type Props = {
 
 const noop = () => {}
 
-export default function SolveScreen({ side, caption, src, kind, htmlWidth, touchable = false, children, overlay, onShown = noop }: Props) {
+export default function SolveScreen({ side, caption, src, kind, htmlWidth, screen: start = null, touchable = false, children, overlay, onShown = noop }: Props) {
   const width = kind === 'html' ? (htmlWidth ?? 'phone') : undefined
   const layer = (
     <div className={styles.layer} data-part={`solve-layer-${side}`}>
@@ -34,7 +36,7 @@ export default function SolveScreen({ side, caption, src, kind, htmlWidth, touch
   const screen = (
     <div className={styles.screen} data-kind={kind} style={width ? { maxWidth: HTML_SIZES[width].width } : undefined}>
       {src && width && (
-        <VersionHtml key={src} src={src} width={width} title={`${caption}の画面`} touchable={touchable} resetKey={0} onLoad={onShown}>
+        <VersionHtml key={src} src={src} width={width} title={`${caption}の画面`} touchable={touchable} resetKey={0} onLoad={onShown} screen={start}>
           {layer}
         </VersionHtml>
       )}

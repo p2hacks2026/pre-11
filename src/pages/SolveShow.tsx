@@ -35,12 +35,12 @@ export default function SolveShow({ done, onClose }: { done: Solved; onClose: ()
         解決した!!!
       </h2>
       <div className={styles.stage}>
-        <SolveScreen side="before" caption="前" src={done.before.fileUrl} kind={done.before.kind === 'html' ? 'html' : 'image'} htmlWidth={done.before.htmlWidth} />
+        <SolveScreen side="before" caption="前" src={done.before.fileUrl} kind={done.before.kind === 'html' ? 'html' : 'image'} htmlWidth={done.before.htmlWidth} screen={done.before.github?.screen} />
         <div className={styles.shine} data-part="solve-shine">
           <span className={styles.rays} aria-hidden="true" />
           <Bulb lit size={96} />
         </div>
-        <SolveScreen side="after" caption="修正後" src={url} kind={done.after.kind} htmlWidth={done.after.htmlWidth} />
+        <SolveScreen side="after" caption="修正後" src={url} kind={done.after.kind} htmlWidth={done.after.htmlWidth} screen={done.after.github?.screen} />
       </div>
       <button ref={button} type="button" className={styles.close} data-part="solve-show-close" onClick={onClose}>
         とじる

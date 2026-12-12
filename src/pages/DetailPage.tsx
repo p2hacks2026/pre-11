@@ -98,6 +98,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                   src={views.before.version.fileUrl}
                   kind={views.before.version.kind === 'html' ? 'html' : 'image'}
                   htmlWidth={views.before.version.htmlWidth}
+                  screen={views.before.version.github?.screen}
                   touchable
                 >
                   <span className={styles.bulb} style={{ left: `${views.before.point[0]}%`, top: `${views.before.point[1]}%` }} data-part="detail-bulb">
@@ -112,6 +113,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                   src={views.after.fileUrl}
                   kind={views.after.kind === 'html' ? 'html' : 'image'}
                   htmlWidth={views.after.htmlWidth}
+                  screen={views.after.github?.screen}
                   touchable
                 />
               )}
