@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { type Notice, addBang, placeAnswer } from '../api/places.ts'
 import { readName } from '../name.ts'
+import { playSound } from '../sound.ts'
 import { beforeBang, beforeReply, remember, talkMessages } from './card-talk.ts'
 
 // カードの「たしかに」「返信」「ほか N 件の返信を表示」の様子。カードごとに持つ（気づきの番号で分ける）。
@@ -43,6 +44,7 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
       // 同じ名前で、別の所から先に押していた時（返事の again: true）も、数が増えないだけで、文は出さない
       const { again: _again, ...updated } = await addBang(placeId, notice.number, step.name)
       setUpdates((now) => remember(now, updated))
+      playSound('bang')
     } catch (error) {
       failed(notice.number, error, talkMessages.bangFailed)
     } finally {

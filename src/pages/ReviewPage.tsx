@@ -22,6 +22,8 @@ import CardTools from './CardTools.tsx'
 import { ConsultButton, ConsultPanel, useConsult } from './CardConsult.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import SolveCheer from './SolveCheer.tsx'
+import SoundToggle from './SoundToggle.tsx'
+import { playSound } from '../sound.ts'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
 import { type MoveReport, moveTarget } from './link-move.ts'
@@ -474,6 +476,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     try {
       const notice = await placeNotice(place.id, step.notice, step.name, latest?.number)
       placedAt.current.set(notice.number, Date.now())
+      playSound('put')
       setAdded((list) => addNotice(list, notice))
       setAdding(false)
       setDraft(null)
@@ -506,6 +509,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   function arrived() {
     const numbers = delivering?.map((bulb) => bulb.number) ?? []
     setLanded(numbers)
+    playSound('solved')
     setCheer((now) => ({ id: (now?.id ?? 0) + 1, numbers }))
   }
   function startSolve(number: number) {
@@ -864,6 +868,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                 画面が新しくなりました
               </button>
             )}
+            {/* 決まり「効果音」。音の入・切 */}
+            <SoundToggle className={styles.barButton} />
             <div className={styles.barLinks}>
               <Link to={`${placePath}/history`} className={styles.barButton} data-part="history">
                 変更の履歴

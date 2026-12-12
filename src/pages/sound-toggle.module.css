@@ -1,0 +1,7 @@
+/* 入の時は、明かりの色（レビューの場の変数 --light、--ink）で、押している印にする */
+.toggle[aria-pressed='true'] {
+  border-color: var(--light);
+  background: var(--light);
+  color: var(--ink);
+  font-weight: 600;
+}
