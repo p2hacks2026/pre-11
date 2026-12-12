@@ -102,23 +102,26 @@ describe('カードの見え方', () => {
     </StaticRouter>,
   ).replaceAll('<!-- -->', '')
 
-  it('ボタンは 2 段。上は「たしかに」と数、「返信」と返信の数、「描く」、「相談」。下は「取り組む」、「解決」、「取り下げる」。置いたばかりの「たしかに」は 0', () => {
+  it('ボタンは 2 段の帯。上は「たしかに」と数、「返信」と返信の数、「描く」、「ひろげる」。下は「取り組む」、「相談」、「解決」、「取り下げる」。しまってある（hidden）。置いたばかりの「たしかに」は 0', () => {
     const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
     const top = /data-part="card-tools-top"[^>]*>([\s\S]*?)<div class="[^"]*" data-part="card-tools-bottom"/.exec(tools)?.[1] ?? ''
     const bottom = /data-part="card-tools-bottom"[^>]*>([\s\S]*)$/.exec(tools)?.[1] ?? ''
-    expect(top.replace(/<[^>]*>/g, '')).toBe('たしかに 0返信 2描く相談')
-    expect(bottom.replace(/<[^>]*>/g, '')).toBe('取り組む解決取り下げる')
+    expect(top.replace(/<[^>]*>/g, '')).toBe('たしかに0へんしん2かくひろげる')
+    expect(bottom.replace(/<[^>]*>/g, '')).toBe('とりくむそうだんかいけつとりさげる')
+    expect(tools).toMatch(/data-part="card-tools-bottom" hidden=""/)
   })
 
-  it('どのボタンにも、文字の前に小さな絵（SVG）が付く。絵は読み上げに出ない（aria-hidden）。ボタンの文字は変わらない', () => {
+  it('読み上げの名前は、今までどおり（絵とひらがなは aria-hidden）。「ひろげる」は、下の段が出ているかも伝える', () => {
     const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
     const buttons = tools.match(/<button[\s\S]*?<\/button>/g) ?? []
-    expect(buttons).toHaveLength(7)
+    expect(buttons.map((one) => /aria-label="([^"]*)"/.exec(one)?.[1])).toEqual(['たしかに 0', '返信 2', '描く', 'ひろげる', '取り組む', '相談', '解決', '取り下げる'])
     for (const one of buttons) {
-      expect(one).toMatch(/^<button[^>]*><svg(?=[^>]*aria-hidden="true")(?=[^>]*width="16")(?=[^>]*height="16")/)
-      expect(one).toContain('stroke="currentColor"')
+      expect(one).toMatch(/<span class="[^"]*" aria-hidden="true">[^<]+<\/span><span class="[^"]*" aria-hidden="true">/)
     }
-    expect(buttons.map((one) => /data-icon="(\w+)"/.exec(one)?.[1])).toEqual(['bang', 'reply', 'draw', 'consult', 'work', 'solve', 'withdraw'])
+    const more = buttons.find((one) => one.includes('data-part="card-more"')) ?? ''
+    expect(more).toContain('aria-expanded="false"')
+    expect(more).toContain('data-icon="more"')
+    expect(buttons.map((one) => /data-icon="([\w-]+)"/.exec(one)?.[1])).toEqual(['bulb-off', 'reply', 'draw', 'more', 'work', 'consult', 'bulb-on', 'withdraw'])
   })
 
   it('「たしかに」の数は、押した人の数（/api/ の数から、置いた人の分を引く）', () => {
@@ -133,11 +136,12 @@ describe('カードの見え方', () => {
     expect(shown(3)).toMatch(/data-part="card-bang-count">2</)
   })
 
-  it('ボタンの並びに「ひろげる」「とじる」が無い。返信が2つなので、カードの中に「ほか 1 件の返信を表示」が出る', () => {
+  it('帯の「ひろげる」は、下の段を出すだけ（返信の全部は出さない）。返信が2つなので、カードの中に「ほか 1 件の返信を表示」が別に出る', () => {
     const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
-    expect(tools).not.toContain('ひろげる')
+    expect(tools).toContain('data-part="card-more"')
     expect(tools).not.toContain('とじる')
     expect(tools).not.toContain('card-open')
+    expect(html).not.toContain('data-part="card-expanded"')
     expect(html).toMatch(/<button type="button"[^>]*data-part="card-open" aria-expanded="false"[^>]*>ほか 1 件の返信を表示</)
   })
 
@@ -152,7 +156,7 @@ describe('カードの見え方', () => {
     expect(page).not.toContain('data-part="card-open"')
   })
 
-  it('「取り下げる」は、ひろげていなくても、ボタンの並びの終わり（「解決」の後ろ）に出る。確かめは、押すまで出ない', () => {
+  it('「取り下げる」は、下の段の終わり（「解決」の後ろ）に出る。確かめは、押すまで出ない', () => {
     const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
     expect(tools).toMatch(/data-part="card-solve"[\s\S]*data-part="card-withdraw"/)
     expect(html).not.toContain('data-part="card-expanded"')

@@ -13,7 +13,7 @@
   z-index: 20;
   overflow: auto;
   display: flex;
-  font-family: system-ui, sans-serif;
+  font-family: "Kiwi Maru", system-ui, sans-serif;
 }
 
 .backdrop *,

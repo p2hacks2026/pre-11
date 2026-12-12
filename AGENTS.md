@@ -53,6 +53,7 @@
 <!-- 当日: 使う技術と、フォルダの役割を書く -->
 - 技術: Vite＋TypeScript＋React（画面）、React Router（行き先）、Cloudflare Workers＋D1＋R2（置き場所とデータ）。電球とミニメモの絵は、SVG で描く
 - `src/`: 画面。`src/pages/` に、画面ごとのファイル。行き先は `src/App.tsx`
+- 書体: Kiwi Maru（SIL Open Font License 1.1）の Regular と Medium（太字）を、woff2 にして `src/fonts/` に置く（字は絞らない。`OFL.txt` も同じ所）。`@font-face` は `src/fonts/fonts.css` に1回だけ書き、`src/main.tsx` が、`VITE_SCREENS` でない時だけ読む（HTML 1枚の組み立てには入れない）。`font-family` の先頭は `"Kiwi Maru"`。外のサイトからは読まない。版の画面（枠の中の HTML）にはかけない
 - `src/kurame-rig/`: くらめちゃんの動く立ち絵（決まり「案内役」）。`kurame.js` は利用者が用意した試作で、素の JavaScript（lint の外。通信・保存・`eval` が無い事は `scripts/kurame-rig.test.mjs` が確かめる。pre-11 の側で足した所は、オプション `pad`・`input`・`track`・`reach` と、見えない間の pointermove を捨てる事、最初の描画が失敗した時の後始末だけ）。`load.ts` が、ブラウザの中でだけ、後から（`import()`）`kurame.js` と `design/guide-rig.webp` を読む（別のかたまりになり、はじめの画面の読み込みには入らない）。部品は `src/KurameRig.tsx`（止まった立ち絵の `<img>` をいつも置き、描けたら見えなくして、上に canvas を重ねる。動きを減らす設定の時と、動かせない端末では、止まった絵のまま）で、`src/Stage.tsx` と `src/pages/HelpPage.tsx` が使う（`src/pages/Kurame.tsx` の端の顔とは別の物）。`VITE_SCREENS`（HTML 1枚）では読まない（`scripts/live-self.test.mjs` が確かめる）
 - `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
 - `migrations/`: D1 の表

@@ -1,0 +1,17 @@
+/* 書体 Kiwi Maru（SIL Open Font License 1.1。OFL.txt）。この道具の画面にだけかける（版の画面の中の HTML にはかけない）。
+   外のサイトからは読まない。HTML 1枚の組み立て（VITE_SCREENS）には入れない（src/main.tsx） */
+@font-face {
+  font-family: 'Kiwi Maru';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./KiwiMaru-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Kiwi Maru';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./KiwiMaru-Medium.woff2') format('woff2');
+}

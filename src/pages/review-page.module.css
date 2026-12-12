@@ -19,7 +19,7 @@
   box-sizing: border-box;
   /* 地は、夜空（src/night-sky.css）を透かして見せる。夜の色の1色に、星だけが乗る */
   background: transparent;
-  font-family: system-ui, sans-serif;
+  font-family: "Kiwi Maru", system-ui, sans-serif;
   color: var(--paper);
 }
 
@@ -479,6 +479,8 @@
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  /* 外側は、紙の色の細い線でふちどる（夜の地の上で、主の色の帯の輪郭が分かるように） */
+  border: 2px solid var(--paper);
   /* 送った時に、下に浮いている「気づきを追加」（92px 四方。下から 14px）と顔（高さ 81px）に隠れないように、下を空ける。幅が広い時は、浮いている物がカードの列に重ならないので、元の 16px */
   scroll-margin: 16px 16px 128px;
 }
@@ -550,6 +552,7 @@
 /* カードのボタンが並ぶ所（主の色）。2 段に分ける（段の並び方は、card-tools.module.css） */
 .cardTools {
   min-height: 12px;
+  overflow: hidden;
   background: var(--main);
   color: #fff;
 }
@@ -562,26 +565,6 @@
 /* ミニメモは、カードのボタンの下 */
 .cardMemo {
   padding-top: 8px;
-}
-
-/* 「解決」。折り返す時は、ほかのボタンの続きに並ぶ */
-.solveButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 8px 0;
-  padding: 4px 16px;
-  border: 1.5px solid #fff;
-  border-radius: var(--round-pill);
-  background: transparent;
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.85rem;
-}
-
-.solveButton:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* 置く途中のカード */

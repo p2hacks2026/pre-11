@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import face from '../../design/guide-face.png'
 import type { Idea } from '../../shared/suggestions.ts'
 import { consultNotice } from '../api/suggestions.ts'
+import CardButton from './CardButton.tsx'
 import CardIcon from './CardIcons.tsx'
 import CopyButton from './CopyButton.tsx'
 import { ideasText } from './copy-text.ts'
 import styles from './card-consult.module.css'
-import talkStyles from './card-talk.module.css'
 
 // 決まり「くらめちゃんに相談」。開いたカードの「相談」を押すと、カードの中に相談の欄が開く。
 // 「この気づきの直し方を聞く」を押した時だけ、その気づき1つの直し方の案を聞く。案は、この部品の持ち主（useConsult）の中だけに持ち、
@@ -72,10 +72,7 @@ export function useConsult(placeId: string | undefined, openCards: ReadonlySet<n
 /** カードのボタンの並びの「相談」 */
 export function ConsultButton({ expanded, disabled, onClick }: { expanded: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" className={talkStyles.tool} data-part="card-consult" aria-expanded={expanded} disabled={disabled} onClick={onClick}>
-      <CardIcon name="consult" />
-      相談
-    </button>
+    <CardButton part="card-consult" name="相談" kana="そうだん" picture={<CardIcon name="consult" />} aria-expanded={expanded} disabled={disabled} onClick={onClick} />
   )
 }
 
