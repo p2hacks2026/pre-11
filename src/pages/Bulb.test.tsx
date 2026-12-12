@@ -62,6 +62,7 @@ describe('レビューの場の電球', () => {
 
   it('「気づきを追加」ボタンの電球も、絵', () => {
     const button = /<button\b[^>]*data-part="add-notice"[\s\S]*?<\/button>/.exec(html)?.[0] ?? ''
-    expect(pictureSrc(button)).toHaveLength(1)
+    expect(button).toContain('add-notice.png')
+    expect(button).toContain('alt="気づきを追加"')
   })
 })
