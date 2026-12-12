@@ -8,3 +8,11 @@ export type SuggestionsData = { suggestions: Suggestion[] }
 
 /** 提案の数の上限 */
 export const MAX_SUGGESTIONS = 3
+
+// 決まり「クラメちゃんに相談」。カードから、気づき1つの直し方の案を聞く。
+
+/** 直し方の案1つ（題と、2〜3文） */
+export type Idea = { title: string; body: string }
+
+/** POST /api/places/:placeId/notices/:number/consult の返事 */
+export type ConsultData = { ideas: Idea[] }
