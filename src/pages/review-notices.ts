@@ -15,3 +15,18 @@ export function addNotice(notices: Notice[], notice: Notice): Notice[] {
   if (notices.some((one) => one.number === notice.number)) return notices
   return [...notices, notice].sort((a, b) => a.number - b.number)
 }
+
+/**
+ * この画面で置いた気づき（added）のうち、まだ出してよい物（決まり「取り下げる」）。
+ * 読み直した場（read）に無い物は、場を読み直し始めた時刻（readAt）より前に置いた物なら、ほかの人が取り下げた物なので、出さない（番号は使い回さないので、そう分かる）。
+ * 読み直し始めた後に置いた物は、次の読み直しまで出す。読み直していない時（readAt が null）は、全部出す
+ */
+export function stillThere(added: Notice[], read: Notice[], placedAt: ReadonlyMap<number, number>, readAt: number | null): Notice[] {
+  if (readAt === null) return added
+  return added.filter((one) => read.some((other) => other.number === one.number) || (placedAt.get(one.number) ?? Infinity) >= readAt)
+}
+
+/** この画面で取り下げた気づき（gone）を除く */
+export function withoutGone(notices: Notice[], gone: ReadonlySet<number>): Notice[] {
+  return gone.size === 0 ? notices : notices.filter((one) => !gone.has(one.number))
+}

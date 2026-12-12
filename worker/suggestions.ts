@@ -78,7 +78,7 @@ export async function readMaterial(env: Env, placeId: string): Promise<Material 
     screen = { kind: 'html', width: layout.width, parts: layout.parts.slice(0, MAX_SENT_PARTS).map((part) => partRatio(part, layout)) }
   }
 
-  const words = await env.DB.prepare('SELECT number, word FROM notices WHERE place_id = ? AND lit = 0').bind(placeId).all<{ number: number; word: string }>()
+  const words = await env.DB.prepare('SELECT number, word FROM notices WHERE place_id = ? AND lit = 0 AND withdrawn_by IS NULL').bind(placeId).all<{ number: number; word: string }>()
   const answers = await env.DB.prepare('SELECT notice_number, word FROM answers WHERE place_id = ? ORDER BY notice_number, number')
     .bind(placeId)
     .all<{ notice_number: number; word: string }>()

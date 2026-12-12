@@ -111,3 +111,51 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* ひろげたカードの下の方の「取り下げる」（決まり「取り下げる」）。ふだんは目立たない、薄い枠のボタン */
+.withdraw {
+  padding: 0 16px 8px;
+}
+
+.withdrawButton {
+  padding: 4px 12px;
+  border: 1.5px solid #888;
+  border-radius: var(--round-pill);
+  background: transparent;
+  color: #555;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.withdrawButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 確かめの文と、「取り下げる」「やめる」。押すと元に戻せないので、「取り下げる」は赤の枠で目立たせる */
+.confirm {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 8px;
+}
+
+.withdrawYes {
+  padding: 4px 12px;
+  border: 1.5px solid #c62828;
+  border-radius: var(--round-pill);
+  background: #c62828;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.withdrawYes:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

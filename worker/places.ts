@@ -550,8 +550,8 @@ export async function countPlaces(request: Request, env: Env): Promise<Response>
   if (placeIds.length === 0) return Response.json({ places: [] })
   const rows = await env.DB.prepare(
     `SELECT p.id,
-       (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.${UNRESOLVED_NOTICE_SQL}) AS open,
-       (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND NOT n.${UNRESOLVED_NOTICE_SQL}) AS lit
+       (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.withdrawn_by IS NULL AND n.${UNRESOLVED_NOTICE_SQL}) AS open,
+       (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.withdrawn_by IS NULL AND NOT n.${UNRESOLVED_NOTICE_SQL}) AS lit
      FROM places p WHERE p.id IN (${placeIds.map(() => '?').join(', ')})`,
   )
     .bind(...placeIds)
@@ -571,7 +571,7 @@ export const UNRESOLVED_NOTICE_SQL = 'lit = 0'
  */
 async function listTabs(root: string, env: Env): Promise<{ placeId: string; fileName: string; open: number }[]> {
   const rows = await env.DB.prepare(
-    `SELECT p.id, v.file_name, (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.${UNRESOLVED_NOTICE_SQL}) AS open
+    `SELECT p.id, v.file_name, (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.withdrawn_by IS NULL AND n.${UNRESOLVED_NOTICE_SQL}) AS open
      FROM places p JOIN versions v ON v.place_id = p.id AND v.number = 1
      WHERE p.id = ?1 OR p.group_id = ?1
      ORDER BY p.created_at, p.rowid`,

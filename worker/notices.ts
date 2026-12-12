@@ -138,7 +138,7 @@ const toData = (row: NoticeRow, answers: AnswerData[] = [], followed: Appearance
 
 /** 気づきを1つ、足された「!」の数と、答えと一緒に読む。無い時は null */
 async function readNotice(placeId: string, noticeNumber: number, env: Env): Promise<NoticeData | null> {
-  const row = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? AND number = ?`)
+  const row = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? AND number = ? AND withdrawn_by IS NULL`)
     .bind(placeId, noticeNumber)
     .first<NoticeRow>()
   if (!row) return null
@@ -220,7 +220,7 @@ export async function placeNotice(placeId: string, request: Request, env: Env): 
 
 /** 場の、全部の気づきを、番号の順に読む */
 export async function listNotices(placeId: string, env: Env): Promise<NoticeData[]> {
-  const rows = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? ORDER BY number`)
+  const rows = await env.DB.prepare(`SELECT ${NOTICE_COLUMNS_WITH_BANGS} FROM notices WHERE place_id = ? AND withdrawn_by IS NULL ORDER BY number`)
     .bind(placeId)
     .all<NoticeRow>()
   // 答えは、場の全部を1回で読んで、気づきごとに分ける
@@ -247,10 +247,10 @@ export async function listNotices(placeId: string, env: Env): Promise<NoticeData
 }
 
 /**
- * 場の気づきの今の様子（数・番号・「直す!」。列 lit が「直す!」）を1つの文字にする式。版を足す時に、付いてくる気づきを決めてから表に入れるまでに、
+ * 場の気づきの今の様子（数・番号・「直す!」（列 lit）・取り下げたか）を1つの文字にする式。版を足す時に、付いてくる気づきを決めてから表に入れるまでに、
  * ほかの人が気づきを置いたり、「直す!」を変えたりしていないかを確かめるために使う（変わっていたら、決め直す）
  */
-export const NOTICE_STATE_SQL = `SELECT COUNT(*) || ':' || COALESCE(group_concat(number || '=' || lit), '') FROM (SELECT number, lit FROM notices WHERE place_id = ? ORDER BY number)`
+export const NOTICE_STATE_SQL = `SELECT COUNT(*) || ':' || COALESCE(group_concat(number || '=' || lit || withdrawn), '') FROM (SELECT number, lit, CASE WHEN withdrawn_by IS NULL THEN '' ELSE 'w' END AS withdrawn FROM notices WHERE place_id = ? ORDER BY number)`
 
 /** 解決していない気づき1つの、いちばん新しい版の上での姿。shown は、置いた版 → その版 の動かし方。lines は、その版の上の線 */
 export type OpenNotice = { number: number; shown: Move; lines: Line[]; anchor: Part | null | undefined }
@@ -266,7 +266,7 @@ export async function openNoticesOn(env: Env, placeId: string, version: number, 
     `SELECT n.number, n.lines, n.version_number, v.version_number AS shown_on, v.sx, v.sy, v.tx, v.ty, v.anchor FROM notices n
        LEFT JOIN notice_versions v ON v.place_id = n.place_id AND v.notice_number = n.number
          AND v.version_number = (SELECT MAX(version_number) FROM notice_versions WHERE place_id = n.place_id AND notice_number = n.number)
-     WHERE n.place_id = ? AND n.lit = 0 AND n.number NOT IN (SELECT value FROM json_each(?))
+     WHERE n.place_id = ? AND n.lit = 0 AND n.withdrawn_by IS NULL AND n.number NOT IN (SELECT value FROM json_each(?))
      ORDER BY n.number`,
   )
     .bind(placeId, JSON.stringify(solving))
@@ -321,17 +321,23 @@ export async function followStatements(
 export function solveStatement(env: Env, placeId: string, numbers: number[], version: number, by: string, fileKey: string): D1PreparedStatement {
   return env.DB.prepare(
     `UPDATE notices SET lit = 1, solved_version = ?, solved_by = ?
-     WHERE place_id = ? AND number IN (SELECT value FROM json_each(?))
+     WHERE place_id = ? AND withdrawn_by IS NULL AND number IN (SELECT value FROM json_each(?))
        AND EXISTS (SELECT 1 FROM versions WHERE place_id = ? AND number = ? AND file_key = ?)`,
   ).bind(version, by, placeId, JSON.stringify(numbers), placeId, version, fileKey)
 }
 
 /** numbers の気づきが、全部、この場にあって、解決していないか。無い番号がある時は 'unknown'、解決した物がある時は 'solved' */
 export async function checkSolvable(env: Env, placeId: string, numbers: number[]): Promise<'ok' | 'unknown' | 'solved'> {
-  const rows = await env.DB.prepare('SELECT lit FROM notices WHERE place_id = ? AND number IN (SELECT value FROM json_each(?))')
+  const rows = await env.DB.prepare('SELECT lit FROM notices WHERE place_id = ? AND withdrawn_by IS NULL AND number IN (SELECT value FROM json_each(?))')
     .bind(placeId, JSON.stringify(numbers))
     .all<{ lit: number }>()
-  if (rows.results.length !== numbers.length) return 'unknown'
+  if (rows.results.length !== numbers.length) {
+    // 選んでいる間に、ほかの人が取り下げた気づきがある時は、見ていた画面が古いので、解決した時と同じに、読み直しを促す
+    const withdrawn = await env.DB.prepare('SELECT COUNT(*) AS count FROM notices WHERE place_id = ? AND withdrawn_by IS NOT NULL AND number IN (SELECT value FROM json_each(?))')
+      .bind(placeId, JSON.stringify(numbers))
+      .first<{ count: number }>()
+    return (withdrawn?.count ?? 0) > 0 ? 'solved' : 'unknown'
+  }
   return rows.results.some((row) => row.lit === 1) ? 'solved' : 'ok'
 }
 
@@ -374,7 +380,7 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   if (!checked.ok) return refuse(400, checked.error)
 
   const now = new Date().toISOString()
-  const found = await env.DB.prepare('SELECT number FROM notices WHERE place_id = ? AND number = ?').bind(placeId, noticeNumber).first()
+  const found = await env.DB.prepare('SELECT number FROM notices WHERE place_id = ? AND number = ? AND withdrawn_by IS NULL').bind(placeId, noticeNumber).first()
   if (!found) return refuse(404, 'not_found')
 
   // 番号は、表に書く時に決める（同時に置かれても、同じ番号にならないように、1つの文で書く）。
@@ -385,12 +391,16 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
        (SELECT COALESCE(MAX(number), 0) + 1 FROM answers WHERE place_id = ? AND notice_number = ?),
        COALESCE((SELECT MAX(version_number) FROM notice_versions WHERE place_id = ? AND notice_number = ?), notices.version_number),
        '[]', ?, ?, ?
-     FROM notices WHERE place_id = ? AND number = ? AND lit = 0
+     FROM notices WHERE place_id = ? AND number = ? AND lit = 0 AND withdrawn_by IS NULL
      RETURNING number`,
   )
     .bind(placeId, noticeNumber, placeId, noticeNumber, checked.answer.word, now, createdBy, placeId, noticeNumber)
     .first<{ number: number }>()
-  if (!row) return refuse(409, 'solved')
+  if (!row) {
+    // 押している間に、取り下げられた時は、解決ではなく、無い気づき
+    const now = await readNotice(placeId, noticeNumber, env)
+    return now ? refuse(409, 'solved') : refuse(404, 'not_found')
+  }
   // 変更の履歴に「返信を置いた」を残す（決まり「変更の履歴」）
   await recordHistory(env, placeId, { kind: 'answer_placed', notice: noticeNumber, at: now, by: createdBy })
   await notifyDiscord(env, request, placeId, { kind: 'answer_placed', by: createdBy, notice: noticeNumber })
@@ -416,7 +426,7 @@ export async function addBang(placeId: string, noticeNumber: number, request: Re
   const now = new Date().toISOString()
   const added = await env.DB.prepare(
     `INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at)
-     SELECT place_id, number, ?, ? FROM notices WHERE place_id = ? AND number = ? AND lit = 0
+     SELECT place_id, number, ?, ? FROM notices WHERE place_id = ? AND number = ? AND lit = 0 AND withdrawn_by IS NULL
      RETURNING name`,
   )
     .bind(name, now, placeId, noticeNumber)
@@ -465,13 +475,18 @@ export async function addMemo(placeId: string, noticeNumber: number, request: Re
   const now = new Date().toISOString()
   const updated = await env.DB.prepare(
     `UPDATE notices SET sketch = CASE WHEN json_array_length(sketch) = 0 THEN ?1 ELSE substr(sketch, 1, length(sketch) - 1) || ',' || substr(?1, 2) END
-     WHERE place_id = ?2 AND number = ?3 AND lit = 0 AND json_array_length(sketch) + ?4 <= ?5 AND length(lines) + length(word) + length(sketch) + length(?1) <= ?6
+     WHERE place_id = ?2 AND number = ?3 AND lit = 0 AND withdrawn_by IS NULL AND json_array_length(sketch) + ?4 <= ?5 AND length(lines) + length(word) + length(sketch) + length(?1) <= ?6
      RETURNING number`,
   )
     .bind(added, placeId, noticeNumber, checked.lines.length, MEMO_MAX_LINES, MEMO_MAX_BYTES)
     .first<{ number: number }>()
   // 解決した気づきには、足せない（古い画面から押した時。「たしかに」と返信と同じ）
-  if (!updated) return refuse(409, (await readNotice(placeId, noticeNumber, env))?.fixed ? 'solved' : 'memo_full')
+  if (!updated) {
+    const now = await readNotice(placeId, noticeNumber, env)
+    // 足している間に、取り下げられた時は、無い気づき
+    if (!now) return refuse(404, 'not_found')
+    return refuse(409, now.fixed ? 'solved' : 'memo_full')
+  }
   // 変更の履歴に「ミニメモに描いた」を残す（決まり「変更の履歴」。知らせは出さない）
   await recordHistory(env, placeId, { kind: 'memo_drawn', notice: noticeNumber, at: now, by: name })
   const notice = await readNotice(placeId, noticeNumber, env)
@@ -512,7 +527,7 @@ export async function setWorking(placeId: string, noticeNumber: number, request:
 
   // 札が無い時だけ付け、札がある時だけ外す（同時に押されても、先に押した人の札になる）。
   // 変更の履歴の「取り組み始めた」「取り組みをやめた」は、札と一緒に入れる（片方だけが残らないように。知らせは出さない）
-  const condition = working ? 'lit = 0 AND working_by IS NULL' : 'lit = 0 AND working_by IS NOT NULL'
+  const condition = working ? 'lit = 0 AND withdrawn_by IS NULL AND working_by IS NULL' : 'lit = 0 AND withdrawn_by IS NULL AND working_by IS NOT NULL'
   const results = await env.DB.batch([
     historyStatementIfNotice(env, placeId, { kind: working ? 'work_started' : 'work_stopped', notice: noticeNumber, at: new Date().toISOString(), by: name }, condition),
     working
@@ -525,4 +540,29 @@ export async function setWorking(placeId: string, noticeNumber: number, request:
   // 解決した気づきの札は、変えられない（古い画面から押した時。「たしかに」と返信と同じ）
   if (!changed && notice.fixed) return refuse(409, 'solved')
   return Response.json(notice)
+}
+
+/**
+ * 気づきを取り下げる（決まり「取り下げる」）。POST /api/places/:placeId/notices/:number/withdraw
+ * 本文は要らない。X-Name は、取り下げる人の名前（encodeURIComponent した物）。その場を開ける人なら、誰でも取り下げられる（置いた人だけ、にはしない）。
+ * 取り下げた気づきは、場を読む受け口・数・新しい版・「AI に渡す」の部品・クラメちゃんの提案から外れる（表の行は残し、列 withdrawn_by に名前を入れる。
+ * 番号は、次に置く気づきに使い回さない）。取り下げを元に戻す受け口は無い。
+ * 解決した気づきは、取り下げられず、409 と solved。無い気づき（と、取り下げた気づき）は、404 と not_found。
+ * 変更の履歴に「取り下げた」を、取り下げと一緒に残す。Discord には知らせない。取り下げた気づきの番号 { number } が返る
+ */
+export async function withdrawNotice(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+  const name = readHeader(request, 'X-Name')
+  if (!name) return refuse(400, 'no_name')
+  if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
+
+  // 解決していない、取り下げていない気づきだけを取り下げる（同時に押されても、1回だけ。履歴は、取り下げと一緒に入れる）
+  const condition = 'lit = 0 AND withdrawn_by IS NULL'
+  const results = await env.DB.batch([
+    historyStatementIfNotice(env, placeId, { kind: 'notice_withdrawn', notice: noticeNumber, at: new Date().toISOString(), by: name }, condition),
+    env.DB.prepare(`UPDATE notices SET withdrawn_by = ? WHERE place_id = ? AND number = ? AND ${condition}`).bind(name, placeId, noticeNumber),
+  ])
+  if (results[1].meta.changes > 0) return Response.json({ number: noticeNumber })
+  // 取り下げられなかった理由。解決した気づきは solved、無い気づきと、もう取り下げた気づきは not_found
+  const row = await env.DB.prepare('SELECT lit FROM notices WHERE place_id = ? AND number = ? AND withdrawn_by IS NULL').bind(placeId, noticeNumber).first<{ lit: number }>()
+  return row?.lit === 1 ? refuse(409, 'solved') : refuse(404, 'not_found')
 }
