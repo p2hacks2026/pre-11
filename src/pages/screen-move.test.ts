@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PlaceTab } from '../api/places.ts'
 import { isScreenPath } from '../../shared/github.ts'
 import { frameName, readScreenReport } from './html-frame.ts'
-import { screenMessages, screenTarget } from './screen-move.ts'
+import { addTarget, screenMessages, screenTarget } from './screen-move.ts'
 
 // 決まり「移った先の画面」（画面の側）。移った時に、どのタブへ替えるか（替えない時は、触った状態にする）。
 
@@ -98,4 +98,10 @@ describe('枠とのやり取り', () => {
     expect(frameName(null, '#top')).toBe('pre-11:hash:#top')
     expect(frameName('/cart', '#top')).toBe('pre-11:screen:/cart\npre-11:hash:#top')
   })
+})
+
+it('Web アプリの表示を保ち、path が届いた場合は専用タブを優先する', () => {
+  expect(addTarget(null, true)).toEqual({ kind: 'current' })
+  expect(addTarget('/cart', true)).toEqual({ kind: 'tab', path: '/cart' })
+  expect(addTarget(null, false)).toEqual({ kind: 'initial' })
 })

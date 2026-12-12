@@ -35,7 +35,7 @@ import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbLine, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice, stillThere, withoutGone } from './review-notices.ts'
-import { screenMessages, screenTarget } from './screen-move.ts'
+import { addTarget, screenMessages, screenTarget } from './screen-move.ts'
 import { type ImageSize, keptScroll, screenStyleOf } from './roomy-screen.ts'
 import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
@@ -259,6 +259,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // HTML を最初の状態に戻す（読み直す）。送った位置は、そのまま残る（決まり「触る」）
   const [resetKey, setResetKey] = useState(0)
   // 触った状態（決まり「触った後」）。HTML の中を押した版のファイル。画面が別の版に差し替わると終わる（タブを替えた時は、この部品ごと作り直す）
+  const [hereNotices, setHereNotices] = useState<number[]>([])
   const [touchedFile, setTouchedFile] = useState<string | null>(null)
   const htmlTouched = touchedFile !== null && touchedFile === latest?.fileUrl
   // Web のアプリの中で、別の画面へ移った時の、移った先の path（決まり「移った先の画面」）。触った状態の間だけ
@@ -302,7 +303,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     // 置く状態で、もう一度押すと、やめる
     if (adding) return stopAdding()
     // Web のアプリの中で、別の画面へ移った後は、その画面のタブを作って、そこで置く状態になる（決まり「移った先の画面」）
-    if (moved) return void makeScreenTab(moved)
+    const target = addTarget(moved, latest.github?.webApp === true)
+    if (target.kind === 'tab') return void makeScreenTab(target.path)
     setAdding(true)
     setDraft(null)
     // 置く電球を見せるため、電球は出る状態に戻る
@@ -313,7 +315,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setHot(null)
     setMessage('')
     setMoveNote(null)
-    if (htmlWidth) backToFirstScreen()
+    if (htmlWidth && target.kind === 'initial') backToFirstScreen()
   }
   // 提案の「電球にする」。吹き出しが引っ込み、「気づきを追加」を押した時と同じ、置く所を選ぶ形になる
   function placeSuggestion(word: string) {
@@ -356,13 +358,21 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   function backToFirstScreen() {
     setMovedScreen(null)
     setTabMessage('')
+    setHereNotices([])
     setTouchedFile(null)
     setResetKey((key) => key + 1)
     setReadySrc('')
   }
   // HTML の中を押した時。電球は最初の画面に付いているので、カードを全部しまい、電球と線を出さない
   function touchHtml() {
-    if (adding || htmlTouched || !latest) return
+    if (adding || !latest) return
+    if (htmlTouched) {
+      if (hereNotices.length) {
+        setHereNotices([])
+        closeAll()
+      }
+      return
+    }
     setMovedScreen(null)
     setTouchedFile(latest.fileUrl)
     closeAll()
@@ -375,6 +385,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     if (place.tabs?.find((tab) => tab.placeId === placeId)?.app && !latest?.github?.webApp) return
     const target = screenTarget(path, place.tabs ?? [], placeId)
     if (target.do === 'switch') return navigate(reviewPath(target.placeId))
+    if (target.do !== 'ignore') setHereNotices([])
     if (target.do === 'stay') return setMovedScreen(null)
     if (target.do === 'moved') {
       touchHtml()
@@ -491,6 +502,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setMessage('')
     try {
       const notice = await placeNotice(place.id, step.notice, step.name, latest?.number)
+      if (htmlTouched) setHereNotices((ids) => [...ids, notice.number])
       placedAt.current.set(notice.number, Date.now())
       playSound('put')
       setAdded((list) => addNotice(list, notice))
@@ -797,8 +809,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   const touchedNote = (
     <>
-      <span data-part={moved ? 'moved-note' : 'touched-note'}>{moved ? screenMessages.moved(moved) : '画面を触りました。電球は、最初の画面に付いています'}</span>
-      <button type="button" data-part="reset-screen" onClick={backToFirstScreen}>
+      <span data-part={moved ? 'moved-note' : 'touched-note'}>{moved ? screenMessages.moved(moved) : latest?.github?.webApp ? 'この表示のまま追加できます。気づきは今のタブに保存され、再読み込み時は表示が戻ります' : '画面を触りました。電球は、最初の画面に付いています'}</span>
+      <button type="button" data-part="reset-screen" disabled={adding} onClick={backToFirstScreen}>
         最初の画面に戻す
       </button>
     </>
@@ -807,7 +819,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 画面の上の電球。HTML の版では、中身と一緒に動く層に置く（決まり「電球と画面の位置」）
   const overlay = (
     <>
-      {showBulbs && !htmlTouched && bulbs.map(({ notice, point: [x, y] }) => (
+      {showBulbs && bulbs.filter(({ notice }) => !htmlTouched || hereNotices.includes(notice.number)).map(({ notice, point: [x, y] }) => (
         <button
           key={notice.number}
           type="button"
@@ -932,7 +944,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         )}
 
         {/* カードをまとめて開く・しまう（決まり「気づきのカード」）。解決していない気づきが無い時は、出さない */}
-        {bulbs.length === 0 && moved && (
+        {bulbs.length === 0 && (moved || (htmlTouched && latest?.github?.webApp)) && (
           <div className={styles.cardSwitch} data-part="card-switch">
             {touchedNote}
           </div>
@@ -981,6 +993,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                   onLoad={() => {
                     setReadySrc(latest.fileUrl)
                     // 枠が読み直されると、アプリは最初の画面に戻っている
+                    setHereNotices([])
                     setMovedScreen(null)
                   }}
                   layerRef={layer}

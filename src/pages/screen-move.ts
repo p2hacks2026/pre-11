@@ -38,3 +38,9 @@ export const screenMessages = {
   making: 'この画面のタブを作っています…',
   failed: 'この画面のタブを作れませんでした。もう一度「気づきを追加」を押してください',
 }
+
+/** path の通知がなくても、Web アプリ内の表示が切り替わることがある。 */
+export function addTarget(moved: string | null, webApp: boolean) {
+  if (moved) return { kind: 'tab', path: moved } as const
+  return { kind: webApp ? 'current' : 'initial' } as const
+}
