@@ -850,6 +850,9 @@
     width: min(100%, var(--screen-width, 560px), 100cqh * var(--screen-ratio, 1000));
   }
 }
+@media (min-width: 900px) {
+  .page { --guide-width: min(880px, max(50vw, min(58vw, 640px))); }
+}
 @media (width < 720px) {
   .page:has([data-part="kurame-bubble"]) .work {
     flex: 1 0 26dvh;

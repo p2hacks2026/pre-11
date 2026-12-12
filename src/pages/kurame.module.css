@@ -67,6 +67,16 @@
   background: radial-gradient(ellipse, #282c4af2 12%, #282c4ab0 46%, transparent 72%);
 }
 
+/* 以前の立ち絵の上端から、追加ボタンのすぐ上までを使う。 */
+@media (min-width: 900px) {
+  .scene .portrait {
+    --available: calc(100dvh - var(--bottom) - 12px);
+    --previous: min(16vw, 280px, var(--available) * 848 / 1200);
+    width: min(100% - 320px, (var(--previous) + var(--available) * 848 / 1200) / 2);
+    align-self: flex-end;
+  }
+}
+
 .bubble {
   position: relative;
   display: flex;
@@ -273,8 +283,8 @@
   .head { position: sticky; top: 0; background: #efe9dc; }
 }
 @media (720px <= width < 900px) {
-  .scene { flex-direction: column-reverse; justify-content: center; }
-  .scene .portrait { width: min(16dvh, 180px); }
+   .scene { flex-direction: column; gap: 8px; }
+  .scene .portrait { width: min(22dvh, 220px); align-self: flex-end; }
   .bubble::after { display: none; }
 }
 
