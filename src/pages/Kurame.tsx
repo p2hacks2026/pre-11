@@ -36,7 +36,7 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
         onClose()
       }}
     >
-      <header className={styles.head}>
+      <header className={styles.head} data-thinking={talk.kind === 'thinking'}>
         <img src={face} alt="" />
         <h2>クラメちゃんの提案</h2>
         <button type="button" className={styles.close} data-part="kurame-close" onClick={onClose}>
@@ -45,7 +45,17 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
       </header>
 
       <div className={styles.body} aria-live="polite">
-        {talk.kind === 'thinking' && <p data-part="kurame-thinking">クラメちゃんが考えています…</p>}
+        {talk.kind === 'thinking' && (
+          <p data-part="kurame-thinking">
+            クラメちゃんが考えています
+            <span className={styles.dots} aria-hidden="true">
+              <span>.</span>
+              <span>.</span>
+              <span>.</span>
+            </span>
+            <span className={styles.srOnly}>…</span>
+          </p>
+        )}
         {talk.kind === 'error' && <p data-part="kurame-error">{talk.message}</p>}
         {talk.kind === 'done' && (
           <ol className={styles.list}>

@@ -64,6 +64,25 @@
   aspect-ratio: 848 / 1200;
 }
 
+/* ごく小さく、ゆっくり伸び縮みする（足元を軸に。transform だけ。動きを減らす設定の時は、出さない。決まり「案内役」） */
+@media (prefers-reduced-motion: no-preference) {
+  .guide img {
+    transform-origin: 50% 100%;
+    animation: breathe 4s ease-in-out infinite;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  50% {
+    transform: scaleY(1.018) translateY(-1px);
+  }
+}
+
 .bubble {
   padding: 8px 16px;
   border: 1px solid rgb(52 56 87 / 25%);

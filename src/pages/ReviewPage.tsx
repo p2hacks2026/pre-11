@@ -12,7 +12,7 @@ import Kurame from './Kurame.tsx'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
-import { reducedMotion } from './motion.ts'
+import { carryBounce, reducedMotion } from './motion.ts'
 import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
 import CardTools from './CardTools.tsx'
@@ -312,9 +312,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const animation = element.animate([{ transform: at(carry.from) }, { transform: at(to) }], { duration: CARRY_MS, easing: 'ease-in-out', fill: 'forwards' })
     let live = true
     animation.finished.then(() => live && done()).catch(() => {})
+    // 弾みながら進み、着く所で沈んで戻る（中の絵だけ。決まり「案内役」）
+    const bounce = carryBounce(element.querySelector('img'), CARRY_MS)
     return () => {
       live = false
       animation.cancel()
+      bounce?.cancel()
     }
   }, [carry])
   // カードが出たら、一言の欄へ（運んでいる間は、運び先がずれないように、送らない）

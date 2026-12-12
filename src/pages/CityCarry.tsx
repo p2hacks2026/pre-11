@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import carryOn from '../../design/guide-carry-on.png'
 import Bulb from './Bulb.tsx'
-import { reducedMotion } from './motion.ts'
+import { carryBounce, reducedMotion } from './motion.ts'
 import styles from './night-city.module.css'
 
 // 解決した後、案内役が、解決した電球を集めて、夜の街へ運ぶ（決まり「解決した後」「案内役」）。着いたら onDone（窓が灯る）。
@@ -76,6 +76,8 @@ export default function CityCarry({ bulbs, onDone }: { bulbs: CarriedBulb[]; onD
           ),
         ]
       }),
+      // 弾みながら進み、着く所で沈んで戻る（中の絵だけ。決まり「案内役」）
+      ...[carryBounce(guideElement.querySelector('img'), CARRY_MS)].flatMap((one) => (one ? [one] : [])),
     ]
     let live = true
     Promise.all(animations.map((animation) => animation.finished))

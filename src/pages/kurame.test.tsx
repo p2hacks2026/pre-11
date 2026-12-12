@@ -43,7 +43,11 @@ describe('顔と吹き出し', () => {
 
   it('考えている間は、その文が出て、もう一度は押せない', () => {
     const html = bubble({ kind: 'thinking' })
-    expect(html).toContain('クラメちゃんが考えています…')
+    // 文は変えない（後ろの点は、3 つの点が順に弾む形で出し、読み上げには「…」が残る）
+    const sentence = html.match(/data-part="kurame-thinking">(.*?)<\/p>/)?.[1].replace(/<[^>]*>/g, '')
+    expect(sentence).toBe('クラメちゃんが考えています...…')
+    expect(html.match(/<span class="[^"]*dots[^"]*"[^>]*>(<span>\.<\/span>){3}<\/span>/)).not.toBeNull()
+    expect(html).toContain('data-thinking="true"')
     expect(html).toMatch(/data-part="kurame-ask"[^>]*aria-disabled="true"/)
   })
 

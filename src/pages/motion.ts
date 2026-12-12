@@ -4,3 +4,28 @@
 export function reducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 }
+
+/** 運ぶ絵の、弾みと沈み（決まり「案内役」。中の絵だけを動かす。外の移動とぶつけない）。
+ * 弾みながら進み（上へ 10px ほどを 3 回と、小さい 1 回。体を少し前に傾ける）、着く所（最後の 1/4）で、体が沈んで戻る。
+ * 長さは、外の移動と同じ（運ぶ速さと、運び終わる時は、そのまま）。動かせない環境（animate が無い）と、動きを減らす設定の時は、何もしない */
+export function carryBounce(element: Element | null | undefined, duration: number): Animation | null {
+  if (!element || typeof element.animate !== 'function' || reducedMotion()) return null
+  const hop = (y: number, tilt: number) => `translateY(${y}px) rotate(${tilt}deg)`
+  return element.animate(
+    [
+      { offset: 0, transform: hop(0, 0) },
+      { offset: 0.1, transform: hop(-10, -5) },
+      { offset: 0.2, transform: hop(0, -5) },
+      { offset: 0.3, transform: hop(-10, -5) },
+      { offset: 0.4, transform: hop(0, -5) },
+      { offset: 0.5, transform: hop(-9, -5) },
+      { offset: 0.6, transform: hop(0, -5) },
+      { offset: 0.68, transform: hop(-6, -3) },
+      { offset: 0.76, transform: 'translateY(0) rotate(0deg) scale(1)' },
+      { offset: 0.84, transform: 'scale(1.13, 0.86)' },
+      { offset: 0.92, transform: 'scale(0.95, 1.07)' },
+      { offset: 1, transform: 'scale(1)' },
+    ],
+    { duration, easing: 'ease-in-out' },
+  )
+}
