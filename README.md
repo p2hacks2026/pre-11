@@ -283,6 +283,20 @@ Figma のようなデザインの道具には、絵の上に書き込む仕組�
 - **API**: 29 本。行き先・成功と断る時の理由の語は [AGENTS.md](AGENTS.md) の §6
 - **更新**: レビューの場は 15 秒ごとに読み直す（画面が隠れている間は読まない）。書きかけの一言やミニメモは消えない
 
+### 仕組み（アーキテクチャ）
+動いているときの構成です。Kotlin は端末の中で HTML 1 つにまとめてから送ります。Claude API はクラメちゃんを押した時だけ呼びます。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/readme-architecture-dark.png">
+  <img src="design/readme-architecture.png" alt="動いているときの構成図。作る人・見る人の PC・タブレット・スマホのブラウザ（端末の中）で、React 19 の画面が、選んだファイルを「画面の前処理」に渡し、Kotlin を HTML 1つにまとめ、HTML の部品の地図を測る。ファイルと部品の地図を Cloudflare Workers（API 29 本）に送る。Workers は、場と気づきを Cloudflare D1 に、版のファイルを Cloudflare R2 に非公開で置き、画面とは場と気づきを1分ごとにやりとりする。GitHub のリポジトリのファイルは Workers が読み、Web のアプリは組み立て用の GitHub Actions で組み立てる。知らせは Workers が Discord の Webhook に渡す。クラメちゃんを押した時だけ、Workers が Claude API に画面と気づきを送り、提案と相談の答えを受け取る。「AI に渡す」で書き出した気づきと部品は、人が AI に貼る" width="100%">
+</picture>
+
+- **データ**（D1）: 場・版・気づき・「たしかに」・返信・変更の履歴など。画面のファイルは R2 に非公開で置く
+- **API**: 29 本。行き先と、断る時の理由の語は [AGENTS.md](AGENTS.md) の §6
+- **更新**: レビューの場は 15 秒ごとに読み直す。画面が隠れている間は読まない。書きかけの一言やミニメモは消えない
+
+<sub>図とスクショは 12-12 の昼（仕様書の 19 版）の時点の物です。図の中の数と「かく」「1分ごと」は、その時の物で、今の数と言葉は本文のとおりです。図は HTML で描いて Chrome で画像にしました。ロゴは各社の商標です。</sub>
+
 ### 利用したプログラミング言語
 - TypeScript
 - JavaScript（Kotlin を動かす仕組み）
