@@ -1,0 +1,121 @@
+/* はじめの画面の左側に出る、選んだ場の箱（決まり「前に入った場」）。紙の色の、角の大きい箱 */
+.box {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  margin-top: 16px;
+  padding: 16px 22px 20px;
+  border-radius: var(--round-large);
+  background: #efe9dc;
+  color: #282c4a;
+}
+
+/* 名前は、切らずに全部。長い時は折り返す。「×」と重ならないように、右を空ける */
+.box:focus {
+  outline: none;
+}
+
+.title {
+  margin: 2px 40px 10px 0;
+  font-size: 1.1rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.counts {
+  margin: 0 0 14px;
+  font-size: 0.95rem;
+  line-height: 1.9;
+  text-align: center;
+}
+
+.counts dt,
+.counts dd {
+  display: inline;
+  margin: 0;
+}
+
+.counts dd {
+  font-weight: 600;
+}
+
+.failed {
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ボタンの既定に負けないように、.box を付ける。縦も横も 44px 以上 */
+.box .enter,
+.box .remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: var(--round-pill);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.box .enter {
+  border: 0;
+  background: #3866d4;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.box .remove {
+  border: 1.5px solid #282c4a;
+  background: transparent;
+  color: #282c4a;
+}
+
+.box .close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #3866d4;
+  font: inherit;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.box .close::before {
+  content: '';
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #3866d4;
+  border-radius: 50%;
+}
+
+.box .enter:hover,
+.box .enter:focus-visible,
+.box .remove:hover,
+.box .remove:focus-visible,
+.box .close:focus-visible {
+  outline: 2px solid #282c4a;
+  outline-offset: 2px;
+}
