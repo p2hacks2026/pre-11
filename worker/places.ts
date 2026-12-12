@@ -6,7 +6,7 @@ import { isDiscordWebhook } from '../shared/discord.ts'
 import { isScreenPath } from '../shared/github.ts'
 import { normalizePassword } from '../shared/password.ts'
 import { notifyDiscord } from './discord.ts'
-import { checkSource, matchSource, namedSource } from './github-files.ts'
+import { blobShaOfStream, checkSource, matchSource, namedSource } from './github-files.ts'
 import { MAX_NAME_LENGTH, readHeader, refuse, withLength } from './requests.ts'
 import { type VersionSource, checkBuild } from './builds.ts'
 
@@ -176,10 +176,15 @@ async function putUpload(env: Env, key: string, upload: Upload): Promise<Respons
 }
 
 /** 版の表の列（場の番号と版の番号の後ろ）。versionValues と同じ順 */
-const VERSION_COLUMNS = 'kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout, github_repo, github_branch, github_path, github_sha, github_commit, github_screen'
+const VERSION_COLUMNS = 'kind, content_type, file_key, file_name, size, created_at, created_by, html_width, layout, github_repo, github_branch, github_path, github_sha, github_commit, github_screen, screen_origin'
+/** VERSION_COLUMNS の分だけの ? */
+const VERSION_MARKS = VERSION_COLUMNS.split(',').map(() => '?').join(', ')
+
+/** GitHub の出どころが無い、移った先の画面のタブの版の、画面の path と、元のタブ（最初の画面のタブ）の場の番号（決まり「移った先の画面」） */
+type ScreenTab = { screen: string; origin: string }
 
 /** 版の表に入れる値（場の番号と版の番号の後ろ）。source は、GitHub から取り込んだ版の出どころ（端末のファイルは null） */
-function versionValues(upload: Upload, key: string, now: string, layout: Layout | null, source: VersionSource | null = null) {
+function versionValues(upload: Upload, key: string, now: string, layout: Layout | null, source: VersionSource | null = null, screenTab: ScreenTab | null = null) {
   return [
     upload.isHtml ? 'html' : 'image',
     upload.contentType,
@@ -195,7 +200,8 @@ function versionValues(upload: Upload, key: string, now: string, layout: Layout 
     source?.path ?? null,
     source?.sha ?? null,
     source?.commit ?? null,
-    source?.screen ?? null,
+    source?.screen ?? screenTab?.screen ?? null,
+    screenTab?.origin ?? null,
   ] as const
 }
 
@@ -248,6 +254,45 @@ async function checkScreenSource(request: Request, env: Env, upload: Upload, fro
 }
 
 /**
+ * GitHub の出どころが無い、移った先の画面のタブを作る時の確かめ（決まり「移った先の画面」の、Kotlin の版と、ふつうの HTML の版。X-Screen がある時）。
+ * X-Screen は画面の path、X-From-Place は元のタブの場、X-Base-Version は元のタブが見せていた版（無い時は、いちばん新しい版）、X-File-Name は同じ path。
+ * 元の版が HTML で、Web のアプリの版（github_commit がある）でなく、送られたファイルが HTML で、大きさが同じ時だけ、認める（それ以外は 400 と bad_source。
+ * Web のアプリの版は、X-Github-Screen の道だけ）。元の版には GitHub の側の印が残っていないので、中身が同じかは、R2 の元のファイルから印を測って、
+ * 送られた中身を R2 へ流しながら測る印と比べる（matchSource。違う時は 400 と bad_build）。
+ * origin は、元のタブ（最初の画面のタブ）の場の番号。元のタブが移った先のタブの時は、そのタブの元のタブを入れる
+ */
+async function checkScreenTab(request: Request, env: Env, upload: Upload, from: FromPlace | null): Promise<{ screenTab: ScreenTab; sha: string } | Response> {
+  const screen = readHeader(request, 'X-Screen')
+  // GitHub の出どころ（Web のアプリの道）とは、一緒に送れない
+  const withGithub = ['X-Github-Repo', 'X-Github-Branch', 'X-Github-Path', 'X-Github-Screen', 'X-Github-Build'].some((name) => request.headers.get(name) !== null)
+  if (withGithub || !isScreenPath(screen) || !from || upload.contentType !== HTML_TYPE || upload.fileName !== screen) return refuse(400, 'bad_source')
+  const baseHeader = request.headers.get('X-Base-Version')
+  if (baseHeader !== null && !/^[1-9][0-9]{0,8}$/.test(baseHeader)) return refuse(400, 'bad_source')
+  const base = await env.DB.prepare(
+    `SELECT content_type, file_key, size, github_commit FROM versions WHERE place_id = ?1 ${baseHeader === null ? '' : 'AND number = ?2'} ORDER BY number DESC LIMIT 1`,
+  )
+    .bind(...(baseHeader === null ? [from.id] : [from.id, Number(baseHeader)]))
+    .first<{ content_type: string; file_key: string; size: number; github_commit: string | null }>()
+  if (!base || base.content_type !== HTML_TYPE || base.github_commit || base.size !== upload.size) return refuse(400, 'bad_source')
+  // Web のアプリのタブ（1つ目の版に github_commit がある）は、X-Github-Screen の道だけ。端末の HTML を足した後でも、出どころ無しの道では作れない
+  const first = await env.DB.prepare('SELECT screen_origin, github_commit FROM versions WHERE place_id = ? AND number = 1').bind(from.id).first<{ screen_origin: string | null; github_commit: string | null }>()
+  if (first?.github_commit) return refuse(400, 'bad_source')
+  const file = await env.FILES.get(base.file_key)
+  if (!file) return refuse(400, 'bad_source')
+  const sha = await blobShaOfStream(file.body, base.size, 40)
+  return { screenTab: { screen, origin: first?.screen_origin ?? from.id }, sha }
+}
+
+/**
+ * 移った先の画面のタブ（GitHub の出どころ無し）に、HTML の版を足す時に、引き継ぐ物（画像の版は、引き継がない）。
+ * タブの1つ目の版が持つ物から引き継ぐ。Web のアプリの、移った先のタブ（screen_origin が無い）は、対象外
+ */
+async function screenTabOf(env: Env, placeId: string): Promise<ScreenTab | null> {
+  const first = await env.DB.prepare('SELECT github_screen, screen_origin FROM versions WHERE place_id = ? AND number = 1').bind(placeId).first<{ github_screen: string | null; screen_origin: string | null }>()
+  return first?.github_screen && first.screen_origin ? { screen: first.github_screen, origin: first.screen_origin } : null
+}
+
+/**
  * 場を作る。POST /api/places（送り方は readUpload）。
  * X-From-Place（「＋」から作る時の、元の場の番号）を入れると、元の場とつながり、元の場の Discord の知らせ先を使う（X-Discord-Webhook は使わない）
  */
@@ -264,8 +309,13 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   // GitHub から取り込んだ時は、出どころを確かめる（決まり「ファイルを選ぶ」）。端末のファイルの時は null。
   // 移った先の画面のタブ（X-Github-Screen）は、組み立てを頼まずに、元のタブの版と同じ HTML で作る（決まり「移った先の画面」）
   const named = namedSource(request)
-  const source =
-    named?.screen === undefined
+  // GitHub の出どころが無い、移った先の画面のタブ（X-Screen）は、元のタブの版と同じ HTML で作る（決まり「移った先の画面」）
+  const checkedScreen = request.headers.get('X-Screen') === null ? null : await checkScreenTab(request, env, upload, from)
+  if (checkedScreen instanceof Response) return checkedScreen
+  const screenTab = checkedScreen?.screenTab ?? null
+  const source = checkedScreen
+    ? null
+    : named?.screen === undefined
       ? await checkNamedSource(request, env, upload)
       : request.headers.get('X-Github-Build') === null
         ? await checkScreenSource(request, env, upload, from)
@@ -275,7 +325,11 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
   const layout = await takeLayout(upload)
   if (layout instanceof Response) return layout
   // 中身が GitHub の側のファイルと同じかは、R2 へ流しながら測る
-  const matching = source ? matchSource(upload, source, withLength) : null
+  const matching = checkedScreen
+    ? matchSource(upload, { repo: '', branch: '', path: '', sha: checkedScreen.sha, bundled: false }, withLength)
+    : source
+      ? matchSource(upload, source, withLength)
+      : null
 
   const placeId = newPlaceId()
   const key = fileKey(placeId, 1)
@@ -283,7 +337,13 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
 
   const refused = await putUpload(env, key, upload)
   if (refused) return refused
-  if (source && matching) {
+  if (checkedScreen && matching) {
+    // 元の版と中身が違う時は、置いた物を片付けて断る
+    if ((await matching) === null) {
+      await env.FILES.delete(key)
+      return refuse(400, 'bad_build')
+    }
+  } else if (source && matching) {
     const sha = await matching
     if (sha === null) {
       // Kotlin は比べる相手が無いので、null は、測れなかった時だけ
@@ -308,10 +368,7 @@ export async function createPlace(request: Request, env: Env): Promise<Response>
         discord || null,
         from ? (from.group_id ?? from.id) : null,
       ),
-      env.DB.prepare(`INSERT INTO versions (place_id, number, ${VERSION_COLUMNS}) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
-        placeId,
-        ...versionValues(upload, key, now, layout, source),
-      ),
+      env.DB.prepare(`INSERT INTO versions (place_id, number, ${VERSION_COLUMNS}) VALUES (?, 1, ${VERSION_MARKS})`).bind(placeId, ...versionValues(upload, key, now, layout, source, screenTab)),
       // 変更の履歴に「場を作った」を残す（決まり「変更の履歴」）
       historyStatement(env, placeId, { kind: 'place_created', version: 1, at: now, by: upload.createdBy }),
     ])
@@ -395,6 +452,8 @@ export async function addVersion(placeId: string, request: Request, env: Env, de
   if (source instanceof Response) return source
   const layout = await takeLayout(upload)
   if (layout instanceof Response) return layout
+  // GitHub の出どころが無い、移った先の画面のタブは、HTML の版の時だけ、画面の path と元のタブを引き継ぐ（画像は引き継がない）
+  const screenTab = source === null && upload.isHtml ? await screenTabOf(env, placeId) : null
   // ファイルを置く前に、解決にできるかを確かめる（できない時に、大きいファイルを置いて片付ける事にならないように）
   const newest = await env.DB.prepare('SELECT MAX(number) AS number FROM versions WHERE place_id = ?').bind(placeId).first<{ number: number }>()
   const early = await refuseSolve(env, placeId, solve, newest?.number ?? 0)
@@ -447,8 +506,8 @@ export async function addVersion(placeId: string, request: Request, env: Env, de
         const [inserted] = await env.DB.batch([
           env.DB.prepare(
             `INSERT INTO versions (place_id, number, ${VERSION_COLUMNS})
-             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (${NOTICE_STATE_SQL}) = ?`,
-          ).bind(placeId, next, ...versionValues(upload, key, now, layout, source), placeId, state?.state ?? ''),
+             SELECT ?, ?, ${VERSION_MARKS} WHERE (${NOTICE_STATE_SQL}) = ?`,
+          ).bind(placeId, next, ...versionValues(upload, key, now, layout, source, screenTab), placeId, state?.state ?? ''),
           ...follows,
           solveStatement(env, placeId, solve.numbers, next, upload.createdBy, key),
           // 変更の履歴（決まり「変更の履歴」）。「直した画面を足した」か「最新を取り込んだ」と、気づきごとの「解決した」
@@ -494,6 +553,7 @@ type VersionRow = {
   github_path: string | null
   github_commit: string | null
   github_screen: string | null
+  screen_origin: string | null
 }
 
 /** 場を読む。GET /api/places/:placeId */
@@ -537,7 +597,7 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
   if (!place) return refuse(404, 'not_found')
 
   const versions = await env.DB.prepare(
-    'SELECT number, kind, file_name, created_at, created_by, html_width, github_repo, github_branch, github_path, github_commit, github_screen FROM versions WHERE place_id = ? ORDER BY number',
+    'SELECT number, kind, file_name, created_at, created_by, html_width, github_repo, github_branch, github_path, github_commit, github_screen, screen_origin FROM versions WHERE place_id = ? ORDER BY number',
   )
     .bind(placeId)
     .all<VersionRow>()
@@ -563,6 +623,8 @@ export async function getPlace(placeId: string, env: Env): Promise<Response> {
       ...(version.github_repo && version.github_branch && version.github_path
         ? { github: { repo: version.github_repo, branch: version.github_branch, path: version.github_path, ...(version.github_commit ? { webApp: true } : {}), ...(version.github_screen ? { screen: version.github_screen } : {}) } }
         : {}),
+      // GitHub の出どころが無い、移った先の画面のタブの版だけに付く、画面の path（決まり「移った先の画面」）
+      ...(!version.github_repo && version.github_screen ? { screen: version.github_screen } : {}),
     })),
     notices,
     // つながった場ごとのタブ（決まり「タブ」）。作った順。「＋」を使っていない場では、その場の1つだけ
@@ -606,9 +668,9 @@ export const UNRESOLVED_NOTICE_SQL = 'lit = 0'
  * つながった場の、タブの並び（決まり「タブ」）。root は、つながりの最初の場。どの場から読んでも、同じ並び（作った順）。
  * 名前は、その場の1つ目の版のファイルの名前。open は、解決していない気づきの数
  */
-async function listTabs(root: string, env: Env): Promise<{ placeId: string; fileName: string; open: number; app?: { repo: string; branch: string; path: string }; screen?: string }[]> {
+async function listTabs(root: string, env: Env): Promise<{ placeId: string; fileName: string; open: number; app?: { repo: string; branch: string; path: string }; screen?: string; screenOf?: string }[]> {
   const rows = await env.DB.prepare(
-    `SELECT p.id, v.file_name, v.github_repo, v.github_branch, v.github_path, v.github_commit, v.github_screen, (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.withdrawn_by IS NULL AND n.${UNRESOLVED_NOTICE_SQL}) AS open
+    `SELECT p.id, v.file_name, v.github_repo, v.github_branch, v.github_path, v.github_commit, v.github_screen, v.screen_origin, (SELECT COUNT(*) FROM notices n WHERE n.place_id = p.id AND n.withdrawn_by IS NULL AND n.${UNRESOLVED_NOTICE_SQL}) AS open
      FROM places p JOIN versions v ON v.place_id = p.id AND v.number = 1
      WHERE p.id = ?1 OR p.group_id = ?1
      ORDER BY p.created_at, p.rowid`,
@@ -623,6 +685,7 @@ async function listTabs(root: string, env: Env): Promise<{ placeId: string; file
       github_path: string | null
       github_commit: string | null
       github_screen: string | null
+      screen_origin: string | null
     }>()
   return rows.results.map((row) => ({
     placeId: row.id,
@@ -631,6 +694,8 @@ async function listTabs(root: string, env: Env): Promise<{ placeId: string; file
     // Web のアプリの版のタブだけに付く。app は同じアプリ（リポジトリ・ブランチ・フォルダ）の見分け、screen は移った先の画面の path（決まり「移った先の画面」）
     ...(row.github_commit && row.github_repo && row.github_branch && row.github_path ? { app: { repo: row.github_repo, branch: row.github_branch, path: row.github_path } } : {}),
     ...(row.github_screen ? { screen: row.github_screen } : {}),
+    // GitHub の出どころが無い、移った先の画面のタブだけ。元のタブ（最初の画面のタブ）の場の番号。同じアプリの見分け（Kotlin の版と、ふつうの HTML の版）
+    ...(row.screen_origin ? { screenOf: row.screen_origin } : {}),
   }))
 }
 

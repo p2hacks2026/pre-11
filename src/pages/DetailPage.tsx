@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
-import type { Place } from '../api/places.ts'
+import { type Place, screenOfVersion } from '../api/places.ts'
 import Bulb from './Bulb.tsx'
 import type { DetailContext } from './detail-context.ts'
 import styles from './detail-page.module.css'
@@ -98,7 +98,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                   src={views.before.version.fileUrl}
                   kind={views.before.version.kind === 'html' ? 'html' : 'image'}
                   htmlWidth={views.before.version.htmlWidth}
-                  screen={views.before.version.github?.screen}
+                  screen={screenOfVersion(views.before.version)}
                   touchable
                 >
                   <span className={styles.bulb} style={{ left: `${views.before.point[0]}%`, top: `${views.before.point[1]}%` }} data-part="detail-bulb">
@@ -113,7 +113,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                   src={views.after.fileUrl}
                   kind={views.after.kind === 'html' ? 'html' : 'image'}
                   htmlWidth={views.after.htmlWidth}
-                  screen={views.after.github?.screen}
+                  screen={screenOfVersion(views.after)}
                   touchable
                 />
               )}

@@ -28,6 +28,8 @@ export type AfterScreen = {
   github: GithubSource | null
   /** Web のアプリを組み立てた時の、頼んだ番号（版を足す時に添える） */
   build?: string
+  /** 端末の HTML を足す時の、引き継ぐ画面の path（GitHub の出どころが無い、移った先のタブの時。画面の側で、版を測る・見せる時に使う。Worker も、タブから同じに引き継ぐ） */
+  screen?: string
 }
 
 /** 比べる物。before は前の画面（いちばん新しい版）。bulbs は、解決していない気づきと、前の画面の上の所（割合） */

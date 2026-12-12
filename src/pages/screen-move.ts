@@ -5,7 +5,7 @@ import type { PlaceTab } from '../api/places.ts'
 
 /** 移った先で、すること */
 export type ScreenTarget =
-  /** 何もしない（Web のアプリの版でない時） */
+  /** 何もしない（場がタブに無い時） */
   | { do: 'ignore' }
   /** 今のタブのまま（出ている画面と同じ path の時。移った状態を終える） */
   | { do: 'stay' }
@@ -18,12 +18,15 @@ const sameApp = (a: NonNullable<PlaceTab['app']>, b: NonNullable<PlaceTab['app']
 
 /**
  * path へ移った時に、すること。tabs は、つながった場のタブ（作った順）。currentPlaceId は、今見ている場。
- * 同じアプリ（同じリポジトリ、ブランチ、フォルダ）のタブに、同じ path のタブがあれば、そこへ替える。同じ path のタブが2つある時は、作った順で先の方
+ * 同じアプリ（Web のアプリの版は、同じリポジトリ、ブランチ、フォルダ。それ以外は、同じ元のタブ）のタブに、同じ path のタブがあれば、そこへ替える。同じ path のタブが2つある時は、作った順で先の方
  */
 export function screenTarget(path: string, tabs: readonly PlaceTab[], currentPlaceId: string): ScreenTarget {
   const here = tabs.find((tab) => tab.placeId === currentPlaceId)
-  if (!here?.app) return { do: 'ignore' }
-  const target = tabs.find((tab) => tab.app && sameApp(tab.app, here.app!) && (tab.screen ?? '/') === path)
+  if (!here) return { do: 'ignore' }
+  // Web のアプリの版は、同じアプリ（リポジトリ・ブランチ・フォルダ）で見分ける。Kotlin の版と、ふつうの HTML の版（GitHub の出どころが無いタブ）は、
+  // 元のタブ（最初の画面のタブ。元のタブ自身は自分の場、移った先のタブは screenOf）で見分ける
+  const origin = here.screenOf ?? here.placeId
+  const target = tabs.find((tab) => (here.app ? tab.app && sameApp(tab.app, here.app) : !tab.app && (tab.screenOf ?? tab.placeId) === origin) && (tab.screen ?? '/') === path)
   // 今のタブの画面と同じ path の時も、同じ path のタブが先にあれば、そこへ替わる（今のタブが先なら、そのまま）
   if (!target) return { do: 'moved' }
   return target.placeId === currentPlaceId ? { do: 'stay' } : { do: 'switch', placeId: target.placeId }

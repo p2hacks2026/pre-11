@@ -197,6 +197,32 @@ try {
       await same(placeId, 1, file)
     })
   }
+  // GitHub の出どころが無い、移った先の画面のタブ（決まり「移った先の画面」の Kotlin の版と、ふつうの HTML の版）。元の版の印を R2 から測って比べる
+  for (const [label, size] of [['小さい', 0], ['8MB', 8_000_000]]) {
+    await check(`移った先の画面のタブ（GitHub の出どころ無し、${label}）: 同じ HTML だけで作れ、違う中身は bad_build。解決で版を足すと path を引き継ぐ`, async () => {
+      const file = html('screen', size || undefined)
+      const origin = await create(file, { map: true })
+      const headers = { 'X-Screen': encodeURIComponent('/cart'), 'X-From-Place': origin, 'X-File-Name': encodeURIComponent('/cart') }
+      const swapped = new Uint8Array(file)
+      swapped[swapped.length - 1] ^= 1
+      expect(await send('/api/places', swapped, { map: true, headers }), 400, 'bad_build')
+      const { placeId } = expect(await send('/api/places', file, { map: true, headers }), 201)
+      await same(placeId, 1, file)
+      const read = await (await fetch(`${base}/api/places/${placeId}`, { signal: AbortSignal.timeout(30_000) })).json()
+      const tab = read.tabs.find((one) => one.placeId === placeId)
+      if (tab?.screen !== '/cart' || tab?.screenOf !== origin || read.versions[0].screen !== '/cart') throw new Error(`タブか版に path が付いていない: ${JSON.stringify([tab, read.versions[0]])}`)
+      const solve = await withNotice(placeId)
+      const added = await fetch(`${base}/api/places/${placeId}/versions`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(30_000),
+        headers: { 'Content-Type': 'text/html', 'X-File-Name': 'index.html', 'X-Name': 'check', 'X-Html-Width': 'phone', ...solve },
+        body: html('screen2'),
+      })
+      if (added.status !== 201) throw new Error(`版を足せない: ${added.status} ${JSON.stringify(await added.json())}`)
+      const after = await (await fetch(`${base}/api/places/${placeId}`, { signal: AbortSignal.timeout(30_000) })).json()
+      if (after.versions[1]?.screen !== '/cart') throw new Error('版を足した後に、path を引き継いでいない')
+    })
+  }
   await check('組み立ての失敗: failed と、記録の文が返る', async () => {
     const result = await build('broken/', { conclusion: 'failure' })
     if (result.status !== 'failed' || result.error !== 'Error: check') throw new Error(JSON.stringify(result))

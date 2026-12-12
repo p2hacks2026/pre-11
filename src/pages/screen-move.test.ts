@@ -28,10 +28,45 @@ describe('移った先のタブ（screenTarget）', () => {
     expect(screenTarget('/x', tabs, 'cart')).toEqual({ do: 'moved' })
   })
 
-  it('Web のアプリの版でない時（app が無い時）と、場がタブに無い時は、何もしない', () => {
-    expect(screenTarget('/cart', [tab('plain', { app: undefined })], 'plain')).toEqual({ do: 'ignore' })
+  it('場がタブに無い時は、何もしない', () => {
     expect(screenTarget('/cart', tabs, 'nowhere')).toEqual({ do: 'ignore' })
     expect(screenTarget('/cart', [], 'first')).toEqual({ do: 'ignore' })
+  })
+})
+
+describe('GitHub の出どころが無いタブ（Kotlin の版と、ふつうの HTML の版）の、移った先のタブ（screenTarget）', () => {
+  // 元のタブ（first）と、そこから作った移った先のタブ。同じアプリは、元のタブ（screenOf。元のタブ自身は自分の場）で見分ける
+  const plain = (placeId: string, over: Partial<PlaceTab> = {}): PlaceTab => ({ placeId, fileName: 'a.html', open: 0, ...over })
+  const tabs = [
+    plain('first'),
+    plain('cart', { fileName: '/cart', screen: '/cart', screenOf: 'first' }),
+    plain('cart2', { fileName: '/cart', screen: '/cart', screenOf: 'first' }),
+    plain('second'),
+    plain('second-pay', { fileName: '/pay', screen: '/pay', screenOf: 'second' }),
+  ]
+
+  it('同じ元のタブの、同じ path のタブがあれば、そこへ替わる。2つある時は、作った順で先の方', () => {
+    expect(screenTarget('/cart', tabs, 'first')).toEqual({ do: 'switch', placeId: 'cart' })
+    expect(screenTarget('/', tabs, 'cart')).toEqual({ do: 'switch', placeId: 'first' })
+    expect(screenTarget('/cart', tabs, 'cart2')).toEqual({ do: 'switch', placeId: 'cart' })
+  })
+
+  it('今のタブの画面と同じ path の時は、そのまま', () => {
+    expect(screenTarget('/', tabs, 'first')).toEqual({ do: 'stay' })
+    expect(screenTarget('/cart', tabs, 'cart')).toEqual({ do: 'stay' })
+  })
+
+  it('同じ path のタブが無い時は、移った状態。別の元のタブ（別のアプリ）のタブには替わらない', () => {
+    expect(screenTarget('/pay', tabs, 'first')).toEqual({ do: 'moved' })
+    expect(screenTarget('/pay', tabs, 'cart')).toEqual({ do: 'moved' })
+    expect(screenTarget('/pay', tabs, 'second')).toEqual({ do: 'switch', placeId: 'second-pay' })
+    expect(screenTarget('/cart', tabs, 'second')).toEqual({ do: 'moved' })
+  })
+
+  it('Web のアプリのタブと、GitHub の出どころが無いタブは、混ざらない', () => {
+    const mixed = [...tabs, tab('app-first'), tab('app-cart', { screen: '/cart' })]
+    expect(screenTarget('/cart', mixed, 'app-first')).toEqual({ do: 'switch', placeId: 'app-cart' })
+    expect(screenTarget('/cart', mixed, 'first')).toEqual({ do: 'switch', placeId: 'cart' })
   })
 })
 
