@@ -1,9 +1,9 @@
 import { Link } from 'react-router'
-import guide from '../../design/guide-full.png'
+import KurameRig from '../KurameRig.tsx'
 import styles from './help-page.module.css'
 
 // 画面「使い方」。仕様書の表の「見える物」（案内役のキャラクター、ボタンごとの使い方の説明、「閉じる」ボタン）を、仮の並びで置く。
-// 案内役の絵は、立ち絵（design/guide-full.png。848×1200）を読む。
+// 案内役の絵は、立ち絵（止まった絵は design/guide-full.png。848×1200。ブラウザでは動く立ち絵が重なる。KurameRig.tsx）。
 // 文は、仕様書の「決まり」から書く（仕様書に無い事は書かない）。くらめちゃんが話している口調（「〜だよ」「〜してね」。決まり「案内役」）で書く。
 
 type Explanation = { button: string; text: string }
@@ -77,7 +77,7 @@ export default function HelpPage() {
       </header>
 
       <figure className={styles.guide} data-part="guide">
-        <img src={guide} alt="案内役のキャラクター" width={112} height={158} />
+        <KurameRig className={styles.guideRig} alt="案内役のキャラクター" width={112} height={158} />
         <figcaption className={styles.bubble}>くらめちゃんだよ。ここは、画面に電球を置いて、気づいた所を仲間と伝え合う道具だよ。ボタンの使い方を、画面ごとに案内するね。</figcaption>
       </figure>
 

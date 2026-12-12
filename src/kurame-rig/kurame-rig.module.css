@@ -1,0 +1,37 @@
+/* 動く立ち絵の箱。場所と大きさは、止まった絵（img）が決める。canvas は、箱より少し広く、上に重ねる */
+.rig {
+  position: relative;
+  display: block;
+  /* 縦に送れるようにする（なでる動きは、横が主） */
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.still {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* 立ち絵（848×1200）。縦横の比は、そのまま */
+  aspect-ratio: 848 / 1200;
+  -webkit-user-drag: none;
+}
+
+/* 動く立ち絵が描けたら、止まった絵は見えなくする（場所は取ったまま。読み上げの alt は残すので、visibility ではなく opacity） */
+.on .still {
+  opacity: 0;
+}
+
+/* 箱より 12% 広く取る（髪や腕が動いても切れない）。押す・なでるは箱が受けるので、広げた所は、ほかの部品を邪魔しない */
+.canvas {
+  position: absolute;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.on .canvas {
+  opacity: 1;
+}
