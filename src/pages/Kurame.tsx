@@ -143,7 +143,7 @@ export default function Kurame({ placeId, placing = false, onPlace }: { placeId:
     <>
       {open && !placing && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} onPlace={onPlace} focusOnOpen={!returning.current} />}
       <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open && !placing} aria-disabled={placing} data-thinking={talk.kind === 'thinking'} onClick={() => !placing && (open ? close() : setOpen(true))}>
-        <img src={peek} alt="" />
+        <img src={peek} alt="" width={424} height={480} />
       </button>
     </>
   )

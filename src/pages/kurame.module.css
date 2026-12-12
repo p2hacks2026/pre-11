@@ -18,8 +18,14 @@
   display: block;
   height: 100%;
   width: auto;
+  aspect-ratio: 424 / 480;
   /* 動く時は、右の端（と下）を軸にする。端から離れて、すき間が見える動きにはしない */
   transform-origin: 100% 100%;
+}
+
+/* 置く所を選んでいる間（「電球にする」の後）は、絵の下にも気づきを置けるように、押せなくする */
+.face[aria-disabled='true'] {
+  pointer-events: none;
 }
 
 .face:focus-visible {
