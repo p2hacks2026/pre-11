@@ -15,11 +15,15 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
   const [updates, setUpdates] = useState<ReadonlyMap<number, Notice>>(new Map())
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set())
   const [replying, setReplying] = useState<ReadonlySet<number>>(new Set())
+  // 取り下げの確かめを出しているカード（決まり「取り下げる」）
+  const [withdrawing, setWithdrawing] = useState<ReadonlySet<number>>(new Set())
   const [drafts, setDrafts] = useState<ReadonlyMap<number, string>>(new Map())
   const [messages, setMessages] = useState<ReadonlyMap<number, string>>(new Map())
   const [sendingReply, setSendingReply] = useState<ReadonlySet<number>>(new Set())
   // 続けて押しても、2回送らないように（描き直しを待たずに分かる印）
   const sending = useRef(new Set<string>())
+  // 取り下げを送っている間のカード。この間は、確かめを閉じない（閉じても送りは止まらず、閉じたカードが消えてしまうため）
+  const withdrawSending = useRef(new Set<number>())
 
   const say = (number: number, message: string) => setMessages((now) => new Map(now).set(number, message))
   const failed = (number: number, error: unknown, message: string) =>
@@ -36,10 +40,9 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
     sending.current.add(key)
     say(notice.number, '')
     try {
-      const { again, ...updated } = await addBang(placeId, notice.number, step.name)
+      // 同じ名前で、別の所から先に押していた時（返事の again: true）も、数が増えないだけで、文は出さない
+      const { again: _again, ...updated } = await addBang(placeId, notice.number, step.name)
       setUpdates((now) => remember(now, updated))
-      // 同じ名前で、別の所から先に押していた時
-      if (again) say(notice.number, talkMessages.bangAgain)
     } catch (error) {
       failed(notice.number, error, talkMessages.bangFailed)
     } finally {
@@ -78,9 +81,27 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
     isExpanded: (number: number) => expanded.has(number),
     toggleExpanded: (number: number) => setExpanded((now) => toggled(now, number)),
     isReplying: (number: number) => replying.has(number),
+    // 返信の欄を開く時は、取り下げの確かめを閉じる。閉じても、書きかけの一言は消えない（drafts は別に持つ）
     toggleReplying: (number: number) => {
       say(number, '')
+      // 確かめが出ている間は、返信の欄は閉じているので、開く時（と、確かめが無い時の閉じる時）に、確かめを閉じて差し支えない
+      if (!withdrawSending.current.has(number)) setWithdrawing((now) => without(now, number))
       setReplying((now) => toggled(now, number))
+    },
+    isWithdrawing: (number: number) => withdrawing.has(number),
+    /** 取り下げの確かめを出す。そのカードの返信の欄は閉じる（相談の欄は、持ち主が閉じる） */
+    askWithdraw: (number: number) => {
+      say(number, '')
+      setReplying((now) => without(now, number))
+      setWithdrawing((now) => new Set(now).add(number))
+    },
+    cancelWithdraw: (number: number) => {
+      if (!withdrawSending.current.has(number)) setWithdrawing((now) => without(now, number))
+    },
+    /** 取り下げを送り始めた・送り終えた（送っている間は、確かめを閉じない） */
+    markWithdrawSending: (number: number, on: boolean) => {
+      if (on) withdrawSending.current.add(number)
+      else withdrawSending.current.delete(number)
     },
     draft: (number: number) => drafts.get(number) ?? '',
     write: (number: number, word: string) => setDrafts((now) => new Map(now).set(number, word)),

@@ -1,38 +1,15 @@
-/* 決まり「取り組む」の見た目。札は、カードの右上に、主の色の地に白い文字（絵の「◯◯さん取り組み中」）。
+/* 決まり「取り組む」の見た目。札は、カードの右上に、主の色の地に白い文字（絵の「◯◯さん取り組み中」）。札は、見せるだけ（ボタンではない）。
    色は、決まり「見た目」の4つ（夜 #343857・紙 #EFE9DC・主 #6268CE・明かり #FFE933）。 */
 
-.wrap {
-  display: inline-flex;
-  max-width: 100%;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-}
-
-.tag,
-.stop {
-  min-height: 28px;
-  padding: 0 8px;
-  border-radius: var(--round-pill);
-  font: inherit;
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
 .tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 8px;
   border: 1.5px solid #fff;
+  border-radius: var(--round-pill);
   background: #6268ce;
   color: #fff;
+  font-size: 0.8rem;
   font-weight: 600;
-}
-
-.stop {
-  border: 1.5px solid #343857;
-  background: #fff;
-  color: #343857;
-}
-
-.stop:disabled {
-  opacity: 0.5;
+  overflow-wrap: anywhere;
 }

@@ -75,7 +75,7 @@ export function CardTalkBody({ notice, talk }: Props) {
   )
 }
 
-/** ボタンの並びの下。文と、「返信」を押した時の、返信を書く欄と「送信」 */
+/** ボタンの並びの下。文と、「返信」を押した時の、返信を書く欄と「送信」「閉じる」 */
 export function CardReplyForm({ notice, talk }: Props) {
   const message = talk.message(notice.number)
   const replying = talk.isReplying(notice.number)
@@ -115,6 +115,10 @@ export function CardReplyForm({ notice, talk }: Props) {
           />
           <button type="submit" className={styles.send} data-part="reply-send" disabled={busy}>
             送信
+          </button>
+          {/* 閉じても、書きかけの一言は消えない（開き直すと、そのまま出る。決まり「返信」） */}
+          <button type="button" className={styles.closeReply} data-part="reply-close" onClick={() => talk.toggleReplying(notice.number)}>
+            閉じる
           </button>
         </form>
       )}
