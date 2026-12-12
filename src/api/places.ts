@@ -66,7 +66,19 @@ export type Version = {
   htmlWidth?: HtmlWidth
   /** GitHub から取り込んだ版の出どころ。GitHub から取り込んだ版だけに付く。取り込んだ時刻は createdAt（決まり「版の出どころ」） */
   github?: GithubSource
+  /** GitHub の出どころが無い、移った先の画面のタブの版だけに付く、画面の path（決まり「移った先の画面」。Web のアプリの版は github.screen） */
+  screen?: string
 }
+
+/** 版の、移った先の画面の path（Web のアプリの版は github.screen、GitHub の出どころが無い版は screen）。元のタブの版は undefined（最初の画面 `/`） */
+export const screenOfVersion = (version: Pick<Version, 'github' | 'screen'>): string | undefined => version.github?.screen ?? version.screen
+
+/**
+ * 直した後の画面（解決で足す版）の、画面の path。GitHub から取り込んだ物は、その出どころの path。端末の HTML は、選んだ時に入れた screen
+ * （そのタブの1つ目の版が、GitHub の出どころ無しの、移った先のタブの版なら、その path。SolveFlow の choose。Worker も、タブから同じに引き継ぐ。決まり「移った先の画面」。
+ * 画像は引き継がない。Web のアプリのタブの1つ目の版には、screen が無い（github.screen にある）ので、引き継がない）
+ */
+export const screenOfAfter = (after: { github: GithubSource | null; kind?: string; screen?: string }): string | undefined => (after.github ? after.github.screen : after.kind === 'image' ? undefined : after.screen)
 
 export type Place = {
   id: string
@@ -90,6 +102,8 @@ export type PlaceTab = {
   app?: { repo: string; branch: string; path: string }
   /** 移った先の画面のタブだけ。画面の path。元のタブには無い（最初の画面 `/`） */
   screen?: string
+  /** GitHub の出どころが無い、移った先の画面のタブだけ。元のタブ（最初の画面のタブ）の場の番号。同じアプリの見分け（Kotlin の版と、ふつうの HTML の版。決まり「移った先の画面」） */
+  screenOf?: string
 }
 
 /** 場を作れなかった時の理由。too_large は、ファイルが上限より大きい */
@@ -110,6 +124,8 @@ function uploadHeaders(
   github: GithubSource | null = null,
   from: string | null = null,
   build: string | null = null,
+  screen: string | null = null,
+  sendScreen = true,
 ): Record<string, string> {
   return {
     // ブラウザが種類を付けなかった .html も、HTML として送る
@@ -134,6 +150,8 @@ function uploadHeaders(
     ...(build ? { 'X-Github-Build': build } : {}),
     // レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。場を作る時だけ）
     ...(from ? { 'X-From-Place': from } : {}),
+    // GitHub の出どころが無い、移った先の画面のタブの時の、画面の path（決まり「移った先の画面」。X-File-Name も同じ path）
+    ...(screen && sendScreen ? { 'X-Screen': encodeURIComponent(screen) } : {}),
   }
 }
 
@@ -149,9 +167,11 @@ async function uploadBody(
   github: GithubSource | null = null,
   from: string | null = null,
   build: string | null = null,
+  screen: string | null = null,
+  sendScreen = true,
 ): Promise<{ headers: Record<string, string>; body: Blob }> {
-  const headers = uploadHeaders(file, name, htmlWidth, discord, github, from, build)
-  const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth, github?.screen ?? null) : null
+  const headers = uploadHeaders(file, name, htmlWidth, discord, github, from, build, screen, sendScreen)
+  const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth, github?.screen ?? screen) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
   if (head.byteLength > MAX_LAYOUT_BYTES) return { headers, body: file }
@@ -162,7 +182,8 @@ async function uploadBody(
  * 選んだファイルを1つ目の版にして、場を作る。できた場の番号を返す。htmlWidth は、HTML の時の出る幅。discord は、Discord の知らせ先（無くてもよい）。
  * github は、GitHub から取り込んだファイルの出どころ（端末のファイルの時は null）。
  * from は、レビューの場の「＋」から作る時の、元の場の番号（決まり「タブ」。できた場が元の場とつながり、元の場の知らせ先を使う）。
- * build は、Web のアプリを組み立てた HTML の時の、頼んだ番号
+ * build は、Web のアプリを組み立てた HTML の時の、頼んだ番号。
+ * screen は、GitHub の出どころが無い、移った先の画面のタブを作る時の、画面の path（from と base も要る。決まり「移った先の画面」）
  */
 export async function createPlace(
   file: File,
@@ -174,8 +195,9 @@ export async function createPlace(
   from: string | null = null,
   build: string | null = null,
   base: number | null = null,
+  screen: string | null = null,
 ): Promise<string> {
-  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github, from, build)
+  const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github, from, build, screen)
   // 移った先の画面のタブを作る時の、元のタブが見せていた版の番号（決まり「移った先の画面」）
   if (base !== null) headers['X-Base-Version'] = String(base)
   const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
@@ -198,8 +220,10 @@ export async function addVersion(
   solve: { numbers: number[]; base: number },
   github: GithubSource | null = null,
   build: string | null = null,
+  screen: string | null = null,
 ): Promise<number> {
-  const upload = await uploadBody(file, name, htmlWidth, '', github, null, build)
+  // screen は、GitHub の出どころが無い、移った先の画面のタブに版を足す時の、そのタブの path（部品の地図を、その画面で測る。送るヘッダーは無く、Worker が、タブから引き継ぐ）
+  const upload = await uploadBody(file, name, htmlWidth, '', github, null, build, github ? null : screen, false)
   const headers = { ...upload.headers, 'X-Solve': solve.numbers.join(','), 'X-Base-Version': String(solve.base) }
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/versions`, { method: 'POST', headers, body: upload.body })
   const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }

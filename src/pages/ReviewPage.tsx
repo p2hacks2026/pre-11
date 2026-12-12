@@ -5,7 +5,7 @@ import { HTML_SIZES, HTML_TYPE } from '../../shared/files.ts'
 import { anchorPart } from '../../shared/follow.ts'
 import type { Layout, Part } from '../../shared/layout.ts'
 import type { Line, Point } from '../../shared/notices.ts'
-import { type Notice, type Place, type Version, addMemo, createPlace, placeNotice } from '../api/places.ts'
+import { type Notice, type Place, type Version, addMemo, createPlace, placeNotice, screenOfVersion } from '../api/places.ts'
 import { readName } from '../name.ts'
 import AiHandoff, { handoffOpen } from './AiHandoff.tsx'
 import Kurame from './Kurame.tsx'
@@ -308,7 +308,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 移った先の画面のタブを作る。元のタブのいちばん新しい版と同じ HTML を、その path から開いた物が、タブの1つ目の版になる
   async function makeScreenTab(path: string) {
     const github = latest?.github
-    if (!place || !latest || !github?.webApp || makingTab || makingNow.current) return
+    // Web のアプリの版は、GitHub の出どころで作る（X-Github-Screen）。Kotlin の版と、ふつうの HTML の版は、GitHub の出どころ無しで作る（X-Screen）。画像の版は、画面の移りを知らせないので、来ない
+    if (!place || !latest || latest.kind !== 'html' || makingTab || makingNow.current) return
     const name = (readName() ?? '').trim()
     if (!name) return navigate('/name', { state: { from: placePath } })
     makingNow.current = true
@@ -318,7 +319,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       const response = await fetch(latest.fileUrl)
       if (!response.ok) throw new Error('read')
       const file = new File([await response.blob()], path, { type: HTML_TYPE })
-      const id = await createPlace(file, name, undefined, htmlWidth ?? 'phone', '', { repo: github.repo, branch: github.branch, path: github.path, webApp: true, screen: path }, place.id, null, latest.number)
+      const id = github?.webApp
+        ? await createPlace(file, name, undefined, htmlWidth ?? 'phone', '', { repo: github.repo, branch: github.branch, path: github.path, webApp: true, screen: path }, place.id, null, latest.number)
+        : await createPlace(file, name, undefined, htmlWidth ?? 'phone', '', null, place.id, null, latest.number, path)
       // 作っている間に、この画面を離れていた時は、移らない
       if (alive.current) navigate(reviewPath(id), { state: { adding: true } })
     } catch {
@@ -347,6 +350,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 「気づきを追加」を押している間と、気づきの詳細や解決や「AI に渡す」を重ねている間は、何もしない
   function screenMoved(path: string) {
     if (!place || !placeId || adding || detailOpen || solving !== null || done !== null || handoffOpen()) return
+    // Web のアプリのタブで、今の版が端末の HTML の時は、出どころ無しの道で作れないので、何もしない
+    if (place.tabs?.find((tab) => tab.placeId === placeId)?.app && !latest?.github?.webApp) return
     const target = screenTarget(path, place.tabs ?? [], placeId)
     if (target.do === 'switch') return navigate(reviewPath(target.placeId))
     if (target.do === 'stay') return setMovedScreen(null)
@@ -908,7 +913,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                   layerRef={layer}
                   onMove={move}
                   onPress={touchHtml}
-                  screen={latest.github?.screen ?? null}
+                  screen={screenOfVersion(latest) ?? null}
                   onScreen={screenMoved}
                   measureAt={measureAt}
                   onMeasured={setPartsLayout}

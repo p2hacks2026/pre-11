@@ -1,7 +1,7 @@
 import { type CandidateNotice, type CandidateVersion, type Comparison, compareVersions } from '../../shared/candidates.ts'
 import type { HtmlWidth } from '../../shared/files.ts'
 import type { Layout } from '../../shared/layout.ts'
-import type { Version } from '../api/places.ts'
+import { type Version, screenOfAfter, screenOfVersion } from '../api/places.ts'
 import type { BulbOnScreen } from './review-bulbs.ts'
 import type { AfterScreen } from './use-solve-compare.ts'
 
@@ -39,6 +39,6 @@ export async function compareScreens(before: Version, after: AfterScreen, notice
   if (after.kind === 'image') return tools.compareImages(file, after.file, notices)
   // 修正後の出る幅が無い時は、前の版と同じ幅（版にする時の決め方 htmlWidthFor と同じ）
   const beforeWidth = before.htmlWidth ?? 'phone'
-  const [prev, next] = await Promise.all([tools.layoutOf(file, beforeWidth, before.github?.screen ?? null), tools.layoutOf(after.file, after.htmlWidth ?? beforeWidth, after.github?.screen ?? null)])
+  const [prev, next] = await Promise.all([tools.layoutOf(file, beforeWidth, screenOfVersion(before) ?? null), tools.layoutOf(after.file, after.htmlWidth ?? beforeWidth, screenOfAfter(after) ?? null)])
   return compareVersions({ kind: 'html', layout: prev }, { kind: 'html', layout: next }, notices)
 }

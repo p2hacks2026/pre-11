@@ -6,7 +6,7 @@ import { BuildError, buildWebApps } from '../api/builds.ts'
 import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { GITHUB_LOGIN_URL, GithubError, fetchGithubFile } from '../api/github.ts'
-import { CreatePlaceError, type Place, type Version, addVersion } from '../api/places.ts'
+import { CreatePlaceError, type Place, type Version, addVersion, screenOfAfter, screenOfVersion } from '../api/places.ts'
 import { readName } from '../name.ts'
 import Bulb from './Bulb.tsx'
 import type { BulbOnScreen } from './review-bulbs.ts'
@@ -102,7 +102,7 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     const html = fileTypeOf(file) === HTML_TYPE
     setMessage('')
     setLogin(false)
-    setAfter({ file, kind: html ? 'html' : 'image', htmlWidth: html ? htmlWidth : undefined, github, build })
+    setAfter({ file, kind: html ? 'html' : 'image', htmlWidth: html ? htmlWidth : undefined, github, build, screen: github || !html ? undefined : place.versions[0]?.screen })
   }
   function chosenFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -187,7 +187,7 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     setLogin(false)
     try {
       const width = after.htmlWidth ?? htmlWidthFor(place.versions)
-      const number = await addVersion(place.id, after.file, name, width, { numbers, base: before.number }, after.github, after.build ?? null)
+      const number = await addVersion(place.id, after.file, name, width, { numbers, base: before.number }, after.github, after.build ?? null, screenOfAfter(after) ?? null)
       onSolved({ before, after, number, solved: bulbs.filter((bulb) => numbers.includes(bulb.notice.number)) })
     } catch (error) {
       const reason = error instanceof CreatePlaceError ? error.reason : 'failed'
@@ -288,7 +288,7 @@ export function SolveSelect({ before, after, bulbs, pressed, busy, onSolve, onCa
   return (
     <>
       <div className={styles.pair}>
-        <SolveScreen side="before" caption="前" src={before.fileUrl} kind={before.kind === 'html' ? 'html' : 'image'} htmlWidth={before.htmlWidth} screen={before.github?.screen} touchable>
+        <SolveScreen side="before" caption="前" src={before.fileUrl} kind={before.kind === 'html' ? 'html' : 'image'} htmlWidth={before.htmlWidth} screen={screenOfVersion(before)} touchable>
           {bulbs.map(({ notice, point: [x, y] }) => (
             <span key={notice.number} className={styles.bulb} style={{ left: `${x}%`, top: `${y}%` }} data-part="solve-bulb" data-chosen={chosen.includes(notice.number)}>
               <Bulb lit={false} size={24} />
@@ -297,7 +297,7 @@ export function SolveSelect({ before, after, bulbs, pressed, busy, onSolve, onCa
           ))}
           {compare.beforeLayer}
         </SolveScreen>
-        <SolveScreen side="after" caption="修正後" src={url} kind={after.kind} htmlWidth={after.htmlWidth} screen={after.github?.screen} touchable overlay={compare.sweep} onShown={compare.onAfterShown}>
+        <SolveScreen side="after" caption="修正後" src={url} kind={after.kind} htmlWidth={after.htmlWidth} screen={screenOfAfter(after)} touchable overlay={compare.sweep} onShown={compare.onAfterShown}>
           {compare.afterLayer}
         </SolveScreen>
       </div>
