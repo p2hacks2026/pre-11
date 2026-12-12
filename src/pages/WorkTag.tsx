@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import styles from './work-tag.module.css'
 
 // 決まり「取り組む」: カードの「取り組む」ボタン（ボタンの並び）と、「◯◯さん取り組み中」の札（カードの右上）。
-// 取り組み中の時は、「取り組む」ボタンを出さない。札を押すと「取り組みをやめる」が出て、押すと札が外れる。誰でも外せる。
+// 取り組み中の時は、「取り組む」ボタンの所に「取り組みをやめる」ボタンを出す（1回押すと、札が外れて、「取り組む」に戻る。誰でも外せる）。
+// 札は、見せるだけ（押しても何も起きない。ボタンではない）。
 
 /** 札の文（◯◯ は、押した人が入れた名前） */
 export function workingLabel(name: string): string {
@@ -25,37 +25,27 @@ export function WorkStartButton({ className, onStart, disabled }: StartProps) {
   )
 }
 
-type TagProps = {
-  /** 札の名前（取り組み中の人が入れた名前） */
-  workingBy: string
+type StopProps = {
+  /** ボタンの並びの、ほかのボタンと同じ見た目 */
+  className?: string
   /** 「取り組みをやめる」を押した時 */
   onStop: () => void
-  /** 送っている間は、押せない */
-  busy?: boolean
+  disabled?: boolean
 }
 
-export default function WorkTag({ workingBy, onStop, busy = false }: TagProps) {
-  // 札を押して「取り組みをやめる」を出しているか
-  const [asking, setAsking] = useState(false)
+export function WorkStopButton({ className, onStop, disabled }: StopProps) {
   return (
-    <span className={styles.wrap}>
-      {asking && (
-        <button
-          type="button"
-          className={styles.stop}
-          data-part="work-stop"
-          disabled={busy}
-          onClick={() => {
-            setAsking(false)
-            onStop()
-          }}
-        >
-          取り組みをやめる
-        </button>
-      )}
-      <button type="button" className={styles.tag} data-part="work-tag" aria-expanded={asking} onClick={() => setAsking((open) => !open)}>
-        {workingLabel(workingBy)}
-      </button>
+    <button type="button" className={className} data-part="work-stop" disabled={disabled} onClick={onStop}>
+      取り組みをやめる
+    </button>
+  )
+}
+
+/** 「◯◯さん取り組み中」の札。見せるだけ */
+export default function WorkTag({ workingBy }: { workingBy: string }) {
+  return (
+    <span className={styles.tag} data-part="work-tag">
+      {workingLabel(workingBy)}
     </span>
   )
 }

@@ -1,27 +1,32 @@
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import CardWithdraw, { withdrawMessages } from './CardWithdraw.tsx'
+import CardWithdraw, { WithdrawButton, withdrawMessages } from './CardWithdraw.tsx'
 import { historyWhat } from './history-rows.ts'
 import { stillThere, withoutGone } from './review-notices.ts'
 import type { Notice } from '../api/places.ts'
 
-// 決まり「取り下げる」（画面の側）。ひろげたカードの下の方の「取り下げる」と、確かめの文。
+// 決まり「取り下げる」（画面の側）。ボタンの並びの「取り下げる」と、確かめの文。
 
-const html = renderToString(
+const button = renderToString(<WithdrawButton onAsk={() => {}} />)
+const confirm = renderToString(
   <StaticRouter location="/review/abc123">
-    <CardWithdraw placeId="abc123" placePath="/review/abc123" number={3} onWithdrawn={() => {}} />
+    <CardWithdraw placeId="abc123" placePath="/review/abc123" number={3} onWithdrawn={() => {}} onClose={() => {}} onFailed={() => {}} />
   </StaticRouter>,
 )
 
 const notice = (number: number): Notice => ({ number, versionNumber: 1, lines: [], word: `一言 ${number}`, createdAt: '', createdBy: '', lit: false, answers: [], bangs: 1 })
 
-describe('「取り下げる」ボタン', () => {
-  it('はじめは、「取り下げる」だけが出る（確かめの文と「やめる」は、押した後）', () => {
-    expect(html).toMatch(/<button[^>]*data-part="card-withdraw"[^>]*>取り下げる<\/button>/)
-    expect(html).not.toContain(withdrawMessages.confirm)
-    expect(html).not.toContain('data-part="card-withdraw-yes"')
-    expect(html).not.toContain('data-part="card-withdraw-cancel"')
+describe('「取り下げる」ボタンと確かめ', () => {
+  it('ボタンは「取り下げる」だけ（確かめの文と「やめる」は、押した後に出る別の部品）', () => {
+    expect(button).toMatch(/<button[^>]*data-part="card-withdraw"[^>]*>取り下げる<\/button>/)
+    expect(button).not.toContain(withdrawMessages.confirm)
+  })
+
+  it('確かめは、文と、「取り下げる」「やめる」', () => {
+    expect(confirm).toContain(withdrawMessages.confirm)
+    expect(confirm).toMatch(/data-part="card-withdraw-yes"[^>]*>取り下げる</)
+    expect(confirm).toMatch(/data-part="card-withdraw-cancel"[^>]*>やめる</)
   })
 
   it('確かめの文は、仕様書の文のとおり', () => {

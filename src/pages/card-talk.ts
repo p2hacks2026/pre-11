@@ -5,7 +5,6 @@ import type { AnswerInput } from '../../shared/notices.ts'
 // 画面の部品（CardTalk.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 export const talkMessages = {
-  bangAgain: '「たしかに」は、1人1回です',
   // ここから下は、仕様書に文が無いので、仮の文
   bangFailed: '「たしかに」を押せませんでした',
   emptyReply: '返信を書いてください',
@@ -33,12 +32,12 @@ export type TalkStep<T> =
   | { do: 'show'; message: string }
   | ({ do: 'send'; name: string } & T)
 
-/** 「たしかに」を押した時。2回目は、送らずに、文を出す */
+/** 「たしかに」を押した時。2回目は、送らず、何も出さない（押したボタンが明かりの色のままなので、もう押した事は、色で分かる） */
 export function beforeBang(input: { notice: Notice; name: string | null; sending: boolean }): TalkStep<object> {
   const { notice, name, sending } = input
   if (sending) return { do: 'none' }
   if (!name) return { do: 'go', to: '/name' }
-  if (hasBanged(notice, name)) return { do: 'show', message: talkMessages.bangAgain }
+  if (hasBanged(notice, name)) return { do: 'none' }
   return { do: 'send', name }
 }
 

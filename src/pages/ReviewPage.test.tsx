@@ -84,7 +84,7 @@ describe('画面「レビューの場」の置き場所', () => {
   })
 
   it('7版で無くなった物（版が並ぶ面、版の見出し、描くと触る、ペン、1つ戻す、ミニスペース、光る線、「直す!」、「直した画面を足す」「最新を取り込む」、付いてこなかった気づき）は、出ない', () => {
-    for (const text of ['描く', '1つ戻す', 'ペンの', '気づきとして置く', '直した画面を足す', '最新を取り込む', '直す!', '付いてこなかった', '版 1', '「!」を足す']) {
+    for (const text of ['描くと触る', '1つ戻す', 'ペンの', '気づきとして置く', '直した画面を足す', '最新を取り込む', '直す!', '付いてこなかった', '版 1', '「!」を足す']) {
       expect(html, text).not.toContain(text)
     }
     for (const part of ['board', 'version', 'version-heading', 'mode', 'pen-color', 'undo', 'mini-space', 'glow-lines', 'add-version', 'import-latest', 'left-behind-count', 'fixed-count']) {
@@ -157,9 +157,9 @@ describe('気づきのカード（決まり「気づきのカード」「レビ�
     expect(card).toContain('data-part="card-tags"')
   })
 
-  it('カードには「かく」ボタンが出る。押す前は、ミニメモは出ない（決まり「ミニメモ」）', () => {
+  it('カードには「描く」ボタンが出る。押す前は、ミニメモは出ない（決まり「ミニメモ」）', () => {
     const [card] = cardsOf(view(placeWith([notice(1, [bulbLine([30, 40])])])))
-    expect(card).toMatch(/data-part="card-memo" aria-expanded="false"[^>]*>かく</)
+    expect(card).toMatch(/data-part="card-memo" aria-expanded="false"[^>]*>描く</)
     expect(card).not.toContain('data-part="mini-memo"')
   })
 

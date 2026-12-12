@@ -2,7 +2,7 @@ import { MEMO_FULL_MESSAGE } from '../api/places.ts'
 import { talkMessages } from './card-talk.ts'
 import type { Drawing, Line, Pen } from './review-lines.ts'
 
-// 決まり「ミニメモ」: カードの「かく」で出る、みんなで描き足せる絵。ペンの色は5つ、消しゴムは、紙の色の太い線。「もどす」は、のせる前の線を1本ずつ。
+// 決まり「ミニメモ」: カードの「描く」で出る、みんなで描き足せる絵。ペンの色は5つ、消しゴムは、紙の色の太い線。「もどす」は、のせる前の線を1本ずつ。
 // 判断は、画面の部品（MiniMemo.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 /** 紙の色（ミニメモの地と、消しゴムの線の色。決まり「見た目」） */

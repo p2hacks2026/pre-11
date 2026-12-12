@@ -3,7 +3,9 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Notice, type Place, placeAnswer } from '../api/places.ts'
 import { beforeBang, beforeReply, hasBanged, latestReplyLine, mergeTalk, remember, replyText, talkMessages } from './card-talk.ts'
+import { CardReplyForm } from './CardTalk.tsx'
 import { ReviewView } from './ReviewPage.tsx'
+import type { CardTalk } from './use-card-talk.ts'
 
 // 決まり「「たしかに」」「返信」「ひろげる」
 
@@ -22,14 +24,14 @@ const notice: Notice = {
 }
 
 describe('「たしかに」', () => {
-  it('置いた人も、1回は送れる。2回目は送らずに、1人1回の文を出す', () => {
+  it('置いた人も、1回は送れる。2回目は、送らず、文も出さない（ボタンが明かりの色のまま）', () => {
     expect(beforeBang({ notice, name: '置いた人', sending: false })).toEqual({ do: 'send', name: '置いた人' })
     const pressed = { ...notice, bangs: 2, bangNames: ['置いた人'] }
     expect(hasBanged(pressed, '置いた人')).toBe(true)
     expect(hasBanged(pressed, '別の人')).toBe(false)
     expect(hasBanged(pressed, null)).toBe(false)
-    expect(beforeBang({ notice: pressed, name: '置いた人', sending: false })).toEqual({ do: 'show', message: talkMessages.bangAgain })
-    expect(talkMessages.bangAgain).toBe('「たしかに」は、1人1回です')
+    expect(beforeBang({ notice: pressed, name: '置いた人', sending: false })).toEqual({ do: 'none' })
+    expect('bangAgain' in talkMessages).toBe(false)
   })
 
   it('名前が無い端末は、名前を入れる画面へ。送っている途中は、何もしない', () => {
@@ -100,14 +102,33 @@ describe('カードの見え方', () => {
     </StaticRouter>,
   ).replaceAll('<!-- -->', '')
 
-  it('「たしかに」と数、「返信」と返信の数、「かく」、「ひろげる」、「取り組む」、「相談」、「解決」の順に並ぶ', () => {
+  it('「たしかに」と数、「返信」と返信の数、「描く」、「ひろげる」、「取り組む」、「相談」、「解決」、「取り下げる」の順に並ぶ', () => {
     const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
-    expect(tools.replace(/<[^>]*>/g, '')).toBe('たしかに 1返信 2かくひろげる取り組む相談解決')
+    expect(tools.replace(/<[^>]*>/g, '')).toBe('たしかに 1返信 2描くひろげる取り組む相談解決取り下げる')
+  })
+
+  it('「取り下げる」は、ひろげていなくても、ボタンの並びの終わり（「解決」の後ろ）に出る。確かめは、押すまで出ない', () => {
+    const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
+    expect(tools).toMatch(/data-part="card-solve"[\s\S]*data-part="card-withdraw"/)
+    expect(html).not.toContain('data-part="card-expanded"')
+    expect(html).not.toContain('data-part="card-withdraw-confirm"')
   })
 
   it('いちばん新しい返信だけが、カードに出る。返信を書く欄は、「返信」を押すまで出ない', () => {
     expect(html).toMatch(/data-part="card-latest-reply"[^>]*>新しい返信</)
     expect(html).not.toContain('古い返信')
     expect(html).not.toContain('data-part="reply-form"')
+  })
+})
+
+describe('返信の欄の「閉じる」', () => {
+  // 返信の欄を開いている時の、作り物の talk（見た目だけを確かめる）
+  const talk = { message: () => '', isReplying: () => true, isSending: () => false, draft: () => '書きかけ', write: () => {}, reply: async () => {}, toggleReplying: () => {} } as unknown as CardTalk
+
+  it('欄には、書きかけの一言と、「送信」「閉じる」が出る', () => {
+    const html = renderToString(<CardReplyForm notice={notice} talk={talk} />)
+    expect(html).toContain('書きかけ')
+    expect(html).toMatch(/data-part="reply-send"[^>]*>送信</)
+    expect(html).toMatch(/<button type="button"[^>]*data-part="reply-close"[^>]*>閉じる</)
   })
 })
