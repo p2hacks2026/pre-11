@@ -46,6 +46,9 @@ type Props = {
   onSolved: (done: Solved) => void
 }
 
+/** 「解決にする」を押してから、解決の演出が出るまで出す文 */
+export const SOLVING_NOTE = '解決にしています…'
+
 export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }: Props) {
   const navigate = useNavigate()
   const placePath = `/review/${encodeURIComponent(place.id)}`
@@ -55,6 +58,8 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
   const [message, setMessage] = useState('')
   const [login, setLogin] = useState(false)
   const [busy, setBusy] = useState(false)
+  // 「解決にする」を送っている間
+  const [solving, setSolving] = useState(false)
   // 組み立てを待つ間の文。待っていない時は ''
   const [building, setBuilding] = useState('')
   const busyNow = useRef(false)
@@ -177,6 +182,7 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     if (!name) return navigate('/name', { state: { from: placePath } })
     busyNow.current = true
     setBusy(true)
+    setSolving(true)
     setMessage('')
     setLogin(false)
     try {
@@ -193,11 +199,18 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     } finally {
       busyNow.current = false
       setBusy(false)
+      setSolving(false)
     }
   }
 
   const notices = (
     <>
+      {/* 「解決にする」を押してから、解決の演出が出るまで。空の時も、1 行ぶんの高さを空けて、出ても、ほかの物が動かない */}
+      {after && (
+        <p className={styles.working} role="status" data-part="solve-working">
+          {solving ? SOLVING_NOTE : ''}
+        </p>
+      )}
       <p className={styles.message} role="alert" data-part="solve-message">
         {message}
       </p>

@@ -88,11 +88,25 @@
   opacity: 0.5;
 }
 
-.message {
+/* 失敗の文と「のせました」の枠。文が無い時も 1 行ぶんの高さを空ける（文が出ても、下の物が動かない） */
+.messageRow {
   min-height: 1.2em;
+}
+
+.message,
+.note {
   margin: 0;
-  color: #b3261e;
   font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+.message {
+  color: #b3261e;
+}
+
+.message:empty,
+.note:empty {
+  display: none;
 }
 
 /* 消しゴムは「選ぶ所」なので、ペンの色と同じ小さい丸み */
