@@ -29,6 +29,7 @@ describe('画面「はじめ」', () => {
     const tagline = html.indexOf('data-part="tagline"')
     expect(tagline).toBeGreaterThan(html.indexOf('びっくりレビュー</h1>'))
     expect(tagline).toBeLessThan(html.indexOf('data-part="start-new"'))
+    expect(count('app-name')).toBe(1)
   })
 
   it('「新しく始める」を押すと、新しく始めるへ移る', () => {
