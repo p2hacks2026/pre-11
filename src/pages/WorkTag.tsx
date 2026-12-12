@@ -1,3 +1,4 @@
+import CardIcon from './CardIcons.tsx'
 import styles from './work-tag.module.css'
 
 // 決まり「取り組む」: カードの「取り組む」ボタン（ボタンの並び）と、「◯◯さん取り組み中」の札（カードの右上）。
@@ -20,6 +21,7 @@ type StartProps = {
 export function WorkStartButton({ className, onStart, disabled }: StartProps) {
   return (
     <button type="button" className={className} data-part="work-start" disabled={disabled} onClick={onStart}>
+      <CardIcon name="work" />
       取り組む
     </button>
   )
@@ -36,6 +38,7 @@ type StopProps = {
 export function WorkStopButton({ className, onStop, disabled }: StopProps) {
   return (
     <button type="button" className={className} data-part="work-stop" disabled={disabled} onClick={onStop}>
+      <CardIcon name="work" />
       取り組みをやめる
     </button>
   )

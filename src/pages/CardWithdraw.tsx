@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { withdrawNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
+import CardIcon from './CardIcons.tsx'
 import { talkMessages } from './card-talk.ts'
 import styles from './card-talk.module.css'
 
@@ -20,6 +21,7 @@ export const withdrawMessages = {
 export function WithdrawButton({ className, disabled, onAsk }: { className?: string; disabled?: boolean; onAsk: () => void }) {
   return (
     <button type="button" className={className} data-part="card-withdraw" disabled={disabled} onClick={onAsk}>
+      <CardIcon name="withdraw" />
       取り下げる
     </button>
   )

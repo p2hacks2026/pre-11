@@ -1,27 +1,20 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
+import styles from './card-tools.module.css'
 
 /**
- * カードのボタンが並ぶ所。全部が1行に収まる時に、印（data-oneline）を付ける（「解決」を右の端に置くのは、その時だけ）。
- * 折り返したかは CSS では分からないので、最初と最後のボタンの高さが同じかを見る。
+ * カードのボタンが並ぶ所（決まり「気づきのカード」）。2 段に分ける。
+ * 上の段は、見る人が使うボタン（「たしかに」「返信」「描く」「相談」）、下の段は、直す人が使うボタン（「取り組む」「解決」「取り下げる」）。
+ * 段の間は、細い線で分ける。幅が狭い時は、それぞれの段の中で折り返す。
  */
-export default function CardTools({ className, children }: { className: string; children: ReactNode }) {
-  const row = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const element = row.current
-    if (!element) return
-    const look = () => {
-      const first = element.firstElementChild as HTMLElement | null
-      const last = element.lastElementChild as HTMLElement | null
-      element.dataset.oneline = String(first?.offsetTop === last?.offsetTop)
-    }
-    look()
-    const resized = new ResizeObserver(look)
-    resized.observe(element)
-    return () => resized.disconnect()
-  })
+export default function CardTools({ className, top, bottom }: { className: string; top: ReactNode; bottom: ReactNode }) {
   return (
-    <div ref={row} className={className} data-part="card-tools">
-      {children}
+    <div className={className} data-part="card-tools">
+      <div className={styles.row} data-part="card-tools-top">
+        {top}
+      </div>
+      <div className={`${styles.row} ${styles.bottom}`} data-part="card-tools-bottom">
+        {bottom}
+      </div>
     </div>
   )
 }

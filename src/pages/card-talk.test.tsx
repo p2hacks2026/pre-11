@@ -102,9 +102,35 @@ describe('カードの見え方', () => {
     </StaticRouter>,
   ).replaceAll('<!-- -->', '')
 
-  it('「たしかに」と数、「返信」と返信の数、「描く」、「取り組む」、「相談」、「解決」、「取り下げる」の順に並ぶ', () => {
+  it('ボタンは 2 段。上は「たしかに」と数、「返信」と返信の数、「描く」、「相談」。下は「取り組む」、「解決」、「取り下げる」。置いたばかりの「たしかに」は 0', () => {
     const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
-    expect(tools.replace(/<[^>]*>/g, '')).toBe('たしかに 1返信 2描く取り組む相談解決取り下げる')
+    const top = /data-part="card-tools-top"[^>]*>([\s\S]*?)<div class="[^"]*" data-part="card-tools-bottom"/.exec(tools)?.[1] ?? ''
+    const bottom = /data-part="card-tools-bottom"[^>]*>([\s\S]*)$/.exec(tools)?.[1] ?? ''
+    expect(top.replace(/<[^>]*>/g, '')).toBe('たしかに 0返信 2描く相談')
+    expect(bottom.replace(/<[^>]*>/g, '')).toBe('取り組む解決取り下げる')
+  })
+
+  it('どのボタンにも、文字の前に小さな絵（SVG）が付く。絵は読み上げに出ない（aria-hidden）。ボタンの文字は変わらない', () => {
+    const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
+    const buttons = tools.match(/<button[\s\S]*?<\/button>/g) ?? []
+    expect(buttons).toHaveLength(7)
+    for (const one of buttons) {
+      expect(one).toMatch(/^<button[^>]*><svg(?=[^>]*aria-hidden="true")(?=[^>]*width="16")(?=[^>]*height="16")/)
+      expect(one).toContain('stroke="currentColor"')
+    }
+    expect(buttons.map((one) => /data-icon="(\w+)"/.exec(one)?.[1])).toEqual(['bang', 'reply', 'draw', 'consult', 'work', 'solve', 'withdraw'])
+  })
+
+  it('「たしかに」の数は、押した人の数（/api/ の数から、置いた人の分を引く）', () => {
+    const shown = (bangs: number) =>
+      renderToString(
+        <StaticRouter location="/review/abc123">
+          <ReviewView placeId="abc123" place={{ ...place, notices: [{ ...notice, bangs, answers: [] }] }} loading={false} />
+        </StaticRouter>,
+      ).replaceAll('<!-- -->', '')
+    expect(shown(1)).toMatch(/data-part="card-bang-count">0</)
+    expect(shown(2)).toMatch(/data-part="card-bang-count">1</)
+    expect(shown(3)).toMatch(/data-part="card-bang-count">2</)
   })
 
   it('ボタンの並びに「ひろげる」「とじる」が無い。返信が2つなので、カードの中に「ほか 1 件の返信を表示」が出る', () => {

@@ -19,7 +19,7 @@ const notice = (number: number): Notice => ({ number, versionNumber: 1, lines: [
 
 describe('「取り下げる」ボタンと確かめ', () => {
   it('ボタンは「取り下げる」だけ（確かめの文と「やめる」は、押した後に出る別の部品）', () => {
-    expect(button).toMatch(/<button[^>]*data-part="card-withdraw"[^>]*>取り下げる<\/button>/)
+    expect(button).toMatch(/<button[^>]*data-part="card-withdraw"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)?取り下げる<\/button>/)
     expect(button).not.toContain(withdrawMessages.confirm)
   })
 
