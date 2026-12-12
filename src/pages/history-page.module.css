@@ -1,4 +1,4 @@
-/* 画面「変更の履歴」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+/* 画面「変更の履歴」。左に選んだ版、右に解決した気づき。 */
 
 .page {
   display: flex;
@@ -6,12 +6,12 @@
   gap: 16px;
   box-sizing: border-box;
   /* スマホの幅でも、箱の左右に夜空を少し残す */
-  width: min(720px, calc(100% - 32px));
-  margin: 32px auto;
+  width: min(1200px, calc(100% - 32px));
+  margin: 20px auto;
   padding: 16px 24px;
   border-radius: var(--round-large);
   background: #efe9dc;
-  font-family: "Kiwi Maru", system-ui, sans-serif;
+  overflow-wrap: anywhere;
   color: #282C4A;
 }
 
@@ -46,6 +46,143 @@
 .heading {
   margin: 0;
   font-size: 1.25rem;
+}
+
+.switcher {
+  display: flex;
+  width: fit-content;
+  padding: 4px;
+  border-radius: var(--round-pill);
+  background: rgb(42 70 138 / 10%);
+}
+
+.switcher button {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  color: #2A468A;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switcher button[aria-pressed='true'] {
+  background: #2A468A;
+  color: white;
+}
+
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: 24px;
+  align-items: start;
+  padding-top: 16px;
+  border-top: 1px solid rgb(40 44 74 / 25%);
+}
+
+.preview .switcher {
+  margin: 0 auto 8px;
+  font-size: 0.9rem;
+}
+
+.bulb {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
+}
+
+.bulb:hover,
+.bulb:focus-visible {
+  z-index: 1;
+  outline: 3px solid #2A468A;
+  border-radius: 50%;
+}
+
+.bulb > span:last-child {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: var(--round-pill);
+  background: #282C4A;
+  color: white;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.subheading {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+.cards {
+  display: grid;
+  gap: 12px;
+  max-height: 60dvh;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+}
+
+.card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--round-large);
+  border-left: 5px solid #FFE933;
+  background: white;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card:hover,
+.card:focus-visible {
+  outline: 2px solid #2A468A;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 0.9rem;
+}
+
+.word {
+  white-space: pre-wrap;
+}
+
+.detail {
+  color: #2A468A;
+  text-decoration: underline;
+}
+
+@media (max-width: 760px) {
+  .page {
+    width: calc(100% - 16px);
+    margin: 8px auto;
+    padding: 12px;
+  }
+
+  .comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .switcher button {
+    padding-inline: 8px;
+  }
+
+  .cards {
+    max-height: none;
+  }
 }
 
 .rows {
