@@ -5,7 +5,7 @@ import { getHistory } from './history.ts'
 import { addBang, addMemo, placeAnswer, placeNotice, setWorking, withdrawNotice } from './notices.ts'
 import { getParts } from './parts.ts'
 import { addVersion, countPlaces, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
-import { askSuggestions } from './suggestions.ts'
+import { askSuggestions, consultNotice } from './suggestions.ts'
 
 // 画面（src/）のファイルは、Cloudflare が先に返す。ここに来るのは、/api/ で始まる URL。
 // D1 は env.DB、R2 は env.FILES で使う。
@@ -78,6 +78,11 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
   // /api/places/:placeId/notices/:number/work（決まり「取り組む」）
   if (sub === 'notices' && leaf === 'work' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
     return request.method === 'PUT' ? setWorking(placeId, Number(number), request, env) : notFound()
+  }
+
+  // /api/places/:placeId/notices/:number/consult（決まり「クラメちゃんに相談」）
+  if (sub === 'notices' && leaf === 'consult' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
+    return request.method === 'POST' ? consultNotice(placeId, Number(number), request, env) : notFound()
   }
 
   // /api/places/:placeId/notices/:number/withdraw（決まり「取り下げる」）

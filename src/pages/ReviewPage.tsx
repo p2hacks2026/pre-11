@@ -17,6 +17,7 @@ import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
 import CardWithdraw from './CardWithdraw.tsx'
 import CardTools from './CardTools.tsx'
+import { ConsultButton, ConsultPanel, useConsult } from './CardConsult.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
@@ -187,6 +188,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setOpenCards(new Set())
     setHot(null)
   }
+  // クラメちゃんに相談（決まり「クラメちゃんに相談」）。カードをしまうと、相談の欄は消える
+  const consult = useConsult(place?.id, openCards)
   // 部品の枠（決まり「部品の枠と透ける電球」）。置く状態の間、指した所の部品に枠を出す。部品の地図は、「気づきを追加」の後に、枠の中で1回測る
   const [partsLayout, setPartsLayout] = useState<Layout | null>(null)
   const [measureAt, setMeasureAt] = useState(0)
@@ -593,10 +596,16 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           {!notice.workingBy && (
             <WorkStartButton className={talkStyles.tool} onStart={() => void working.change(notice.number, true)} disabled={!place || putting || working.isBusy(notice.number)} />
           )}
+          <ConsultButton expanded={consult.talk(notice.number) !== undefined} disabled={!place || putting} onClick={() => consult.toggle(notice.number)} />
           <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
             解決
           </button>
         </CardTools>
+        {/* 相談の欄（カードのボタンの下）。案は、ここを開いている間だけ出る */}
+        {(() => {
+          const talkNow = consult.talk(notice.number)
+          return talkNow && <ConsultPanel talk={talkNow} onAsk={() => void consult.ask(notice.number)} onClose={() => consult.close(notice.number)} />
+        })()}
         <CardReplyForm notice={notice} talk={talk} />
         {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度「かく」か、「とじる」で閉じる */}
         {openMemos[notice.number] && (
