@@ -23,6 +23,16 @@ export function latestReplyLine(notice: Notice): string | null {
   return last ? last.word.trim().split('\n')[0] : null
 }
 
+/**
+ * 返信をひらく時の文（決まり「返信をひらく」）。返信が2つ以上ある時は「ほか N 件の返信を表示」（N は返信の数 − 1）、
+ * 返信が1つ以下でミニメモの絵がある時は「ミニメモの絵を表示」。どちらでもない時は null（ボタンを出さない）。
+ * ひろげている時は「たたむ」（ひろげる物がある時だけ）
+ */
+export function openLabel(notice: Notice, expanded: boolean): string | null {
+  const more = notice.answers.length >= 2 ? `ほか ${notice.answers.length - 1} 件の返信を表示` : (notice.sketch ?? []).length > 0 ? 'ミニメモの絵を表示' : null
+  return more === null ? null : expanded ? 'たたむ' : more
+}
+
 export type TalkStep<T> =
   /** 何もしない（送っている途中の時） */
   | { do: 'none' }

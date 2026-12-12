@@ -132,7 +132,7 @@ describe('ミニメモの見た目（MiniMemo）', () => {
     expect(noDrawing.lines).toEqual([])
   })
 
-  it('絵だけを出す時（ひろげる・詳細）は、横4・縦3の四角に、線の全部を出す', () => {
+  it('絵だけを出す時（返信をひらく・詳細）は、横4・縦3の四角に、線の全部を出す', () => {
     const html = renderToString(<MemoPicture lines={[line('#212121'), line(PAPER)]} label="気づき 1 のミニメモの絵" />)
     expect(html).toContain('viewBox="0 0 100 75"')
     expect(html.split('data-part="memo-line"').length - 1).toBe(2)

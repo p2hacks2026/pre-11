@@ -9,6 +9,14 @@ const panel = (talk: Parameters<typeof ConsultPanel>[0]['talk']) => renderToStri
 
 afterEach(() => vi.unstubAllGlobals())
 
+describe('相談の案の「コピー」', () => {
+  it('案が出ている間だけ、「コピー」が出る', () => {
+    const done = panel({ kind: 'done', ideas: [{ title: '大きくする', body: '大きくしてみてね。' }] })
+    expect(done).toMatch(/<button[^>]*data-part="card-consult-copy"[^>]*>コピー<\/button>/)
+    for (const talk of [{ kind: 'idle' }, { kind: 'thinking' }, { kind: 'error', message: '断られた' }] as Parameters<typeof ConsultPanel>[0]['talk'][]) expect(panel(talk), talk.kind).not.toContain('card-consult-copy')
+  })
+})
+
 describe('「相談」のボタンと、相談の欄', () => {
   it('ボタンは「相談」。開いている間は、aria-expanded が true', () => {
     expect(renderToString(<ConsultButton expanded={false} onClick={() => {}} />)).toMatch(/data-part="card-consult"[^>]*aria-expanded="false"|aria-expanded="false"[^>]*data-part="card-consult"/)
