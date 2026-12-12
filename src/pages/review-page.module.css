@@ -838,3 +838,26 @@
   .page { overflow: auto; }
   .work { min-height: 310px; }
 }
+
+/* 提案を読んでいる間だけ右側を空ける。閉じるとカードの通常配置に戻る。 */
+.page:has([data-part="kurame-bubble"]) .cardsPlace { display: none; }
+@media (min-width: 720px) {
+  .page { --guide-width: min(50vw, 880px); }
+  .page:has([data-part="kurame-bubble"]) .work {
+    padding-right: calc(var(--guide-width) + 20px);
+  }
+  .page:has([data-part="kurame-bubble"]) .work .screenColumn {
+    width: min(100%, var(--screen-width, 560px), 100cqh * var(--screen-ratio, 1000));
+  }
+}
+@media (width < 720px) {
+  .page:has([data-part="kurame-bubble"]) .work {
+    flex: 1 0 26dvh;
+    padding-block: 4px;
+  }
+  .page:has([data-part="kurame-bubble"]) .screenColumn {
+    width: min(100%, 25dvh * var(--screen-ratio, 1000));
+  }
+  .page:has([data-part="kurame-bubble"]) .screen { max-height: 25dvh; }
+  .page:has([data-part="kurame-bubble"]) .addNotice { display: none; }
+}
