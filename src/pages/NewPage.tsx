@@ -24,6 +24,9 @@ import { buildingText } from './web-build.ts'
 // HTML の幅は、元の場のいちばん新しい版の幅から始まる。
 // 名前を入れる画面をはさむ時は、GitHub から選んだファイル・幅・知らせ先を持って行き、戻ってきた時に、そのまま出す（端末で選んだファイルは、持って行けない）。
 
+/** 「場を作る」を押してから、場が開くまで出す文 */
+export const CREATING_NOTE = '場を作っています…'
+
 export default function NewPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -252,9 +255,15 @@ export default function NewPage() {
           {building}
         </p>
 
-        <p className={styles.message} role="alert" data-part="message">
-          {message}
-        </p>
+        {/* 失敗の文（alert）と「場を作っています…」（status）は、別の要素。同じ 1 行の枠に出すので、出ても、ほかの物が動かない */}
+        <div className={styles.messageRow}>
+          <p className={styles.message} role="alert" data-part="message">
+            {message}
+          </p>
+          <p className={styles.note} role="status" data-part="creating-note">
+            {creating && !message && !building ? CREATING_NOTE : ''}
+          </p>
+        </div>
 
         <section className={styles.actions} aria-label="進む・戻る">
           <Link to={backPath(from)} className={`${styles.linkButton} ${styles.back}`} data-part="back">

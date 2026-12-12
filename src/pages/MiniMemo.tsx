@@ -63,6 +63,11 @@ type Props = {
   onClose: () => void
 }
 
+/** 「のせる」が済んだ時に、少しの間だけ出す文 */
+export const POSTED_NOTE = 'のせました'
+/** その長さ */
+const POSTED_MS = 4000
+
 export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   const [tool, setTool] = useState<MemoTool>(firstMemoTool)
   const [drawing, setDrawing] = useState<Drawing>(noDrawing)
@@ -71,6 +76,8 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   const posting = sending.length > 0
   const id = useId()
   const [message, setMessage] = useState('')
+  // 「のせる」が済んだ後の、少しの間だけ出す文（次に描き始めるか、数秒で消える）
+  const [posted, setPosted] = useState(false)
   // なぞっている間は、描画のたびに作り直さず、今の状態から次を決める（描いた線を変える時は、いつも、ここと drawing の両方を変える）
   const latest = useRef(drawing)
   const root = useRef<HTMLElement>(null)
@@ -79,6 +86,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
     const next = draw(latest.current, event)
     if (next === latest.current) return
     if (next.lines.length > latest.current.lines.length) markDrawn(id)
+    setPosted(false)
     change(next)
   }
   function change(next: Drawing) {
@@ -86,6 +94,11 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
     setDrawing(next)
   }
   const undo = () => change(undoLine(latest.current, sending))
+  useEffect(() => {
+    if (!posted) return
+    const timer = setTimeout(() => setPosted(false), POSTED_MS)
+    return () => clearTimeout(timer)
+  }, [posted])
   useEffect(() => () => forgetDrawn(id), [id])
   // ⌘／Ctrl＋Z（字を打つ欄の中では、字を戻すキーのまま）
   useEffect(() => {
@@ -123,9 +136,11 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
     if (sent.length === 0 || posting) return
     setSending(sent)
     setMessage('')
+    setPosted(false)
     try {
       await onPost(sent)
       change(afterPosted(latest.current, sent))
+      setPosted(true)
     } catch (error) {
       const reason = error instanceof Error ? error.message : ''
       change(afterPostFailed(latest.current, sent, reason))
@@ -174,9 +189,15 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
           </button>
         </div>
       </div>
-      <p className={styles.message} role="alert" data-part="memo-message">
-        {message}
-      </p>
+      {/* 失敗の文（alert）と「のせました」（status）は、別の要素。同じ 1 行の枠に出すので、出ても、ほかの物が動かない */}
+      <div className={styles.messageRow}>
+        <p className={styles.message} role="alert" data-part="memo-message">
+          {message}
+        </p>
+        <p className={styles.note} role="status" data-part="memo-posted">
+          {posted && !message ? POSTED_NOTE : ''}
+        </p>
+      </div>
     </section>
   )
 }

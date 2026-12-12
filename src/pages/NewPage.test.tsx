@@ -2,6 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import App from '../App.tsx'
+import { CREATING_NOTE } from './NewPage.tsx'
 
 const html = renderToString(
   <StaticRouter location="/new">
@@ -56,5 +57,11 @@ describe('画面「新しく始める」', () => {
     expect(entryFields).toHaveLength(1)
     expect(entryFields[0]).toContain('name="discord"')
     expect(html).not.toMatch(/<textarea\b|contenteditable/i)
+  })
+
+  it('押した後の手応えの文は、押す前は出ない（「場を作っています…」は、作っている間だけ。1 行ぶんの高さは、失敗の文の行にある）', () => {
+    expect(html).not.toContain(CREATING_NOTE)
+    expect(html).toMatch(/<p\b[^>]*role="alert"[^>]*data-part="message"[^>]*><\/p>/)
+    expect(html).toMatch(/<p\b[^>]*role="status"[^>]*data-part="creating-note"[^>]*><\/p>/)
   })
 })

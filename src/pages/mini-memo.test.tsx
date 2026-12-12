@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import MiniMemo, { MemoPicture } from './MiniMemo.tsx'
+import MiniMemo, { MemoPicture, POSTED_NOTE } from './MiniMemo.tsx'
 import {
   MEMO_ERASER_WIDTH,
   PAPER,
@@ -136,5 +136,12 @@ describe('ミニメモの見た目（MiniMemo）', () => {
     const html = renderToString(<MemoPicture lines={[line('#212121'), line(PAPER)]} label="気づき 1 のミニメモの絵" />)
     expect(html).toContain('viewBox="0 0 100 75"')
     expect(html.split('data-part="memo-line"').length - 1).toBe(2)
+  })
+
+  it('「のせました」は、のせる前は出ない（のせた後だけ。次に描き始めるか、数秒で消える）', () => {
+    const html = renderToString(<MiniMemo number={3} sketch={[]} onPost={async () => {}} onClose={() => {}} />)
+    expect(html).not.toContain(POSTED_NOTE)
+    expect(html).toMatch(/<p\b[^>]*role="alert"[^>]*data-part="memo-message"[^>]*><\/p>/)
+    expect(html).toMatch(/<p\b[^>]*role="status"[^>]*data-part="memo-posted"[^>]*><\/p>/)
   })
 })

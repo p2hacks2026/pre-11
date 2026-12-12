@@ -117,8 +117,22 @@
   font-size: 1rem;
 }
 
-.message {
+.messageRow {
   min-height: 1.5em;
+}
+
+.note {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.note:empty {
+  display: none;
+}
+
+.message {
+  line-height: 1.5;
   margin: 0;
   color: #b00020;
   font-weight: 600;
@@ -137,6 +151,7 @@
 .building:empty {
   display: none;
 }
+
 
 /* 進む・戻る。「場を作る」は、絵の明かりの色で目立たせる */
 .actions {
