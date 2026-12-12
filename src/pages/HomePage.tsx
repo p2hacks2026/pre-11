@@ -68,7 +68,7 @@ export default function HomePage() {
 
   return (
     <main data-screen="home" className={styles.page}>
-      <title>はじめ</title>
+      <title>はじめ | くらメモ！</title>
 
       <AppIntro />
 

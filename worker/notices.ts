@@ -545,7 +545,7 @@ export async function setWorking(placeId: string, noticeNumber: number, request:
 /**
  * 気づきを取り下げる（決まり「取り下げる」）。POST /api/places/:placeId/notices/:number/withdraw
  * 本文は要らない。X-Name は、取り下げる人の名前（encodeURIComponent した物）。その場を開ける人なら、誰でも取り下げられる（置いた人だけ、にはしない）。
- * 取り下げた気づきは、場を読む受け口・数・新しい版・「AI に渡す」の部品・クラメちゃんの提案から外れる（表の行は残し、列 withdrawn_by に名前を入れる。
+ * 取り下げた気づきは、場を読む受け口・数・新しい版・「AI に渡す」の部品・くらめちゃんの提案から外れる（表の行は残し、列 withdrawn_by に名前を入れる。
  * 番号は、次に置く気づきに使い回さない）。取り下げを元に戻す受け口は無い。
  * 解決した気づきは、取り下げられず、409 と solved。無い気づき（と、取り下げた気づき）は、404 と not_found。
  * 変更の履歴に「取り下げた」を、取り下げと一緒に残す。Discord には知らせない。取り下げた気づきの番号 { number } が返る

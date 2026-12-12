@@ -167,7 +167,7 @@ export default function NewPage() {
 
   return (
     <main data-screen="new" className={styles.page}>
-      <title>新しく始める</title>
+      <title>新しく始める | くらメモ！</title>
       <Stage label="新しく始める">
         <section className={styles.choose} aria-label="画面を選ぶ">
           <button type="button" data-part="choose-image" onClick={() => imageInput.current?.click()} disabled={creating}>

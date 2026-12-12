@@ -6,7 +6,7 @@ import type { Place } from '../api/places.ts'
 import Kurame, { KurameBubble, type Talk } from './Kurame.tsx'
 import { ReviewView } from './ReviewPage.tsx'
 
-// 決まり「クラメちゃんの提案」の画面の側
+// 決まり「くらめちゃんの提案」の画面の側
 
 const bubble = (talk: Talk) => renderToString(<KurameBubble talk={talk} onAsk={() => {}} onClose={() => {}} />)
 const place: Place = { id: 'abc123', createdAt: '', createdBy: '作る人', notices: [], versions: [{ number: 1, kind: 'image', fileName: 'a.png', fileUrl: '/a.png', createdAt: '', createdBy: '作る人' }] }
@@ -45,7 +45,7 @@ describe('顔と吹き出し', () => {
     const html = bubble({ kind: 'thinking' })
     // 文は変えない（後ろの点は、3 つの点が順に弾む形で出し、読み上げには「…」が残る）
     const sentence = html.match(/data-part="kurame-thinking">(.*?)<\/p>/)?.[1].replace(/<[^>]*>/g, '')
-    expect(sentence).toBe('クラメちゃんが考えています...…')
+    expect(sentence).toBe('くらめちゃんが考えています...…')
     expect(html.match(/<span class="[^"]*dots[^"]*"[^>]*>(<span>\.<\/span>){3}<\/span>/)).not.toBeNull()
     expect(html).toContain('data-thinking="true"')
     expect(html).toMatch(/data-part="kurame-ask"[^>]*aria-disabled="true"/)

@@ -71,7 +71,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
       }}
     >
       <section ref={dialog} data-screen="detail" className={styles.page} role="dialog" aria-modal="true" aria-labelledby="detail-heading" tabIndex={-1}>
-        <title>気づきの詳細</title>
+        <title>気づきの詳細 | くらメモ！</title>
 
         <header className={styles.header}>
           <h1 id="detail-heading" className={styles.noticeNumber} data-part="notice-number">

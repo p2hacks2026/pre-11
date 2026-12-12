@@ -189,7 +189,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setOpenCards(new Set())
     setHot(null)
   }
-  // クラメちゃんに相談（決まり「クラメちゃんに相談」）。カードをしまうと、相談の欄は消える
+  // くらめちゃんに相談（決まり「くらめちゃんに相談」）。カードをしまうと、相談の欄は消える
   const consult = useConsult(place?.id, openCards)
   // 部品の枠（決まり「部品の枠と透ける電球」）。置く状態の間、指した所の部品に枠を出す。部品の地図は、「気づきを追加」の後に、枠の中で1回測る
   const [partsLayout, setPartsLayout] = useState<Layout | null>(null)
@@ -760,14 +760,14 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   return (
     <>
       <main data-screen="review" className={styles.page} inert={detailOpen || solving !== null || done !== null}>
-        <title>レビューの場</title>
+        <title>レビューの場 | くらメモ！</title>
 
         {/* 上の帯（主の色）。場の URL と合言葉、数、変更の履歴 */}
         <header className={styles.bar} data-part="bar">
           {/* 道具の名前は、はじめへ戻る（決まり「はじめに戻る」）。書きかけは、聞かずに消える。
               重ねて出る物が出ている間は、帯に触れない（main の inert と、AI に渡すの dialog） */}
           <Link to="/" className={styles.brand} data-part="brand" title="はじめに戻る">
-            びっくりレビュー
+            くらメモ！
           </Link>
           <dl className={styles.place}>
             <div>
@@ -965,7 +965,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <span>気づきを追加</span>
         </button>
 
-        {/* 決まり「クラメちゃんの提案」。左下の端の顔と吹き出し（Kurame.tsx）。場（タブ）が替わると、提案は消える */}
+        {/* 決まり「くらめちゃんの提案」。左下の端の顔と吹き出し（Kurame.tsx）。場（タブ）が替わると、提案は消える */}
         {place && <Kurame key={place.id} placeId={place.id} />}
 
         {/* 電球を運ぶ案内役（決まり「案内役」）。運び終えると消える */}

@@ -61,7 +61,7 @@ for (const [file, start, ready] of [
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
-    '<title>びっくりレビュー（動く見本）</title>',
+    '<title>くらメモ！（動く見本）</title>',
     `<style>\n${css.replaceAll(/<\/(style)/gi, '<\\/$1')}\n</style>`,
     '</head>',
     '<body>',

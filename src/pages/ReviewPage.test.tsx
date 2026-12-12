@@ -215,7 +215,7 @@ describe('数と、場の情報（決まり「数」「見た目」「場の URL
   it('上の帯の道具の名前は、はじめへのリンク（決まり「はじめに戻る」）', () => {
     const brand = /<a\b[^>]*data-part="brand"[^>]*>[^<]*<\/a>/.exec(view(placeWith([])))?.[0]
     expect(brand).toContain('href="/"')
-    expect(brand).toContain('>びっくりレビュー<')
+    expect(brand).toContain('>くらメモ！<')
   })
 
   it('重ねて出る物がある間は、道具の名前に触れない（帯は、inert が付く main の中）', () => {

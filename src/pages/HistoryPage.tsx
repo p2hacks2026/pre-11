@@ -55,7 +55,7 @@ export function HistoryView({ placeId, rows, loading }: HistoryViewProps) {
 
   return (
     <main data-screen="history" className={styles.page}>
-      <title>変更の履歴</title>
+      <title>変更の履歴 | くらメモ！</title>
 
       <header className={styles.header}>
         <h1 className={styles.heading}>変更の履歴</h1>

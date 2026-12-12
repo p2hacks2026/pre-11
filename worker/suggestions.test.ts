@@ -5,7 +5,7 @@ import { handle } from './index.ts'
 import { MAX_IMAGE_BYTES, MAX_SENT_NOTICES, MAX_SENT_PARTS, MAX_SENT_REPLIES, readSuggestions } from './suggestions.ts'
 import { fakeEnv, solving } from './testing/fakes.ts'
 
-// 決まり「クラメちゃんの提案」の、Worker の側。Claude を呼ぶ所は、fetch を偽物にして、送った物そのものを見る
+// 決まり「くらめちゃんの提案」の、Worker の側。Claude を呼ぶ所は、fetch を偽物にして、送った物そのものを見る
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
 const htmlFile = new TextEncoder().encode('<!doctype html><button>送る</button>')

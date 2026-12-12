@@ -80,7 +80,7 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
     return request.method === 'PUT' ? setWorking(placeId, Number(number), request, env) : notFound()
   }
 
-  // /api/places/:placeId/notices/:number/consult（決まり「クラメちゃんに相談」）
+  // /api/places/:placeId/notices/:number/consult（決まり「くらめちゃんに相談」）
   if (sub === 'notices' && leaf === 'consult' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
     return request.method === 'POST' ? consultNotice(placeId, Number(number), request, env) : notFound()
   }
@@ -94,7 +94,7 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
   if (sub === 'versions' && number === undefined) {
     return request.method === 'POST' ? addVersion(placeId, request, env, ctx && ((work) => ctx.waitUntil(work))) : notFound()
   }
-  // /api/places/:placeId/suggestions（決まり「クラメちゃんの提案」）
+  // /api/places/:placeId/suggestions（決まり「くらめちゃんの提案」）
   if (sub === 'suggestions' && number === undefined) {
     return request.method === 'POST' ? askSuggestions(placeId, request, env) : notFound()
   }

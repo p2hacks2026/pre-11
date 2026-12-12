@@ -36,8 +36,8 @@ describe('画面「使い方」', () => {
     expect(html).toContain('画面に電球を置いて、気づいた所を仲間と伝え合う')
   })
 
-  it('クラメちゃんの名前と、提案を聞く時に送る物が書いてある', () => {
-    expect(html).toContain('クラメちゃんです')
+  it('くらめちゃんの名前と、提案を聞く時に送る物が書いてある', () => {
+    expect(html).toContain('くらめちゃんです')
     expect(html).toContain('画面と、気づきの一言（返信も）を、AI（Claude）に送ります。名前は送りません')
   })
 
