@@ -5,6 +5,8 @@ export type Point = [x: number, y: number]
 
 /** 線1本。色と太さは、描いた時の物を持つ（後から色や太さを変えても、前の線は変わらない） */
 export type Line = {
+  /** ミニメモの挿入画像。points は左上と右下 */
+  image?: string
   color: string
   /** 太さ（画面の上での px） */
   width: number
@@ -35,7 +37,7 @@ export const MEMO_MAX_BYTES = 1_500_000
  */
 export function checkMemo(value: unknown): { ok: true; lines: Line[] } | { ok: false; error: string } {
   if (typeof value !== 'object' || value === null) return { ok: false, error: 'bad_memo' }
-  const checked = checkLines((value as { lines?: unknown }).lines)
+  const checked = checkLines((value as { lines?: unknown }).lines, true)
   if (!checked) return { ok: false, error: 'bad_memo' }
   if (checked.length === 0) return { ok: false, error: 'no_lines' }
   return { ok: true, lines: checked }
@@ -79,12 +81,19 @@ export function checkAnswer(value: unknown): { ok: true; answer: AnswerInput } |
 const wordFits = (word: string) => [...word].length <= WORD_MAX_LENGTH
 
 /** 線の全部を確かめる。形が違う線が1本でもあれば null */
-function checkLines(value: unknown): Line[] | null {
+function checkLines(value: unknown, memo = false): Line[] | null {
   if (!Array.isArray(value)) return null
   const checked: Line[] = []
   for (const line of value) {
     const one = checkLine(line)
     if (!one) return null
+    if (line.image !== undefined) {
+      const src = line.image
+      if (!memo || typeof src !== 'string' || src.length > 450000 || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(src)) return null
+      const [a, b] = one.points
+      if (one.points.length !== 2 || a[0] >= b[0] || a[1] >= b[1]) return null
+      one.image = src
+    }
     checked.push(one)
   }
   return checked

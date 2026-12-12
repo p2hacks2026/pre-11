@@ -1,5 +1,6 @@
 import { type PointerEvent, useEffect, useId, useRef, useState } from 'react'
-import type { Line } from '../../shared/notices.ts'
+import { imageLine, selectLines, translate } from './memo-edit.ts'
+import { MAX_NOTICE_BYTES, type Line, type Point } from '../../shared/notices.ts'
 import { isTypingField, isUndoKey } from './keys.ts'
 import { type DrawEvent, type Drawing, draw, noDrawing, toPoint } from './review-lines.ts'
 import {
@@ -14,10 +15,10 @@ import {
   memoColors,
   penOf,
   postFailedMessage,
-  undoLine,
+
   viewPoints,
   viewWidth,
-  withMemoColor,
+
 } from './mini-memo.ts'
 import styles from './mini-memo.module.css'
 
@@ -39,6 +40,10 @@ export function MemoPicture({ lines, label, children }: { lines: Line[]; label: 
 }
 
 function MemoLine({ line }: { line: Line }) {
+  if (line.image) {
+    const [[x, y], [right, bottom]] = line.points
+    return <image href={line.image} x={x} y={y * .75} width={right - x} height={(bottom - y) * .75} />
+  }
   return (
     <polyline
       data-part="memo-line"
@@ -70,6 +75,16 @@ const POSTED_MS = 4000
 
 export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   const [tool, setTool] = useState<MemoTool>(firstMemoTool)
+  const [lasso, setLasso] = useState(false)
+  const [width, setWidth] = useState(3)
+  const [ink, setInk] = useState(firstMemoTool.kind === 'pen' ? firstMemoTool.color : '#212121')
+  const [selected, setSelected] = useState<number[]>([])
+  const [outline, setOutline] = useState<Point[]>([])
+  const gesture = useRef<{ id: number; path: Point[]; base: Line[]; moving: boolean } | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [reading, setReading] = useState(false)
+  const past = useRef<Line[][]>([])
+  const future = useRef<Line[][]>([])
   const [drawing, setDrawing] = useState<Drawing>(noDrawing)
   // 送っている途中の線（無い時は空）
   const [sending, setSending] = useState<Line[]>([])
@@ -85,7 +100,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   function send(event: DrawEvent) {
     const next = draw(latest.current, event)
     if (next === latest.current) return
-    if (next.lines.length > latest.current.lines.length) markDrawn(id)
+    if (next.lines.length > latest.current.lines.length) remember(latest.current.lines)
     setPosted(false)
     change(next)
   }
@@ -93,7 +108,43 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
     latest.current = next
     setDrawing(next)
   }
-  const undo = () => change(undoLine(latest.current, sending))
+  function remember(lines: Line[]) {
+    past.current.push(lines)
+    future.current = []
+    markDrawn(id)
+    setPosted(false)
+  }
+  function historyStep(from: Line[][], to: Line[][]) {
+    if (posting || reading || latest.current.stroke || gesture.current) return
+    const lines = from.pop()
+    if (!lines) return
+    to.push(latest.current.lines)
+    setSelected([])
+    change({ lines, stroke: null })
+  }
+  const undo = () => historyStep(past.current, future.current)
+  function choosePen(color: string) {
+    setLasso(false)
+    setSelected([])
+    setInk(color)
+    setTool({ kind: 'pen', color })
+  }
+  async function insert(file: File) {
+    setReading(true)
+    setMessage('')
+    try {
+      const line = await imageLine(file)
+      const lines = latest.current.lines
+      remember(lines)
+      change({ lines: [...lines, line], stroke: null })
+      setLasso(true)
+      setSelected([lines.length])
+    } catch {
+      setMessage('画像を読めませんでした。16MB 以下の PNG・JPEG・WebP を選んでください')
+    } finally {
+      setReading(false)
+    }
+  }
   useEffect(() => {
     if (!posted) return
     const timer = setTimeout(() => setPosted(false), POSTED_MS)
@@ -113,36 +164,81 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
     return () => document.removeEventListener('keydown', onKey)
   })
   const pointOf = (event: PointerEvent<HTMLDivElement>) => toPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
+  function moveSelection(event: PointerEvent<HTMLDivElement>, finish = false) {
+    const g = gesture.current
+    if (!g || g.id !== event.pointerId) return
+    const point = pointOf(event)
+    if (g.moving) {
+      const lines = translate(g.base, selected, point[0] - g.path[0][0], point[1] - g.path[0][1])
+      if (finish) {
+        if (point[0] === g.path[0][0] && point[1] === g.path[0][1]) setSelected([])
+        else remember(g.base)
+      }
+      change({ lines, stroke: null })
+    } else {
+      g.path.push(point)
+      setOutline(finish ? [] : [...g.path])
+      if (finish) setSelected(selectLines(g.base, g.path))
+    }
+    if (finish) gesture.current = null
+  }
   const handlers = {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (posting || reading || gesture.current || event.button !== 0) return
+      if (lasso) {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        gesture.current = { id: event.pointerId, base: latest.current.lines, path: [pointOf(event)], moving: selected.length > 0 }
+        return
+      }
       // 指やペンでは、字を打つ欄や HTML の版の枠から離れないことがあるので、離す（描いた後の ⌘／Ctrl＋Z が、ミニメモに効くように）
       const focused = document.activeElement
       if (isTypingField(focused) || focused?.tagName === 'IFRAME') (focused as HTMLElement).blur()
-      send({ type: 'down', pointerId: event.pointerId, point: pointOf(event), pen: penOf(tool), canDraw: true, mainButton: event.button === 0, onMark: false })
+      send({ type: 'down', pointerId: event.pointerId, point: pointOf(event), pen: tool.kind === 'pen' ? { color: tool.color, width } : penOf(tool), canDraw: true, mainButton: event.button === 0, onMark: false })
       try {
         event.currentTarget.setPointerCapture(event.pointerId)
       } catch {
         send({ type: 'captureFailed', pointerId: event.pointerId })
       }
     },
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) => send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) }),
-    onPointerUp: (event: PointerEvent<HTMLDivElement>) => send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) }),
-    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => send({ type: 'cancel', pointerId: event.pointerId }),
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => lasso ? moveSelection(event) : send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) }),
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => lasso ? moveSelection(event, true) : send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) }),
+    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
+      const g = gesture.current
+      if (g?.id === event.pointerId) {
+        gesture.current = null
+        setOutline([])
+        change({ lines: g.base, stroke: null })
+      }
+      send({ type: 'cancel', pointerId: event.pointerId })
+    },
     onPointerLeave: (event: PointerEvent<HTMLDivElement>) => send({ type: 'leave', pointerId: event.pointerId, point: pointOf(event) }),
   }
 
   async function post() {
     const sent = latest.current.lines
     if (sent.length === 0 || posting) return
+    if (reading || gesture.current || latest.current.stroke) return
+    if (new Blob([JSON.stringify({ lines: sent })]).size > MAX_NOTICE_BYTES) {
+      setMessage('一度に送る量が多すぎます。「もどす」で画像を減らしてください')
+      return
+    }
     setSending(sent)
     setMessage('')
     setPosted(false)
     try {
       await onPost(sent)
+      past.current = []
+      future.current = []
+      setSelected([])
       change(afterPosted(latest.current, sent))
       setPosted(true)
     } catch (error) {
       const reason = error instanceof Error ? error.message : ''
+      if (reason === 'memo_full' || reason === 'solved') {
+        past.current = []
+        future.current = []
+        setSelected([])
+      }
       change(afterPostFailed(latest.current, sent, reason))
       setMessage(postFailedMessage(reason))
     } finally {
@@ -156,38 +252,38 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
       <div className={styles.paper} {...handlers} data-part="memo-area">
         <MemoPicture lines={sketch} label={`気づき ${number} のミニメモの絵`}>
           {drawing.lines.map((line, index) => (
-            <MemoLine key={`pending-${index}`} line={line} />
+            <g key={index} className={selected.includes(index) ? styles.selected : undefined}><MemoLine line={line} /></g>
           ))}
+          {outline.length > 1 && <polygon points={outline.map(([x,y]) => [x,y*.75].join(',')).join(' ')} stroke="#2a468a" strokeDasharray="2 1" strokeWidth=".5" fill="#407aff22" />}
           {current && <MemoLine line={current} />}
         </MemoPicture>
       </div>
       <div className={styles.tools} role="group" aria-label="ミニメモの道具" data-part="memo-tools">
-        {memoColors.map((choice) => (
-          <button
-            key={choice.color}
-            type="button"
-            className={styles.color}
-            style={{ background: choice.color }}
-            aria-label={choice.name}
-            aria-pressed={tool.kind === 'pen' && tool.color === choice.color}
-            data-part="memo-color"
-            onClick={() => setTool((before) => withMemoColor(before, choice.color))}
-          />
-        ))}
-        <button type="button" className={styles.eraser} aria-pressed={tool.kind === 'eraser'} data-part="memo-eraser" onClick={() => setTool({ kind: 'eraser' })}>
-          消しゴム
-        </button>
-        <div className={styles.actions}>
-          <button type="button" className={styles.undo} data-part="memo-undo" disabled={undoLine(drawing, sending) === drawing} onClick={undo}>
-            もどす
-          </button>
-          <button type="button" className={styles.post} data-part="memo-post" disabled={posting || drawing.lines.length === 0} onClick={post}>
+        <button type="button" className={styles.undo} data-part="memo-undo" disabled={posting || !past.current.length} onClick={undo}>↶ もどす</button>
+        <button type="button" className={styles.undo} disabled={posting || !future.current.length} onClick={() => historyStep(future.current, past.current)}>↷ やり直す</button>
+        <button type="button" aria-pressed={!lasso && tool.kind === 'pen'} onClick={() => choosePen(ink)}>✎ ペン</button>
+        <button type="button" aria-pressed={!lasso && tool.kind === 'eraser'} data-part="memo-eraser" onClick={() => { setLasso(false); setSelected([]); setTool({ kind: 'eraser' }) }}>消しゴム</button>
+        <button type="button" aria-pressed={lasso} onClick={() => { setLasso(true); setSelected([]) }}>◌ 投げ縄</button>
+        <button type="button" disabled={posting || reading} onClick={() => fileInput.current?.click()}>＋ 画像挿入</button>
+        <input hidden type="file" ref={fileInput} accept="image/png,image/jpeg,image/webp" onChange={event => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void insert(file)
+        }} />
+      </div>
+      {lasso && <small>{selected.length ? 'ドラッグで移動・タップで選択解除' : 'のせる前の線や画像を囲んでください'}</small>}
+      {!lasso && tool.kind === 'pen' && <div className={styles.palette} role="group" aria-label="ペンの太さと色">
+        {[1.5, 3, 7].map((n,i) => <button type="button" key={n} aria-label={['細い','ふつう','太い'][i]} aria-pressed={width === n} onClick={() => setWidth(n)}><span style={{height:n}} /></button>)}
+        {memoColors.map(choice => <button type="button" key={choice.color} className={styles.color} style={{ background: choice.color }} aria-label={choice.name} aria-pressed={ink === choice.color} data-part="memo-color" onClick={() => choosePen(choice.color)} />)}
+        <label className={styles.picker} style={{borderColor: ink}}>＋<input type="color" aria-label="好きな色" value={ink} onChange={event => choosePen(event.target.value)} /></label>
+      </div>}
+      <div className={styles.actions}>
+          <button type="button" className={styles.post} data-part="memo-post" disabled={posting || reading || drawing.lines.length === 0} onClick={post}>
             のせる
           </button>
-          <button type="button" className={styles.close} data-part="memo-close" aria-label="ミニメモをとじる" disabled={posting} onClick={onClose}>
+          <button type="button" className={styles.close} data-part="memo-close" aria-label="ミニメモをとじる" disabled={posting || reading} onClick={onClose}>
             とじる
           </button>
-        </div>
       </div>
       {/* 失敗の文（alert）と「のせました」（status）は、別の要素。同じ 1 行の枠に出すので、出ても、ほかの物が動かない */}
       <div className={styles.messageRow}>

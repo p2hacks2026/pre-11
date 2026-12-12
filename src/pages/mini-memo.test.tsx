@@ -124,7 +124,7 @@ describe('ミニメモの見た目（MiniMemo）', () => {
     const html = renderToString(<MiniMemo number={3} sketch={[line('#1e88e5')]} onPost={async () => {}} onClose={() => {}} />)
     expect(html.split('data-part="memo-color"').length - 1).toBe(5)
     expect(html).toContain('消しゴム')
-    expect(html.replace(/<[^>]*>/g, '')).toContain('もどすのせるとじる')
+    for (const label of ['もどす', 'やり直す', '投げ縄', '画像挿入', '好きな色', '細い', '太い', 'のせる', 'とじる']) expect(html).toContain(label)
     // 描く前は、「もどす」は押せない（のせた線は、戻せない）
     expect(html).toMatch(/data-part="memo-undo" disabled=""/)
     expect(html.split('data-part="memo-line"').length - 1).toBe(1)
