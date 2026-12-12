@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Notice } from '../api/places.ts'
-import { addCarried, cityBuildings } from './night-city.ts'
+import { addCarried, buildingShape, cityBuildings } from './night-city.ts'
 import NightCity from './NightCity.tsx'
 
 // 決まり「夜の街」
@@ -69,5 +69,50 @@ describe('夜の街の窓', () => {
     const html = render([notice(1, 2), notice(2, 2)], [2])
     expect(links(html)).toHaveLength(1)
     expect(html).toContain('data-waiting="2"')
+  })
+})
+
+describe('夜の街のビルの形（見た目だけ。窓の数と並びは変えない）', () => {
+  it('ビルの番号だけで決まる（何度求めても同じ）', () => {
+    for (let index = 0; index < 30; index++) expect(buildingShape(index)).toEqual(buildingShape(index))
+  })
+
+  it('初めの 3 つは、列の数・高さ・屋上が、どれも違う（同じ形の箱を並べない）', () => {
+    const [a, b, c] = [0, 1, 2].map(buildingShape)
+    expect(new Set([a.cols, b.cols, c.cols]).size).toBe(3)
+    expect(new Set([a.rise, b.rise, c.rise]).size).toBe(3)
+    expect(new Set([a.roof, b.roof, c.roof]).size).toBe(3)
+  })
+
+  it('隣り合うビルは、何番まで増えても、同じ形にならない', () => {
+    for (let index = 0; index < 60; index++) {
+      const [now, next] = [buildingShape(index), buildingShape(index + 1)]
+      expect(`${now.cols}${now.roof}${now.rise}`).not.toBe(`${next.cols}${next.roof}${next.rise}`)
+    }
+  })
+
+  it('描いたビルには、形の印が付き、窓の数は 8 つのまま', () => {
+    const html = renderToString(
+      <StaticRouter location="/review/abc123">
+        <NightCity notices={[notice(1, 2)]} placePath="/review/abc123" />
+      </StaticRouter>,
+    )
+    expect(html.match(/data-part="building"/g)).toHaveLength(3)
+    expect(html).toMatch(/data-part="building" data-roof="step"/)
+    expect(html.match(/data-part="city-window"|data-part="city-dark"/g)).toHaveLength(24)
+  })
+
+  it('形は、列の数と窓の無い階の高さを、ビルの style に出す。8 つ目からも、高さの違いは決めた幅の中', () => {
+    const html = renderToString(
+      <StaticRouter location="/review/abc123">
+        <NightCity notices={[notice(1, 2)]} placePath="/review/abc123" />
+      </StaticRouter>,
+    )
+    expect(html).toContain('--cols:3;--rise:18px')
+    for (let index = 7; index < 40; index++) {
+      const base = buildingShape(index % 7)
+      expect(buildingShape(index).rise - base.rise).toBeGreaterThanOrEqual(0)
+      expect(buildingShape(index).rise - base.rise).toBeLessThanOrEqual(30)
+    }
   })
 })

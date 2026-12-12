@@ -1,7 +1,8 @@
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
 import type { Notice } from '../api/places.ts'
 import Bulb from './Bulb.tsx'
-import { cityBuildings } from './night-city.ts'
+import { buildingShape, cityBuildings } from './night-city.ts'
 import styles from './night-city.module.css'
 
 // 夜の街（決まり「夜の街」）。レビューの場の下に、ビルと窓が出る。灯った窓を押すと、その気づきの詳細が重ねて出る。
@@ -17,8 +18,17 @@ type Props = {
 export default function NightCity({ notices, placePath, waiting = [] }: Props) {
   return (
     <section className={styles.city} aria-label="夜の街" data-part="city">
-      {cityBuildings(notices).map((windows, building) => (
-        <div key={building} className={styles.building} data-part="building">
+      {cityBuildings(notices).map((windows, building) => {
+        const shape = buildingShape(building)
+        return (
+        <div
+          key={building}
+          className={styles.building}
+          data-part="building"
+          data-roof={shape.roof}
+          data-tone={shape.tone}
+          style={{ '--cols': shape.cols, '--rise': `${shape.rise}px` } as CSSProperties}
+        >
           {windows.map((number, index) =>
             number !== null && !waiting.includes(number) ? (
               <Link
@@ -36,7 +46,8 @@ export default function NightCity({ notices, placePath, waiting = [] }: Props) {
             ),
           )}
         </div>
-      ))}
+        )
+      })}
     </section>
   )
 }
