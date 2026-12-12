@@ -84,13 +84,20 @@ describe('変更の履歴（GET /api/places/:placeId/history）', () => {
     ])
   })
 
-  it('変わらなかった時（同じ名前の2回目の「!」）は、行は増えない', async () => {
+  it('「たしかに」の追加・取り消しは各1行だけ残り、再送しても既存の履歴は変わらない', async () => {
     const { env } = fakeEnv()
     const placeId = await newPlace(env)
     await handle(json(`/${placeId}/notices`, 'POST', { lines: [line] }, '見る人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
     await handle(named(`/${placeId}/notices/1/bangs`, '別の人'), env)
-    expect(kinds(await history(env, placeId)).map(([kind]) => kind)).toEqual(['bang_added', 'notice_placed', 'place_created'])
+    const before = await history(env, placeId)
+    expect(before.map((row) => row.kind)).toEqual(['bang_added', 'notice_placed', 'place_created'])
+    const remove = () => handle(new Request(named(`/${placeId}/notices/1/bangs`, '別の人'), { method: 'DELETE' }), env)
+    await remove()
+    await remove()
+    const [last, ...earlier] = await history(env, placeId)
+    expect(last).toMatchObject({ kind: 'bang_removed', noticeNumber: 1, createdBy: '別の人' })
+    expect(earlier).toEqual(before)
   })
 
   it('無い場は 404。ほかの場の行は、出ない', async () => {

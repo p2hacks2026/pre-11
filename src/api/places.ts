@@ -316,14 +316,22 @@ export async function withdrawNotice(placeId: string, noticeNumber: number, name
   if (!response.ok || data.number !== noticeNumber) throw new Error(data.error ?? 'failed')
 }
 
-/** 「たしかに」を足す。足した後の気づきを返す（同じ名前の2回目は、again が true で、数は変わらない）。断られた時は、理由（error の語）を持ったエラーを投げる */
-export async function addBang(placeId: string, noticeNumber: number, name: string): Promise<Notice & { again?: boolean }> {
+/** 同じ操作を繰り返した時は、数を変えずに again を返す。 */
+export function addBang(placeId: string, noticeNumber: number, name: string) {
+  return changeBang(placeId, noticeNumber, name, 'POST')
+}
+
+export function removeBang(placeId: string, noticeNumber: number, name: string) {
+  return changeBang(placeId, noticeNumber, name, 'DELETE')
+}
+
+async function changeBang(placeId: string, noticeNumber: number, name: string, method: 'POST' | 'DELETE'): Promise<Notice & { again?: boolean }> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/bangs`, {
-    method: 'POST',
+    method,
     headers: { 'X-Name': encodeURIComponent(name) },
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
-  if (!response.ok || typeof data.bangs !== 'number') throw new Error(data.error ?? 'failed')
+  if (!response.ok || data.number !== noticeNumber || typeof data.bangs !== 'number') throw new Error(data.error ?? 'failed')
   return data as Notice
 }
 
@@ -359,7 +367,7 @@ export async function placeAnswer(placeId: string, noticeNumber: number, answer:
     body: JSON.stringify(answer),
   })
   const data = (await response.json().catch(() => ({}))) as Partial<Notice> & { error?: string }
-  if (!response.ok || !Array.isArray(data.answers)) throw new Error(data.error ?? 'failed')
+  if (!response.ok || data.number !== noticeNumber || !Array.isArray(data.answers)) throw new Error(data.error ?? 'failed')
   return data as Notice
 }
 

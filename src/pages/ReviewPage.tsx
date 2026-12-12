@@ -152,7 +152,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [added, setAdded] = useState<Notice[]>([])
   // この画面で置いた時刻（番号ごと）
   const placedAt = useRef(new Map<number, number>())
-  // カードの「たしかに」「返信」「ほか N 件の返信を表示」（決まり「気づきのカード」「返信をひらく」）。この画面で足した分は、読んだ気づきに重ねる
+  // カードの「たしかに」「返信」「ほか N 件の返信を表示」（決まり「気づきのカード」「返信をひらく」）。この画面での変更を、読んだ気づきに重ねる
   const talk = useCardTalk(place?.id, placePath)
   // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、ひらいた所にも、詳細にも、これを重ねて出す）
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
@@ -163,7 +163,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const notices = useMemo(
     () =>
       place
-        ? withoutGone(withWorking(withPostedSketches(mergeTalk(stillThere(added, place.notices, placedAt.current, readAt).reduce(addNotice, place.notices), talk.updates), postedSketches), working.changes, place.notices), gone)
+        ? withoutGone(withWorking(withPostedSketches(mergeTalk(stillThere(added, place.notices, placedAt.current, readAt).reduce(addNotice, place.notices), talk.updates, readAt), postedSketches), working.changes, place.notices), gone)
         : [],
     [place, added, talk.updates, postedSketches, working.changes, gone, readAt],
   )
