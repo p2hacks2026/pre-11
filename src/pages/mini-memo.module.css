@@ -1,4 +1,4 @@
-/* 決まり「ミニメモ」の見た目。カードの下に出る、紙の色の、横4・縦3の四角。下に、主の色の道具の帯（色5つと消しゴム）。
+/* 決まり「ミニメモ」の見た目。カードの下に出る、紙の色の、横4・縦3の四角。下に、主の色の道具の帯（投げ縄と画像挿入など）。
    色は、決まり「見た目」の4つ（夜 #282C4A・紙 #EFE9DC・主 #2A468A・明かり #FFE933）。 */
 
 .memo {
@@ -36,29 +36,40 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 8px;
+  padding: 8px;
   border-radius: var(--round-small);
   background: #2A468A;
+  justify-content: center;
+  gap: 4px;
 }
-
-.color {
+.tools button {
+  font: inherit;
+  font-size: .85rem;
+  padding: 4px 7px;
+  min-height: 40px;
+  background: transparent;
+  color: white;
+  border: 1px solid transparent;
+  border-radius: var(--round-small);
+}
+.tools button[aria-pressed="true"] { border-color: white; background: #ffffff24; }
+.tools button:disabled { opacity: .5; }
+.palette { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.palette button, .picker {
   width: 32px;
   height: 32px;
   min-height: 32px;
   padding: 0;
-  border: 2px solid rgb(255 255 255 / 60%);
-  border-radius: var(--round-small);
+  border: 1px solid #282c4a44;
+  border-radius: 50%;
+  background: transparent;
 }
-
-.color[aria-pressed='true'],
-.eraser[aria-pressed='true'] {
-  outline: 3px solid #ffe933;
-  outline-offset: 1px;
-}
-
-.eraser,
-.undo,
+.palette button[aria-pressed="true"] { outline: 2px solid #2a468a; outline-offset: 1px; }
+.palette span { display: block; width: 20px; background: #212121; margin: auto; border-radius: var(--round-pill); }
+.picker { position: relative; display: grid; place-items: center; border-width: 3px; }
+.picker input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.picker:focus-within { outline: 2px solid #2a468a; }
+.selected { filter: drop-shadow(0 0 1px #008cff); opacity: .7; }
 .post,
 .close {
   min-height: 36px;
@@ -70,7 +81,7 @@
   font: inherit;
 }
 
-/* 「もどす」「のせる」「とじる」は、右にまとめる（入りきらない時は、次の行） */
+/* 「のせる」「とじる」は、右にまとめる（入りきらない時は、次の行） */
 .actions {
   display: flex;
   gap: 8px;
@@ -82,7 +93,7 @@
   font-weight: 600;
 }
 
-.undo:disabled,
+
 .post:disabled,
 .close:disabled {
   opacity: 0.5;
