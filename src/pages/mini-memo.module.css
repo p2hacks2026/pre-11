@@ -120,7 +120,8 @@
   display: none;
 }
 
-/* 消しゴムは「選ぶ所」なので、ペンの色と同じ小さい丸み */
 .eraser {
-  border-radius: var(--round-small);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
