@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "oxc"],
-  "ignorePatterns": ["dist", ".wrangler", "worker-configuration.d.ts"],
+  "ignorePatterns": ["dist", ".wrangler", "worker-configuration.d.ts", "src/kurame-rig/kurame.js"],
   "rules": {
     "no-var": "error",
     "typescript/no-explicit-any": "error",

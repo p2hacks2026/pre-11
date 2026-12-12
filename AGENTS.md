@@ -47,12 +47,13 @@
 - 変数・関数: camelCase。型と React の部品は、PascalCase。D1 の表と列は、snake_case
 - 使わない書き方: `any`、`var`
 - 画面の語: `name`（名前を入れる）、`home`（はじめ）、`new`（新しく始める）、`review`（レビューの場）、`detail`（気づきの詳細）、`history`（変更の履歴）、`help`（使い方）、`github`（GitHub から選ぶ）。行き先（URL）も、ファイル名も、絵のファイルも、この語に揃える
-- 絵のファイル名: レイアウトは `design/layout-<画面の語>-pc.png` と `design/layout-<画面の語>-tablet.png`。部品は `design/mark-off.png`、`design/mark-on.png`（デザイナーが描いた電球。500×500）、`design/guide.png`。電球の、画面に出す大きさに合わせた小さい写し（128×128、透明のまま）は `design/mark-off-128.png`、`design/mark-on-128.png`（画面は、これを `src/pages/Bulb.tsx` の `BulbMark` で使う。元の絵を直したら、写しも作り直す）。くらめちゃんの絵は `design/guide-full.png`（立ち絵）、`design/guide-face.png`（顔。丸く切り抜いて使う）、`design/guide-carry-off.png`（消えた電球を運ぶ）、`design/guide-carry-on.png`（灯った電球を運ぶ）
+- 絵のファイル名: レイアウトは `design/layout-<画面の語>-pc.png` と `design/layout-<画面の語>-tablet.png`。部品は `design/mark-off.png`、`design/mark-on.png`（デザイナーが描いた電球。500×500）、`design/guide.png`。電球の、画面に出す大きさに合わせた小さい写し（128×128、透明のまま）は `design/mark-off-128.png`、`design/mark-on-128.png`（画面は、これを `src/pages/Bulb.tsx` の `BulbMark` で使う。元の絵を直したら、写しも作り直す）。くらめちゃんの絵は `design/guide-full.png`（立ち絵）、`design/guide-face.png`（顔。丸く切り抜いて使う）、`design/guide-carry-off.png`（消えた電球を運ぶ）、`design/guide-carry-on.png`（灯った電球を運ぶ）、`design/guide-rig.webp`（動く立ち絵の元の絵。この1枚だけ WebP。`design/guide-full.png` と同じ絵の大きい写し）
 
 ## 6. 技術とフォルダ
 <!-- 当日: 使う技術と、フォルダの役割を書く -->
 - 技術: Vite＋TypeScript＋React（画面）、React Router（行き先）、Cloudflare Workers＋D1＋R2（置き場所とデータ）。電球とミニメモの絵は、SVG で描く
 - `src/`: 画面。`src/pages/` に、画面ごとのファイル。行き先は `src/App.tsx`
+- `src/kurame-rig/`: くらめちゃんの動く立ち絵（決まり「案内役」）。`kurame.js` は利用者が用意した試作で、素の JavaScript（lint の外。通信・保存・`eval` が無い事は `scripts/kurame-rig.test.mjs` が確かめる。pre-11 の側で足した所は、オプション `pad`・`input`・`track`・`reach` と、見えない間の pointermove を捨てる事、最初の描画が失敗した時の後始末だけ）。`load.ts` が、ブラウザの中でだけ、後から（`import()`）`kurame.js` と `design/guide-rig.webp` を読む（別のかたまりになり、はじめの画面の読み込みには入らない）。部品は `src/KurameRig.tsx`（止まった立ち絵の `<img>` をいつも置き、描けたら見えなくして、上に canvas を重ねる。動きを減らす設定の時と、動かせない端末では、止まった絵のまま）で、`src/Stage.tsx` と `src/pages/HelpPage.tsx` が使う（`src/pages/Kurame.tsx` の端の顔とは別の物）。`VITE_SCREENS`（HTML 1枚）では読まない（`scripts/live-self.test.mjs` が確かめる）
 - `worker/`: Cloudflare Workers。画面のファイル以外（`/api/` で始まる URL）を受ける
 - `migrations/`: D1 の表
 - `shared/`: 画面と Worker の両方で使う物
@@ -65,7 +66,7 @@
 - GitHub App の名前 `GITHUB_APP_SLUG`（`https://github.com/apps/<この部分>`。この道具をリポジトリに入れる画面へのリンクに使う）: 鍵と同じく、手元は `.dev.vars`、置き場所は `npx wrangler secret put GITHUB_APP_SLUG` で入れる
 - くらめちゃんの提案の鍵 `ANTHROPIC_API_KEY`: 手元は `.dev.vars`、置き場所は `npx wrangler secret put ANTHROPIC_API_KEY`。値は、どこにも書かない。無い時は、提案だけが使えない。モデルは `ANTHROPIC_MODEL`（無くてよい。既定は `claude-opus-5-5`。替える時は、effort と、決まった形の返事を使えるモデルにする）
 - `docs/`: 文書（仕様書、記録）
-- `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG
+- `design/`: 絵（レイアウト、イラスト、ロゴなど）。PNG か SVG（動く立ち絵の元の絵 `guide-rig.webp` だけ WebP）
 - `scripts/screens.mjs`: 今の画面の写し（スクリプトの無い HTML）を8つ作る（`node scripts/screens.mjs [出す先]`。パソコンの Chrome か Edge を使う）。main に入ると、CI（`.github/workflows/screens.yml`）が `screens` ブランチに置くので、この道具の「GitHub から取り込む」で、今の画面をレビューできる。`screens` ブランチは写しだけで、手では書かない
 - 動く HTML: 上の `screens.mjs` は、`live-home.html` と `live-review.html`（スクリプトも絵も中に入れた HTML 1枚。通信しない）も作る。組み立ては `scripts/live/`（製品の画面をそのまま使い、`/api/` と端末の覚え書きは HTML の中の代わりの物）。`/api/` の返事の形や、画面の `data-part` の名前を変えた時は、`scripts/live/` も合わせる。解決・GitHub・Kotlin・場を作ることは、動かない文を出す
 - この道具自身を HTML 1枚にして動かす: 型で組み立てる時（`VITE_SCREENS=1`）だけ、`src/main.tsx` が `src/live-self/start.ts` を読み、`/api/` の代わり（`scripts/live/`）と見本のデータ（`src/live-self/sample.ts`。場 1 つ、気づき 3 つ。リポジトリに置く）で動く。名前 → はじめ → 見本の場（前に入った場に出る。合言葉は `sample01`）→ 気づきを置く、まで動き、場を作る・解決・GitHub・Kotlin・提案は、動かない文が出る。ふつうの組み立てには入らない（`scripts/live-self.test.mjs` が確かめる）。移った先の画面のタブ（枠の名前 `pre-11:screen:/path`）は、枠の中の覚え書きが空なので、見本の名前（`src/live-self/screen.ts` の `SAMPLE_NAME`）を入れて始め、この道具に無い path は、はじめの画面から始める。ふつうに開いた時（名前の無い枠）は、今までどおり名前の画面から始まる。画面の行き先を足した時は、`screen.ts` の `SCREEN_PATTERNS` も合わせる（`screen.test.ts` が確かめる）。見本の形を変える時は、`src/api/places.ts` の型に合わせる（`sample.ts` の型が合わなくなると、型の検査で落ちる）

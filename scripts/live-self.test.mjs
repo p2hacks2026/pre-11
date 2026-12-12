@@ -23,6 +23,22 @@ describe('ふつうの組み立てに、見本のデータと代わりの /api/ 
   })
 })
 
+describe('動く立ち絵（src/kurame-rig/）は、別のかたまりで、後から読む', () => {
+  it('ふつうの組み立てでは、kurame.js と絵（guide-rig.webp）が、はじめの画面の JS（index-*.js）に入らず、別の JS に入っている', { skip: !existsSync(client) && '組み立てた物が無い（npm run build の後に動く）' }, () => {
+    const scripts = readdirSync(client).filter((file) => file.endsWith('.js'))
+    const entry = scripts.filter((file) => file.startsWith('index-'))
+    const others = scripts.filter((file) => !file.startsWith('index-'))
+    assert.ok(entry.length > 0)
+    for (const file of entry) {
+      const code = readFileSync(join(client, file), 'utf8')
+      assert.equal(code.includes('guide-rig'), false, `${file} に絵 guide-rig が入っている`)
+      assert.equal(code.includes('webglcontextrestored'), false, `${file} に kurame.js が入っている`)
+    }
+    assert.ok(others.some((file) => readFileSync(join(client, file), 'utf8').includes('webglcontextrestored')), 'kurame.js の別のかたまりが無い')
+    assert.ok(others.some((file) => readFileSync(join(client, file), 'utf8').includes('guide-rig')), '絵を読む別のかたまりが無い')
+  })
+})
+
 describe('型で、この道具自身を HTML 1枚にした時は、見本のデータと代わりの /api/ が入る', () => {
   it('入っている目印が、ふつうの組み立ての確かめと同じ文字で、外の URL は 0', { timeout: 180000 }, () => {
     const folder = mkdtempSync(join(tmpdir(), 'live-self-'))
@@ -36,6 +52,8 @@ describe('型で、この道具自身を HTML 1枚にした時は、見本のデ
       for (const mark of ['sampleplace00001', '見本の画面', '__LIVE__', '見本の画面なので']) assert.equal(html.includes(mark), true, `「${mark}」が入っていない`)
       assert.equal(result.stdout.includes('外の URL'), false, result.stdout)
       // 手元の場所と、置き場所の URL が入っていない
+      // 動く立ち絵（kurame.js と絵）は、HTML が大きくならないように、入れない（止まった絵のまま）
+      for (const value of ['webglcontextrestored', 'guide-rig', 'data:image/webp']) assert.equal(html.includes(value), false, `「${value}」が入っている`)
       for (const value of [root, root.replaceAll('\\', '/'), 'workers.dev']) assert.equal(html.includes(value), false, `「${value}」が入っている`)
     } finally {
       rmSync(folder, { recursive: true, force: true })
