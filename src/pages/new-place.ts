@@ -2,14 +2,15 @@ import { isDiscordWebhook } from '../../shared/discord.ts'
 import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, MAX_FILE_BYTES, fileTypeOf, isHtmlWidth } from '../../shared/files.ts'
 import { type GithubSource, fileTypeOfPath, isGithubSource, sourceName } from '../../shared/github.ts'
 import { isKotlinFileName } from '../kotlin/to-version.ts'
+import { isProcessingChoiceName } from '../processing/to-version.ts'
 
 // 画面「新しく始める」で出す文と、「選んだ時」「押した時」に何をするかの判断（決まり「場の作り方」）。
 // 判断は、画面の部品（NewPage.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 export const messages = {
   nothingChosen: '画像か HTML を選んでください',
-  // 新しく始める画面は、Kotlin も選べる。「直した画面を足す」（review-versions.ts）は、上の文のまま
-  nothingChosenNew: '画像か HTML か Kotlin を選んでください',
+  // 新しく始める画面は、Kotlin と Processing も選べる。「直した画面を足す」（review-versions.ts）は、上の文のまま
+  nothingChosenNew: '画像か HTML か Kotlin か Processing を選んでください',
   tooLarge: 'ファイルが大きすぎます',
   failed: '場を作れませんでした',
   badDiscord: 'Discord の知らせ先は、Discord の Webhook の URL（https://discord.com/api/webhooks/… の形）を入れてください',
@@ -44,6 +45,13 @@ export function refuseNewReason(file: ChosenFile | null): string | null {
 /** 「Kotlin を選ぶ」で選んだファイル（zip か .kt）を、受け取れるか。中身は、「場を作る」を押した時に確かめる（決まり「Kotlin の取り込み」） */
 export function refuseKotlinReason(file: ChosenFile | null): string | null {
   if (!file || !isKotlinFileName(file.name ?? '')) return messages.nothingChosenNew
+  if (file.size > MAX_FILE_BYTES) return messages.tooLarge
+  return null
+}
+
+/** 「Processing を選ぶ」で選んだファイル（.pde か zip）を、受け取れるか。中身は、「場を作る」を押した時に確かめる（決まり「Processing の取り込み」） */
+export function refuseProcessingReason(file: ChosenFile | null): string | null {
+  if (!file || !isProcessingChoiceName(file.name ?? '')) return messages.nothingChosenNew
   if (file.size > MAX_FILE_BYTES) return messages.tooLarge
   return null
 }

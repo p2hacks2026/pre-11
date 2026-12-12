@@ -4,10 +4,11 @@ import { HTML_TYPE, type HtmlWidth, IMAGE_TYPES, fileTypeOf, isHtmlWidth } from 
 import { isFolderPath, isKotlinSource, sourceName } from '../../shared/github.ts'
 import { GithubError } from '../api/github.ts'
 import { CreatePlaceError, createPlace, fetchPlace } from '../api/places.ts'
-import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
+import { KotlinError, kotlinToVersionFile } from '../kotlin/to-version.ts'
+import { ProcessingError, processingToVersionFile } from '../processing/to-version.ts'
 import { readName } from '../name.ts'
 import Stage from '../Stage.tsx'
-import { afterChoose, afterFailed, backPath, beforeCreate, firstPlaceOf, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, reviewPath } from './new-place.ts'
+import { afterChoose, afterFailed, backPath, beforeCreate, firstPlaceOf, fromPlaceOf, githubChoiceOf, githubPlaceholder, holdDiscord, keptWidthOf, latestWidthOf, newPath, readHeldDiscord, refuseKotlinReason, refuseNewReason, refuseProcessingReason, reviewPath } from './new-place.ts'
 import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
 import styles from './new-page.module.css'
 import { buildingText } from './web-build.ts'
@@ -16,6 +17,7 @@ import { buildingText } from './web-build.ts'
 // 画像を選んで場を作る動きは、決まり「場の作り方」。「選んだ時」「押した時」に何をするかの判断は、new-place.ts にある。
 // HTML を選んで場を作る動きは、決まり「HTML の置き方」。知らせ先を入れて作ると、決まり「Discord への知らせ」で、知らせが出る。
 // Kotlin（zip か .kt）は、「場を作る」を押した時に、端末の中で HTML にまとめて送る（決まり「Kotlin の取り込み」）。
+// Processing（.pde か zip）も、「場を作る」を押した時に、端末の中で HTML にまとめて送る（決まり「Processing の取り込み」）。幅は、HTML と同じに選べる。
 // GitHub から選んだファイル（Kotlin はフォルダも）は、GitHub から選ぶ画面から、出どころ（リポジトリ、ブランチ、場所）を持って戻ってくる。
 // 中身は、「場を作る」を押した時に読む（決まり「ファイルを選ぶ」: 場を作る時に、その時のファイルの中身が版になる）。
 // いくつも選んだ時は、全部読めてから、ファイルごとに場を作ってつなげる（github-places.ts）。
@@ -35,6 +37,7 @@ export default function NewPage() {
   const imageInput = useRef<HTMLInputElement>(null)
   const htmlInput = useRef<HTMLInputElement>(null)
   const kotlinInput = useRef<HTMLInputElement>(null)
+  const processingInput = useRef<HTMLInputElement>(null)
   // 名前を入れる画面をはさんで戻ってきた時の、自分で選んでいた幅
   const [keptWidth] = useState(() => keptWidthOf(location.state))
   // HTML の出る幅（決まり「HTML の置き方」）。最初は、スマホの幅（「＋」から来た時は、元の場の幅）
@@ -51,6 +54,8 @@ export default function NewPage() {
     })
   }, [from])
   const [file, setFile] = useState<File | null>(null)
+  // 端末のファイルを、どのボタンで選んだか（zip は、Kotlin にも Processing にもなるので、選んだボタンで決まる）
+  const [fileKind, setFileKind] = useState<'kotlin' | 'processing' | null>(null)
   // GitHub から選んだファイルの出どころ（一覧の順）。端末のファイルを選ぶと、消える
   const [github, setGithub] = useState(() => githubChoiceOf(location.state))
   // 場を作る途中で失敗した後の、やり直し。残りを作り終えた時も、1つ目のファイルの場を出す（決まり「場の作り方」）
@@ -68,16 +73,19 @@ export default function NewPage() {
   useEffect(() => () => sending.current?.abort(), [])
 
   // 選んだ物が Kotlin か。Kotlin の時は、HTML の幅は選べず、スマホの幅
-  const kotlin = github.length > 0 ? github.every(isKotlinSource) : file !== null && isKotlinFileName(file.name)
+  const kotlin = github.length > 0 ? github.every(isKotlinSource) : file !== null && fileKind === 'kotlin'
+  // 端末で選んだ物が Processing か。幅は、HTML と同じに選べる
+  const processing = github.length === 0 && file !== null && fileKind === 'processing'
 
   // 画像を選んだ時も、HTML を選んだ時も、同じ判断（new-place.ts）を通す。Kotlin は、受け取れる名前が違う
-  function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseNewReason) {
+  function chooseFile(event: ChangeEvent<HTMLInputElement>, refuse = refuseNewReason, kind: 'kotlin' | 'processing' | null = null) {
     const chosen = event.target.files?.[0] ?? null
     // 同じファイルを、もう一度選べるように、空に戻す
     event.target.value = ''
     if (!chosen) return
     const next = afterChoose(chosen, refuse)
     setFile(next.file)
+    setFileKind(kind)
     setGithub([])
     setFirst(null)
     setMessage(next.message)
@@ -97,7 +105,7 @@ export default function NewPage() {
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
     // GitHub の Kotlin と Web のアプリは、一覧で選べた物なので、中身は読んだ時に確かめる
     const chosen = github.length > 0 ? githubPlaceholder(github[0]) : file
-    const refuse = github.length > 0 && (isKotlinSource(github[0]) || isFolderPath(github[0].path)) ? () => null : github.length === 0 && kotlin ? refuseKotlinReason : refuseNewReason
+    const refuse = github.length > 0 && (isKotlinSource(github[0]) || isFolderPath(github[0].path)) ? () => null : github.length === 0 && kotlin ? refuseKotlinReason : processing ? refuseProcessingReason : refuseNewReason
     const step = beforeCreate(chosen, readName() ?? '', from ? '' : discord, refuse)
     if (step.do === 'show') {
       setMessage(step.message)
@@ -128,7 +136,8 @@ export default function NewPage() {
       } else {
         if (!file) throw new CreatePlaceError('failed')
         // Kotlin は、まとめた HTML を版にする。動かせない時は、場を作らない
-        const sendFile = kotlin ? await kotlinToVersionFile(file, { signal: controller.signal }) : file
+        // Processing も同じ。まとめた HTML は、HTML の版として送る（幅は、HTML と同じに選べる）
+        const sendFile = kotlin ? await kotlinToVersionFile(file, { signal: controller.signal }) : processing ? await processingToVersionFile(file, { signal: controller.signal }) : file
         // 画像と Kotlin は、幅を使わないので、待たない
         const width = kotlin ? 'phone' : await widthFor(fileTypeOf(sendFile) === HTML_TYPE)
         placeId = await createPlace(sendFile, step.name, controller.signal, width, from ? '' : discord, null, from)
@@ -138,7 +147,7 @@ export default function NewPage() {
     } catch (error) {
       if (controller.signal.aborted) return
       setBuilding('')
-      if (error instanceof KotlinError || error instanceof ImportError) {
+      if (error instanceof KotlinError || error instanceof ProcessingError || error instanceof ImportError) {
         setMessage(error.message)
         setCreating(false)
         return
@@ -194,7 +203,18 @@ export default function NewPage() {
             accept=".zip,.kt,application/zip,application/x-zip-compressed"
             hidden
             data-part="kotlin-file"
-            onChange={(event) => chooseFile(event, refuseKotlinReason)}
+            onChange={(event) => chooseFile(event, refuseKotlinReason, 'kotlin')}
+          />
+          <button type="button" data-part="choose-processing" onClick={() => processingInput.current?.click()} disabled={creating}>
+            Processing を選ぶ
+          </button>
+          <input
+            ref={processingInput}
+            type="file"
+            accept=".pde,.zip,application/zip,application/x-zip-compressed"
+            hidden
+            data-part="processing-file"
+            onChange={(event) => chooseFile(event, refuseProcessingReason, 'processing')}
           />
           <Link to={from ? `/github?from=${from}` : '/github'} className={styles.linkButton} data-part="choose-github">
             GitHub から取り込む
