@@ -4,6 +4,7 @@ import type { Suggestion } from '../../shared/suggestions.ts'
 import { askSuggestions } from '../api/suggestions.ts'
 import CopyButton from './CopyButton.tsx'
 import { suggestionsText } from './copy-text.ts'
+import { wordFromSuggestion } from './suggestion-word.ts'
 import styles from './kurame.module.css'
 
 // 決まり「くらめちゃんの提案」。レビューの場の左下の端から、くらめちゃんが顔を出す。押すと吹き出し（幅が狭い時は、下から出る欄）。
@@ -16,13 +17,16 @@ export type Talk =
   | { kind: 'done'; suggestions: Suggestion[] }
   | { kind: 'error'; message: string }
 
-type BubbleProps = { talk: Talk; onAsk: () => void; onClose: () => void }
+type BubbleProps = { talk: Talk; onAsk: () => void; onClose: () => void; onPlace?: (word: string) => void; focusOnOpen?: boolean }
 
 /** 吹き出しの中身 */
-export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
+export function KurameBubble({ talk, onAsk, onClose, onPlace, focusOnOpen = true }: BubbleProps) {
   const panel = useRef<HTMLElement>(null)
+  // 置いた後に、もう一度開いた時は、フォーカスを取らない（置いたばかりのカードへ、キーボードで行けるように）
   useEffect(() => {
-    panel.current?.focus({ preventScroll: true })
+    if (focusOnOpen) panel.current?.focus({ preventScroll: true })
+    // 開いた時に1回だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
     <section
@@ -69,6 +73,12 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
                   <span>{suggestion.basis}</span>
                   {suggestion.noticeNumber !== null && <span>{`気づき ${suggestion.noticeNumber} について`}</span>}
                 </p>
+                {/* 気づきに触れていない提案だけ。押すと、吹き出しが引っ込み、置く所を選ぶ形になる */}
+                {suggestion.noticeNumber === null && onPlace && (
+                  <button type="button" className={styles.place} data-part="kurame-place" onClick={() => onPlace(wordFromSuggestion(suggestion.title))}>
+                    電球にする
+                  </button>
+                )}
               </li>
             ))}
           </ol>
@@ -94,15 +104,25 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
   )
 }
 
-export default function Kurame({ placeId }: { placeId: string }) {
+/**
+ * placing: 「電球にする」で置く状態の間（吹き出しは引っ込む。提案は、この部品が持ったまま。終わると、同じ提案のまま、もう一度開く）。
+ * onPlace: 「電球にする」を押した時。一言に入れる文字（提案の題）を渡す。置く状態にするのは、呼んだ側
+ */
+export default function Kurame({ placeId, placing = false, onPlace }: { placeId: string; placing?: boolean; onPlace?: (word: string) => void }) {
   const [open, setOpen] = useState(false)
   const [talk, setTalk] = useState<Talk>({ kind: 'idle' })
   const faceButton = useRef<HTMLButtonElement>(null)
+  // 「電球にする」で置いた後の、開き直し（フォーカスを取らない）
+  const returning = useRef(false)
+  useEffect(() => {
+    if (placing) returning.current = true
+  }, [placing])
   // 今聞いている物。閉じた後や、場を離れた後に届いた答えは、出さない
   const asking = useRef<AbortController | null>(null)
   useEffect(() => () => asking.current?.abort(), [])
 
   function close() {
+    returning.current = false
     asking.current?.abort()
     asking.current = null
     setTalk({ kind: 'idle' })
@@ -120,8 +140,8 @@ export default function Kurame({ placeId }: { placeId: string }) {
 
   return (
     <>
-      {open && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} />}
-      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+      {open && !placing && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} onPlace={onPlace} focusOnOpen={!returning.current} />}
+      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open && !placing} aria-disabled={placing} onClick={() => !placing && (open ? close() : setOpen(true))}>
         <img src={face} alt="" />
       </button>
     </>
