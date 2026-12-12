@@ -1,52 +1,120 @@
-/* はじめの画面の、前に入った場の一覧。紙の色の箱に載せる（決まり「見た目」） */
+/* はじめの画面の、前に入った場のビル群（決まり「前に入った場」「見た目」）。
+   ビルの形は、夜の街（night-city.module.css の .building）と同じ。窓は、押せる大きさ（44px）。動きは、札が出る時の淡い現れ方だけ */
 
 .recent {
-  padding: 4px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #efe9dc;
+}
+
+.caption {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.city {
+  --win-w: 44px;
+  --win-h: 44px;
+  --gap: 8px;
+  position: relative;
+  /* 札が、あとに続く「使い方」の上に出るように */
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  /* 行の間と上は、屋上の飾り（いちばん高い塔で 64px）が、上の窓に重ならない分を空ける */
+  gap: 72px 12px;
+  padding-top: 72px;
+}
+
+/* 札が出ているビルは、隣のビルの上に重ねる */
+.city .active {
+  z-index: 4;
+}
+
+.place {
+  position: relative;
+}
+
+/* 窓。ボタンの既定（主の色）に負けないように、.city を付ける */
+.city .window {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--round-small);
+  /* 灯らない窓は、うすい紙の色 */
+  background: rgb(239 233 220 / 30%);
+  cursor: pointer;
+}
+
+.city .window[data-state='lit'] {
+  background: #ffe933;
+  box-shadow: 0 0 10px 2px rgb(255 233 51 / 70%);
+}
+
+/* 無くなった場は、灯らず、さらに淡く、点線の縁 */
+.city .window[data-state='gone'] {
+  background: rgb(239 233 220 / 12%);
+  outline: 1.5px dashed rgb(239 233 220 / 45%);
+  outline-offset: -4px;
+}
+
+.city .window:hover,
+.city .window:focus-visible,
+.city .window[aria-expanded='true'] {
+  outline: 2px solid #efe9dc;
+  outline-offset: 2px;
+}
+
+/* 札。窓のすぐ下に出る。上の余白は、カーソルが窓から札へ渡る間も、札の上にいるための橋 */
+.tag {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 5;
+  width: 236px;
+  max-width: calc(100vw - 24px);
+  padding-top: 8px;
+  transform: translateX(calc(-50% + var(--shift, 0px)));
+  animation: tag-in 0.15s ease-out;
+}
+
+@keyframes tag-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag {
+    animation: none;
+  }
+}
+
+.tagBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
   border-radius: var(--round-large);
   background: #efe9dc;
   color: #343857;
-}
-
-.list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-}
-
-.row + .row {
-  border-top: 1px solid rgb(52 56 87 / 25%);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
 }
 
 /* 名前と数。長い名前は、折り返す */
-.enter,
-.gone {
-  flex: 1 1 auto;
-  min-width: 0;
+.name,
+.gone,
+.counts {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.enter {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 44px;
-  border-radius: var(--round-small);
-  color: inherit;
-  text-decoration: none;
-}
-
-/* 行が押せる事が分かるようにする */
-.enter:hover .name,
-.enter:focus-visible .name {
-  text-decoration: underline;
 }
 
 .name {
@@ -63,8 +131,7 @@
 
 .counts {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
+  flex-direction: column;
   font-size: 0.85rem;
 }
 
@@ -72,14 +139,44 @@
   font-size: 0.9rem;
 }
 
-/* 「外す」は、枠だけの弱いボタン（はじめの画面の、主の色のボタンより弱く） */
-.row .remove {
-  flex: 0 0 auto;
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ボタンの既定（主の色）に負けないように、.tag を付ける。「開く」は主の色、「外す」は枠だけの弱いボタン */
+.tag .enter,
+.tag .remove {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   padding: 4px 12px;
+  border-radius: var(--round-pill);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.tag .enter {
+  border: 1.5px solid #6268ce;
+  background: #6268ce;
+  color: #fff;
+  font-weight: 600;
+}
+
+.tag .remove {
   border: 1.5px solid #343857;
   background: transparent;
   color: #343857;
-  font-size: 0.85rem;
   font-weight: 400;
+}
+
+/* 下に収まらない時は、窓の上に出す */
+.tag[data-side='above'] {
+  top: auto;
+  bottom: 100%;
+  padding-top: 0;
+  padding-bottom: 8px;
 }
