@@ -23,11 +23,6 @@
   transform-origin: 100% 100%;
 }
 
-/* 置く所を選んでいる間（「電球にする」の後）は、絵の下にも気づきを置けるように、押せなくする */
-.face[aria-disabled='true'] {
-  pointer-events: none;
-}
-
 .face:focus-visible {
   outline: 3px solid #ffe933;
   outline-offset: -3px;
@@ -45,23 +40,57 @@
   }
 }
 
-/* 吹き出しは、くらめちゃんの左（幅が狭い時は上）。「気づきを追加」の上に出て、隠さない */
-.bubble {
+/* 右下の「気づきを追加」を空け、立ち絵と吹き出しの外は画面に触れるようにする。 */
+.scene {
+  --bottom: 114px;
   position: fixed;
-  right: 140px;
-  bottom: 152px;
   z-index: 25;
+  inset: 12px 0 var(--bottom) auto;
+  width: min(100% - 12px, 1024px);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.32));
+}
+
+@media (min-width: 900px) and (orientation: landscape) {
+  .scene {
+    --bottom: 152px;
+  }
+}
+
+.scene .portrait {
+  flex: none;
+  width: min(33vw, 408px, (100dvh - var(--bottom) - 12px) * 848 / 1200);
+  pointer-events: auto;
+  background: radial-gradient(ellipse, #282c4af2 12%, #282c4ab0 46%, transparent 72%);
+}
+
+.bubble {
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: min(400px, 100vw - 156px);
-  max-height: calc(100dvh - 168px);
+  width: min(600px, 100%);
+  min-width: 0;
+  max-height: 100%;
+  pointer-events: auto;
   border-radius: var(--round-large);
   background: #efe9dc;
   color: #22243a;
-  font-size: 15px;
-  line-height: 1.6;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-size: clamp(16px, 1.5vw, 18px);
+  line-height: 1.75;
   animation: appear 0.16s ease-out;
+}
+
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 38%;
+  border: 14px solid transparent;
+  border-left: 20px solid #efe9dc;
+  pointer-events: none;
 }
 
 .bubble p,
@@ -89,7 +118,7 @@
 
 .head h2 {
   flex: 1;
-  font-size: 16px;
+  font-size: 1.15em;
 }
 
 /* 押せる物は、44 四方より大きく */
@@ -111,16 +140,9 @@
 }
 
 /* 「コピー」と、結果の文（提案が出ている間だけ） */
-.copyRow {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
-  border-top: 1px solid #d5cdb9;
-}
-
 .copyStatus {
+  order: 1;
+  width: 100%;
   font-size: 14px;
   font-weight: 600;
 }
@@ -141,23 +163,32 @@
 }
 
 .body > p {
-  padding: 16px 16px 4px;
+  padding: 20px;
+}
+
+.body .thinking {
+  text-align: center;
+  font-size: 1.5em;
+  color: #2A468A;
+  font-weight: 600;
 }
 
 .list {
   margin: 0;
-  padding: 0 16px;
+  padding: 0 20px;
   list-style: none;
 }
 
 .list li {
-  padding: 12px 0;
+  padding: 18px 0;
   border-bottom: 1px solid #d5cdb9;
   overflow-wrap: anywhere;
 }
 
 .list h3 {
-  font-size: 16px;
+  margin-bottom: 6px;
+  font-size: 1.15em;
+  color: #2A468A;
 }
 
 .bubble .tags {
@@ -174,27 +205,37 @@
   font-size: 14px;
 }
 
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
 .bubble .place {
-  min-height: 44px;
-  margin-top: 10px;
+  min-height: 48px;
   padding: 0 16px;
   border: 1.5px solid #2A468A;
   border-radius: var(--round-pill);
-  background: transparent;
-  color: #2A468A;
-  font-size: 15px;
+  background: #ffe933;
+  color: #22243a;
+  font-size: 16px;
   font-weight: 600;
 }
 
 .foot {
   display: flex;
   flex: none;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 12px 16px 16px;
+  border-top: 1px solid #d5cdb9;
 }
 
 .bubble .ask {
+  flex: 1 0 11em;
   border: 0;
   background: #2A468A;
   color: #fff;
@@ -207,18 +248,69 @@
 }
 
 .foot p {
+  width: 100%;
   font-size: 14px;
 }
 
-/* 幅が狭い時は、くらめちゃんの上（画面の幅いっぱい。「気づきを追加」の上） */
-@media (width < 720px) {
+/* 縦長では右上に立ち絵、その下に本文。 */
+@media (width < 680px) and (orientation: portrait) {
+  .scene {
+    --portrait-height: min(26dvh, 60vw);
+    right: 10px;
+    width: calc(100% - 20px);
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .scene .portrait {
+    width: calc(var(--portrait-height) * 848 / 1200);
+  }
+
   .bubble {
-    left: 8px;
-    right: 8px;
-    bottom: 218px;
-    width: auto;
-    max-height: calc(100dvh - 234px);
-    animation-name: rise;
+    max-height: calc(100% - var(--portrait-height));
+  }
+
+  .list {
+    padding: 0 14px;
+  }
+
+  .list li {
+    padding: 12px 0;
+  }
+
+  .bubble::after {
+    left: auto;
+    right: 24%;
+    top: auto;
+    bottom: 100%;
+    border: 12px solid transparent;
+    border-bottom-color: #efe9dc;
+  }
+}
+
+/* 横向きのスマホなど、高さが足りない時はボタンごと送れるようにする。 */
+@media (height < 620px), (width < 680px) and (height < 760px) {
+  .bubble {
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: 6px;
+    background: #efe9dc;
+  }
+
+  .body {
+    overflow: visible;
+  }
+
+  .bubble::after {
+    display: none;
   }
 }
 
@@ -226,13 +318,6 @@
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
   }
 }
 
@@ -251,29 +336,10 @@
     animation: peek 1.2s ease-in-out;
   }
 
-  /* 考えている間は、ゆっくり、伸びたり戻ったりする */
-  .face[data-thinking='true'] img {
-    animation: lean 3.2s ease-in-out infinite;
-  }
-
   /* 考えている間（吹き出しの顔）は、左右にゆっくり首を振る */
   .head[data-thinking='true'] img {
     transform-origin: 50% 90%;
     animation: ponder 3.2s ease-in-out infinite;
-  }
-
-  /* 文の後ろの点が、順に小さく弾む */
-  .dots span {
-    display: inline-block;
-    animation: dot 1.4s ease-in-out infinite;
-  }
-
-  .dots span:nth-child(2) {
-    animation-delay: 0.18s;
-  }
-
-  .dots span:nth-child(3) {
-    animation-delay: 0.36s;
   }
 }
 
@@ -303,38 +369,4 @@
   75% {
     transform: rotate(6deg);
   }
-}
-
-/* のぞくくらめちゃん: 考えている間 */
-@keyframes lean {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-
-  50% {
-    transform: scale(1.03);
-  }
-}
-
-@keyframes dot {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-  }
-
-  30% {
-    transform: translateY(-6px);
-  }
-}
-
-/* 目には見せず、読み上げだけに残す文字 */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

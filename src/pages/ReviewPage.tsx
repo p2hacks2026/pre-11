@@ -326,9 +326,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       setDraft(null)
       setCarry(null)
       setMessage('')
+      setShowBulbs(true)
     } else startAdding()
     setSuggestedWord(word)
   }
+  // 下のカードまで送ってから提案を選んでも、置き場所と案内が見えるようにする。
+  // カードをしまって画面の広さが決まった後に、版の中のスクロール位置は変えずに戻す。
+  useEffect(() => {
+    if (suggestedWord === null) return
+    work.current?.scrollTo({ top: 0 })
+    work.current?.closest('main')?.querySelector('[data-part="notice-message"]')?.scrollIntoView({ block: 'start' })
+  }, [suggestedWord])
   // 移った先の画面のタブを作る。元のタブのいちばん新しい版と同じ HTML を、その path から開いた物が、タブの1つ目の版になる
   async function makeScreenTab(path: string) {
     const github = latest?.github
@@ -1080,8 +1088,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           <img src={addNoticeImage} alt="気づきを追加" draggable={false} />
         </button>
 
-        {/* 決まり「くらめちゃんの提案」。左下の端の顔と吹き出し（Kurame.tsx）。場（タブ）が替わると、提案は消える */}
-        {place && <Kurame key={place.id} placeId={place.id} placing={suggestedWord !== null} onPlace={moved ? undefined : placeSuggestion} />}
+        {/* 決まり「くらめちゃんの提案」。右端の立ち絵と吹き出し（Kurame.tsx）。場（タブ）が替わると、提案は消える */}
+        {place && <Kurame key={place.id} placeId={place.id} onOpen={closeAll} placing={suggestedWord !== null} onPlace={moved ? undefined : placeSuggestion} />}
 
         {/* 電球を運ぶ案内役（決まり「案内役」）。運び終えると消える */}
         {carry && (
