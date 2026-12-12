@@ -1,6 +1,6 @@
 {
-  "fingerprint": "1887d95a78574ce56292e7f0acaa08380d5cac52e9d4db751b8cd11126493782",
-  "frozenAt": "2026-12-12T11:03:55.279Z",
+  "fingerprint": "ba0b93aecd646e15e7bd8c0529f6d55df5ceb57c10fb6ed4866d05f745ca9d54",
+  "frozenAt": "2026-12-12T11:57:08.497Z",
   "reports": [
     "attack-1.md",
     "attack-2.md",
@@ -23,7 +23,9 @@
     "attack-19.md",
     "attack-20.md",
     "attack-21.md",
-    "attack-22.md"
+    "attack-22.md",
+    "attack-23.md",
+    "attack-24.md"
   ],
-  "findings": 179
+  "findings": 196
 }
