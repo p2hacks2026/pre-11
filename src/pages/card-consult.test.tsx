@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { consultNotice, suggestMessages } from '../api/suggestions.ts'
 import { ConsultButton, ConsultPanel, consultNote } from './CardConsult.tsx'
 
-// 決まり「クラメちゃんに相談」（画面の側）。相談の欄の中身と、断られた時の文
+// 決まり「くらめちゃんに相談」（画面の側）。相談の欄の中身と、断られた時の文
 
 const panel = (talk: Parameters<typeof ConsultPanel>[0]['talk']) => renderToString(<ConsultPanel talk={talk} onAsk={() => {}} onClose={() => {}} />)
 
@@ -26,9 +26,9 @@ describe('「相談」のボタンと、相談の欄', () => {
     expect(html).not.toContain('考えています')
   })
 
-  it('聞いている間は、「クラメちゃんが考えています…」。押せない印が付く', () => {
+  it('聞いている間は、「くらめちゃんが考えています…」。押せない印が付く', () => {
     const html = panel({ kind: 'thinking' })
-    expect(html).toContain('クラメちゃんが考えています…')
+    expect(html).toContain('くらめちゃんが考えています…')
     expect(html).toContain('aria-disabled="true"')
   })
 
@@ -38,7 +38,7 @@ describe('「相談」のボタンと、相談の欄', () => {
     expect(done).toContain('大きくする')
     expect(done).toContain('目立つ色にします。')
     const error = panel({ kind: 'error', message: suggestMessages.notConfigured })
-    expect(error).toContain('この置き場所では、クラメちゃんの提案を使えません')
+    expect(error).toContain('この置き場所では、くらめちゃんの提案を使えません')
     expect(error).not.toContain('card-consult-idea')
   })
 })
@@ -61,9 +61,9 @@ describe('相談を送る（consultNotice）', () => {
 
   it('断られた時の文は、仕様書のとおり（鍵が無い・混んでいる・大きすぎる・解決済み・取り下げ済み・失敗）', async () => {
     answer(503, { error: 'suggest_not_configured' })
-    expect(await consultNotice('a', 1)).toEqual({ ok: false, message: 'この置き場所では、クラメちゃんの提案を使えません' })
+    expect(await consultNotice('a', 1)).toEqual({ ok: false, message: 'この置き場所では、くらめちゃんの提案を使えません' })
     answer(429, { error: 'suggest_busy' })
-    expect(await consultNotice('a', 1)).toEqual({ ok: false, message: 'クラメちゃんが混んでいます。しばらくしてから、もう一度押してください' })
+    expect(await consultNotice('a', 1)).toEqual({ ok: false, message: 'くらめちゃんが混んでいます。しばらくしてから、もう一度押してください' })
     answer(413, { error: 'too_large' })
     expect(await consultNotice('a', 1)).toEqual({ ok: false, message: suggestMessages.tooLarge })
     answer(409, { error: 'solved' })

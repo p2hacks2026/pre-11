@@ -4,7 +4,7 @@ import type { Suggestion } from '../../shared/suggestions.ts'
 import { askSuggestions } from '../api/suggestions.ts'
 import styles from './kurame.module.css'
 
-// 決まり「クラメちゃんの提案」。レビューの場の左下の端から、クラメちゃんが顔を出す。押すと吹き出し（幅が狭い時は、下から出る欄）。
+// 決まり「くらめちゃんの提案」。レビューの場の左下の端から、くらめちゃんが顔を出す。押すと吹き出し（幅が狭い時は、下から出る欄）。
 // 「この画面の提案を聞く」を押した時だけ聞く。提案は、この部品の中だけに持ち、閉じる・タブを替える・場を開き直すと消える。
 // 絵は、顔の絵（design/guide-face.png）を丸く切り抜いて、下に紙の色を敷いて出す。
 
@@ -27,7 +27,7 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
       ref={panel}
       className={styles.bubble}
       data-part="kurame-bubble"
-      aria-label="クラメちゃんの提案"
+      aria-label="くらめちゃんの提案"
       tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
@@ -38,7 +38,7 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
     >
       <header className={styles.head} data-thinking={talk.kind === 'thinking'}>
         <img src={face} alt="" />
-        <h2>クラメちゃんの提案</h2>
+        <h2>くらめちゃんの提案</h2>
         <button type="button" className={styles.close} data-part="kurame-close" onClick={onClose}>
           閉じる
         </button>
@@ -47,7 +47,7 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
       <div className={styles.body} aria-live="polite">
         {talk.kind === 'thinking' && (
           <p data-part="kurame-thinking">
-            クラメちゃんが考えています
+            くらめちゃんが考えています
             <span className={styles.dots} aria-hidden="true">
               <span>.</span>
               <span>.</span>
@@ -111,7 +111,7 @@ export default function Kurame({ placeId }: { placeId: string }) {
   return (
     <>
       {open && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} />}
-      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="クラメちゃん" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
         <img src={face} alt="" />
       </button>
     </>

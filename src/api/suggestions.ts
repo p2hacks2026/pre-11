@@ -1,13 +1,13 @@
 import type { ConsultData, Idea, Suggestion, SuggestionsData } from '../../shared/suggestions.ts'
 
-// Worker の /api/places/:placeId/suggestions を呼ぶ所（決まり「クラメちゃんの提案」）。呼ぶのは、人が「この画面の提案を聞く」を押した時だけ。
+// Worker の /api/places/:placeId/suggestions を呼ぶ所（決まり「くらめちゃんの提案」）。呼ぶのは、人が「この画面の提案を聞く」を押した時だけ。
 
 /** 断られた時の文（仕様書の通り） */
 export const suggestMessages = {
-  notConfigured: 'この置き場所では、クラメちゃんの提案を使えません',
-  busy: 'クラメちゃんが混んでいます。しばらくしてから、もう一度押してください',
+  notConfigured: 'この置き場所では、くらめちゃんの提案を使えません',
+  busy: 'くらめちゃんが混んでいます。しばらくしてから、もう一度押してください',
   tooLarge: '画面が大きすぎて、提案を聞けません',
-  failed: 'クラメちゃんが、うまく答えられませんでした。もう一度押してください',
+  failed: 'くらめちゃんが、うまく答えられませんでした。もう一度押してください',
   solved: 'この気づきは、もう解決しています',
   gone: 'この気づきは、もう取り下げられています',
 }
@@ -52,7 +52,7 @@ function refusedMessage(response: Response, error: string | undefined): string |
 
 export type Consulted = { ok: true; ideas: Idea[] } | { ok: false; message: string }
 
-/** 気づき1つの直し方を相談する（決まり「クラメちゃんに相談」）。呼ぶのは、人が「この気づきの直し方を聞く」を押した時だけ。名前は送らない */
+/** 気づき1つの直し方を相談する（決まり「くらめちゃんに相談」）。呼ぶのは、人が「この気づきの直し方を聞く」を押した時だけ。名前は送らない */
 export async function consultNotice(placeId: string, number: number, signal?: AbortSignal): Promise<Consulted> {
   const stop = new AbortController()
   const giveUp = () => stop.abort()

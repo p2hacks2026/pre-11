@@ -2,7 +2,7 @@ import { moveLines } from '../../shared/follow.ts'
 import { type Line, type NoticeInput, type Point, bulbPoint, clampPoint } from '../../shared/notices.ts'
 import { type Appearance, type Notice, appearancesOf } from '../api/places.ts'
 
-// 電球の所の計算は、Worker（クラメちゃんの提案）も使うので、shared/ にある
+// 電球の所の計算は、Worker（くらめちゃんの提案）も使うので、shared/ にある
 export { bulbPoint, clampPoint }
 
 // レビューの場の、電球とカードの計算（7版。決まり「気づきの置き方」「レビューの場の並び」「電球と画面の位置」「数」）。

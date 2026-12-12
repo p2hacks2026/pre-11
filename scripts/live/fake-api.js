@@ -130,9 +130,9 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
     if (method === 'GET' && path === `${base}/history`) return json({ rows })
     // 見本の版は画像なので、結び付いた部品は無い（決まり「AI に渡す」）
     if (method === 'GET' && path === `${base}/parts`) return json({ versionNumber: latest(), parts: [] })
-    // クラメちゃんの提案は、AI を呼べないので、鍵の無い置き場所と同じ返事（決まり「クラメちゃんの提案」）
+    // くらめちゃんの提案は、AI を呼べないので、鍵の無い置き場所と同じ返事（決まり「くらめちゃんの提案」）
     if (method === 'POST' && path === `${base}/suggestions`) return refuse(503, 'suggest_not_configured')
-    // カードの「相談」も、同じ（決まり「クラメちゃんに相談」）
+    // カードの「相談」も、同じ（決まり「くらめちゃんに相談」）
     if (method === 'POST' && new RegExp(`^${base}/notices/\\d+/consult$`).test(path)) return refuse(503, 'suggest_not_configured')
     if (method === 'GET' && path.startsWith('/api/places/')) return refuse(404, 'not_found')
     if (method === 'POST' && path === `${base}/notices`) return placeNotice(headers, init.body)

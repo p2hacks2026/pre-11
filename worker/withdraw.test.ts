@@ -158,14 +158,14 @@ describe('気づきを取り下げる（POST /api/places/:placeId/notices/:numbe
     expect(followed.map((row) => row.notice_number)).toEqual([3])
   })
 
-  it('取り下げた気づきは、「AI に渡す」の部品と、クラメちゃんの提案の材料に出ない', async () => {
+  it('取り下げた気づきは、「AI に渡す」の部品と、くらめちゃんの提案の材料に出ない', async () => {
     const { env, placeId, withdraw } = await newPlace()
     await withdraw(2)
     const parts = await handle(new Request(`https://example.test/api/places/${placeId}/parts`), env)
     expect(((await parts.json()) as { parts: { number: number }[] }).parts.map((part) => part.number)).toEqual([1, 3])
     const open = await openPartsOn(env, placeId)
     expect(open?.items.map((item) => item.number)).toEqual([1, 3])
-    // クラメちゃんの提案の材料にも出ない
+    // くらめちゃんの提案の材料にも出ない
     const material = await readMaterial(env, placeId)
     if (typeof material === 'string') throw new Error(material)
     expect(material.notices.map((notice) => [notice.number, notice.word])).toEqual([[1, '一つ目'], [3, '三つ目']])

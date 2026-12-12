@@ -5,7 +5,7 @@ import { type ConsultData, type Idea, MAX_SUGGESTIONS, type Suggestion, type Sug
 import { openPartsOn } from './parts.ts'
 import { deviceMark, refuse } from './requests.ts'
 
-// 決まり「クラメちゃんの提案」。POST /api/places/:placeId/suggestions
+// 決まり「くらめちゃんの提案」。POST /api/places/:placeId/suggestions
 // 人が押した時だけ呼ばれる。画面と、解決していない気づきを Claude に送り、デザインの提案を文で返す。提案は、どこにも残さない。
 // 送る物は readMaterial だけで作る。人の名前、合言葉、場の URL、Discord の知らせ先、ミニメモの絵、ファイルの名前、版の出どころは、読まない。
 
@@ -60,7 +60,7 @@ function longestSide(bytes: Uint8Array): number {
   return 0
 }
 
-/** Claude に送る物を読む。いちばん新しい版の画面と、解決していない気づき。only を入れた時は、その気づき1つだけ（決まり「クラメちゃんに相談」） */
+/** Claude に送る物を読む。いちばん新しい版の画面と、解決していない気づき。only を入れた時は、その気づき1つだけ（決まり「くらめちゃんに相談」） */
 export async function readMaterial(env: Env, placeId: string, only?: number): Promise<Material | 'not_found' | 'too_large'> {
   const open = await openPartsOn(env, placeId)
   if (!open) return 'not_found'
@@ -97,7 +97,7 @@ export async function readMaterial(env: Env, placeId: string, only?: number): Pr
   return { screen, notices, omitted }
 }
 
-const SYSTEM = `あなたは、画面のレビューの道具の案内役「クラメちゃん」です。渡される画面の中身と、利用者が付けた気づきを読んで、画面のデザインの提案を、${MAX_SUGGESTIONS}つまで返します。
+const SYSTEM = `あなたは、画面のレビューの道具の案内役「くらめちゃん」です。渡される画面の中身と、利用者が付けた気づきを読んで、画面のデザインの提案を、${MAX_SUGGESTIONS}つまで返します。
 
 - Apple の Human Interface Guidelines か、Material Design 3 の考え方を基にします。どちらかを guideline に、その中のどの考え方かを idea に、短い名前で入れます（例: 押せる物の大きさ、文字の段）
 - 日本語で書きます。title は短い題、body は2〜3文で、この画面のどの部品を、どう直すかを具体的に書きます。どの画面にも当てはまる一般論にしません
@@ -183,7 +183,7 @@ export function readSuggestions(text: string, numbers: number[]): Suggestion[] |
   return sorted.length > 0 ? sorted.slice(0, MAX_SUGGESTIONS) : null
 }
 
-const CONSULT_SYSTEM = `あなたは、画面のレビューの道具の案内役「クラメちゃん」です。渡される画面の中身と、利用者が付けた気づき1つを読んで、その気づきの直し方の案を、${MAX_SUGGESTIONS}つまで返します。
+const CONSULT_SYSTEM = `あなたは、画面のレビューの道具の案内役「くらめちゃん」です。渡される画面の中身と、利用者が付けた気づき1つを読んで、その気づきの直し方の案を、${MAX_SUGGESTIONS}つまで返します。
 
 - 日本語で書きます。title は短い題、body は2〜3文で、この画面のどの部品を、どう直すかを具体的に書きます。どの画面にも当てはまる一般論にしません
 - コードや画面そのものは、書き換えません。案を文で出すだけです
@@ -298,7 +298,7 @@ async function askOrNull(apiKey: string, env: SuggestEnv, material: Material, as
 }
 
 /**
- * 決まり「クラメちゃんに相談」。POST /api/places/:placeId/notices/:number/consult
+ * 決まり「くらめちゃんに相談」。POST /api/places/:placeId/notices/:number/consult
  * 人が押した時だけ。画面（提案と同じ物）と、その気づき1つだけを送り、直し方の案を文で返す。残さない。回数は、提案と合わせて数える
  */
 export async function consultNotice(placeId: string, number: number, request: Request, env: SuggestEnv): Promise<Response> {

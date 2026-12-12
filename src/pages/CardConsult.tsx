@@ -5,7 +5,7 @@ import { consultNotice } from '../api/suggestions.ts'
 import styles from './card-consult.module.css'
 import talkStyles from './card-talk.module.css'
 
-// 決まり「クラメちゃんに相談」。開いたカードの「相談」を押すと、カードの中に相談の欄が開く。
+// 決まり「くらめちゃんに相談」。開いたカードの「相談」を押すと、カードの中に相談の欄が開く。
 // 「この気づきの直し方を聞く」を押した時だけ、その気づき1つの直し方の案を聞く。案は、この部品の持ち主（useConsult）の中だけに持ち、
 // 「閉じる」・カードをしまう・タブを替える・場を開き直すと消える（残さない）。
 
@@ -81,7 +81,7 @@ export function ConsultPanel({ talk, onAsk, onClose }: { talk: ConsultTalk; onAs
     <section
       className={styles.panel}
       data-part="card-consult-panel"
-      aria-label="クラメちゃんに相談"
+      aria-label="くらめちゃんに相談"
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         // 置く状態をやめる Esc には、渡さない
@@ -91,7 +91,7 @@ export function ConsultPanel({ talk, onAsk, onClose }: { talk: ConsultTalk; onAs
     >
       <header className={styles.head} data-thinking={talk.kind === 'thinking'}>
         <img src={face} alt="" />
-        <h3>クラメちゃんに相談</h3>
+        <h3>くらめちゃんに相談</h3>
         <button type="button" className={styles.close} data-part="card-consult-close" onClick={onClose}>
           閉じる
         </button>
@@ -106,7 +106,7 @@ export function ConsultPanel({ talk, onAsk, onClose }: { talk: ConsultTalk; onAs
       <div aria-live="polite">
         {talk.kind === 'thinking' && (
           <p className={styles.thinking} data-part="card-consult-thinking">
-            クラメちゃんが考えています…
+            くらめちゃんが考えています…
           </p>
         )}
         {talk.kind === 'error' && (

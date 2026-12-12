@@ -38,7 +38,7 @@ export default function NamePage() {
 
   return (
     <main data-screen="name" className={styles.page}>
-      <title>名前を入れる</title>
+      <title>名前を入れる | くらメモ！</title>
 
       <AppIntro />
 

@@ -5,7 +5,7 @@ import { handle } from './index.ts'
 import { readIdeas } from './suggestions.ts'
 import { fakeEnv } from './testing/fakes.ts'
 
-// 決まり「クラメちゃんに相談」の、Worker の側。Claude を呼ぶ所は、fetch を偽物にして、送った物そのものを見る（本物の API は呼ばない）
+// 決まり「くらめちゃんに相談」の、Worker の側。Claude を呼ぶ所は、fetch を偽物にして、送った物そのものを見る（本物の API は呼ばない）
 
 const htmlFile = new TextEncoder().encode('<!doctype html><button>送る</button>')
 const layout: Layout = { width: 375, height: 1000, parts: [{ tag: 'h1', text: '会員登録', x: 0, y: 0, w: 375, h: 50 }, { tag: 'button', text: '申し込む', x: 75, y: 100, w: 150, h: 100 }] }

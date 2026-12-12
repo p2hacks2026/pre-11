@@ -200,7 +200,7 @@ export function GithubView(props: ViewProps) {
   const checking = login === 'loading' || (login === 'in' && (repos.status === 'idle' || repos.status === 'loading'))
   return (
     <main data-screen="github" className={styles.page}>
-      <title>GitHub から選ぶ</title>
+      <title>GitHub から選ぶ | くらメモ！</title>
       <Stage label="GitHub から選ぶ">
         {/* GitHub でログインしていない時だけ出る。押すと、ページごと GitHub の許可の画面へ移り、許可すると、この画面に戻る */}
         {login === 'out' && (
