@@ -89,8 +89,12 @@
 .place dd,
 .counts dd {
   margin: 0;
-  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+/* 太くするのは、場の合言葉の値だけ（URL と数は、ふつうの太さ） */
+.place dd[data-part='place-password'] {
+  font-weight: 700;
 }
 
 .counts dd {
@@ -311,14 +315,14 @@
   opacity: 1;
 }
 
-/* 置く前に、指した所の部品に出す枠（主の色の線、小さい丸み。名前の札は付けない） */
+/* 置く前に、指した所の部品に出す枠（主の色の太い線、小さい丸み。名前の札は付けない）。内側の白と外側の濃い線で、明るい画面の上でも暗い画面の上でも見える */
 .partFrame {
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
-  border: 2px solid var(--main);
+  border: 3px solid var(--main);
   border-radius: var(--round-small);
-  box-shadow: 0 0 0 1px #fff;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(20, 22, 48, 0.85);
   pointer-events: none;
 }
 
