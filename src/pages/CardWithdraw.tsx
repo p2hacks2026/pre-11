@@ -7,7 +7,7 @@ import CardIcon from './CardIcons.tsx'
 import { talkMessages } from './card-talk.ts'
 import styles from './card-talk.module.css'
 
-// 決まり「取り下げる」。開いたカードのボタンの並びの終わり（「解決」の後ろ）に「取り下げる」ボタン（WithdrawButton。ひろげていなくても出る）。
+// 決まり「取り下げる」。開いたカードの下の段（「ひろげる」を押すと出る）の終わり（「解決」の後ろ）に「取り下げる」ボタン（WithdrawButton）。
 // 押すと、カードの中に、「この気づきを取り下げますか。取り下げると、元に戻せません」の文と、「取り下げる」「やめる」が出る（CardWithdraw。確かめ）。
 // 「やめる」を押すと、何も変わらない。「取り下げる」を押すと、その気づきが、レビューの場から無くなる（onWithdrawn）。
 // 確かめを出す時は、そのカードの返信の欄と相談の欄を閉じる。確かめが出ている間に「返信」か「相談」を押すと、確かめが閉じて、その欄が開く（持ち主の ReviewPage と useCardTalk が受け持つ）。
