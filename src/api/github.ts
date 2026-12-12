@@ -1,6 +1,6 @@
 import { MAX_FILE_BYTES } from '../../shared/files.ts'
 import { type GithubSource, fileNameOfPath, fileTypeOfPath } from '../../shared/github.ts'
-import { folderFiles, listedChoices } from '../../shared/github-tree.ts'
+import { type FolderKind, folderFiles, listedChoices } from '../../shared/github-tree.ts'
 import { publicBranches, publicHead, publicRaw, publicTree } from './github-public.ts'
 
 // Worker の /api/github を呼ぶ所（決まり「GitHub でログイン」）。
@@ -105,10 +105,10 @@ async function workerBranches(repo: string, signal?: AbortSignal): Promise<Branc
   return { defaultBranch: typeof data.defaultBranch === 'string' ? data.defaultBranch : null, branches }
 }
 
-/** ブランチの中の、取り込める物の一覧。webApps は、files のうちの Web のアプリのフォルダ */
-export type GithubList = { files: string[]; webApps: string[] }
+/** ブランチの中の、取り込める物の一覧。webApps は、files のうちの Web のアプリのフォルダ。processing は、files のうちの Processing のスケッチのフォルダ */
+export type GithubList = { files: string[]; webApps: string[]; processing: string[] }
 
-/** ブランチの中の、PNG、JPEG、HTML のファイルと、Kotlin と、Web のアプリのフォルダの場所（決まり「ファイルを選ぶ」） */
+/** ブランチの中の、PNG、JPEG、HTML のファイルと、Kotlin と、Web のアプリのフォルダと、Processing のスケッチのフォルダの場所（決まり「ファイルを選ぶ」） */
 export function fetchGithubFiles(repo: string, branch: string, signal?: AbortSignal): Promise<GithubList> {
   return orPublic(
     () => workerFiles(repo, branch, signal),
@@ -118,9 +118,9 @@ export function fetchGithubFiles(repo: string, branch: string, signal?: AbortSig
 
 async function workerFiles(repo: string, branch: string, signal?: AbortSignal): Promise<GithubList> {
   const query = `repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`
-  const data = await readJson<{ files?: unknown; webApps?: unknown }>(`/api/github/files?${query}`, signal)
+  const data = await readJson<{ files?: unknown; webApps?: unknown; processing?: unknown }>(`/api/github/files?${query}`, signal)
   const paths = (value: unknown) => (Array.isArray(value) ? value.filter((path): path is string => typeof path === 'string') : [])
-  return { files: paths(data.files), webApps: paths(data.webApps) }
+  return { files: paths(data.files), webApps: paths(data.webApps), processing: paths(data.processing) }
 }
 
 /**
@@ -149,30 +149,30 @@ async function readRaw(url: string, signal?: AbortSignal): Promise<Response> {
 }
 
 /**
- * Kotlin のプロジェクトのフォルダの中の、まとめるのに読むファイル。path は、フォルダからの場所。
+ * Kotlin のプロジェクトのフォルダ（kind が processing の時は、Processing のスケッチのフォルダ）の中の、まとめるのに読むファイル。path は、フォルダからの場所。
  * at は、端末から直に読んだ一覧の時だけ付く（中身を読むコミットと、リポジトリの中の場所）
  */
 export type GithubFolderFile = { path: string; sha: string; size: number; at?: { commit: string; path: string } }
 
-export function fetchGithubFolder(source: GithubSource, signal?: AbortSignal, reads?: GithubReads): Promise<GithubFolderFile[]> {
+export function fetchGithubFolder(source: GithubSource, signal?: AbortSignal, reads?: GithubReads, kind: FolderKind = 'kotlin'): Promise<GithubFolderFile[]> {
   return orPublic(
-    () => workerFolder(source, signal),
-    () => publicFolder(source, signal, reads),
+    () => workerFolder(source, signal, kind),
+    () => publicFolder(source, signal, reads, kind),
   )
 }
 
-async function workerFolder(source: GithubSource, signal?: AbortSignal): Promise<GithubFolderFile[]> {
-  const query = `repo=${encodeURIComponent(source.repo)}&branch=${encodeURIComponent(source.branch)}&path=${encodeURIComponent(source.path)}`
+async function workerFolder(source: GithubSource, signal: AbortSignal | undefined, kind: FolderKind): Promise<GithubFolderFile[]> {
+  const query = `repo=${encodeURIComponent(source.repo)}&branch=${encodeURIComponent(source.branch)}&path=${encodeURIComponent(source.path)}${kind === 'processing' ? '&kind=processing' : ''}`
   const data = await readJson<{ files?: unknown }>(`/api/github/folder?${query}`, signal)
   if (!Array.isArray(data.files)) throw new GithubError('failed')
   return data.files as GithubFolderFile[]
 }
 
-async function publicFolder(source: GithubSource, signal?: AbortSignal, reads?: GithubReads): Promise<GithubFolderFile[]> {
+async function publicFolder(source: GithubSource, signal: AbortSignal | undefined, reads: GithubReads | undefined, kind: FolderKind): Promise<GithubFolderFile[]> {
   const head = await headOf(source, signal, reads)
   const tree = await once(reads, `tree ${source.repo} ${head.tree}`, () => publicTree(source.repo, head, signal))
   if (tree.truncated) throw new GithubError('too_large')
-  const files = folderFiles(tree.entries, source.path)
+  const files = folderFiles(tree.entries, source.path, kind)
   if (typeof files === 'string') throw new GithubError(files)
   const prefix = source.path === '/' ? '' : source.path
   return files.map((file) => ({ ...file, at: { commit: tree.commit, path: `${prefix}${file.path}` } }))
@@ -184,4 +184,36 @@ export async function fetchGithubBlob(repo: string, file: GithubFolderFile, sign
     ? await publicRaw(repo, file.at.commit, file.at.path, MAX_FILE_BYTES, signal)
     : await readRaw(`/api/github/blob?repo=${encodeURIComponent(repo)}&sha=${encodeURIComponent(file.sha)}`, signal)
   return new Uint8Array(await response.arrayBuffer())
+}
+
+/** 同時に読むファイルの数 */
+const AT_ONCE = 6
+
+/**
+ * fetchGithubFolder が返した一覧の、中身を全部読む（一覧と同じ順）。
+ * 1つでも読めなかったら、残りを読むのをやめて、その失敗を投げる
+ */
+export async function fetchGithubFolderFiles(repo: string, list: GithubFolderFile[], signal?: AbortSignal): Promise<{ path: string; bytes: Uint8Array }[]> {
+  const stop = new AbortController()
+  const abort = () => stop.abort()
+  signal?.addEventListener('abort', abort)
+  if (signal?.aborted) abort()
+  const files = new Array<{ path: string; bytes: Uint8Array }>(list.length)
+  let next = 0
+  const readNext = async () => {
+    while (next < list.length) {
+      const index = next++
+      const file = list[index]
+      files[index] = { path: file.path, bytes: await fetchGithubBlob(repo, file, stop.signal) }
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, list.length) }, readNext))
+  } catch (error) {
+    stop.abort()
+    throw error
+  } finally {
+    signal?.removeEventListener('abort', abort)
+  }
+  return files
 }

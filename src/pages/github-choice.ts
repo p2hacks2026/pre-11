@@ -17,9 +17,10 @@ export function refuseImport(selected: string[], webApps: string[]): string {
   return selected.filter((path) => webApps.includes(path)).length > MAX_WEB_APPS ? TOO_MANY_WEB_APPS : ''
 }
 
-/** 一覧で、Kotlin と Web のアプリを見分けるための印。画像と HTML は null */
-export function choiceKind(path: string, webApps: string[] = []): string | null {
+/** 一覧で、Kotlin と Web のアプリと Processing を見分けるための印。画像と HTML は null */
+export function choiceKind(path: string, webApps: string[] = [], processing: string[] = []): string | null {
   if (webApps.includes(path)) return 'Web のアプリ'
+  if (processing.includes(path)) return 'Processing'
   if (isFolderPath(path)) return 'Kotlin のプロジェクト'
   return isKotlinFilePath(path) ? 'Kotlin' : null
 }
@@ -50,7 +51,9 @@ export function latestGithubSource(versions: Version[]): GithubSource | null {
   return [...versions].reverse().find((version) => version.github)?.github ?? null
 }
 
-/** 「取り込む」で渡す出どころ。選んだ順ではなく、一覧の順（タブの並びになる）。Web のアプリのフォルダには、印を付ける */
-export function chosenSources(repo: string, branch: string, files: string[], selected: string[], webApps: string[]): GithubSource[] {
-  return files.filter((path) => selected.includes(path)).map((path) => ({ repo, branch, path, ...(webApps.includes(path) ? { webApp: true } : {}) }))
+/** 「取り込む」で渡す出どころ。選んだ順ではなく、一覧の順（タブの並びになる）。Web のアプリと Processing のフォルダには、印を付ける */
+export function chosenSources(repo: string, branch: string, files: string[], selected: string[], webApps: string[], processing: string[] = []): GithubSource[] {
+  return files
+    .filter((path) => selected.includes(path))
+    .map((path) => ({ repo, branch, path, ...(webApps.includes(path) ? { webApp: true } : processing.includes(path) ? { processing: true } : {}) }))
 }

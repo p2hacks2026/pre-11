@@ -1,11 +1,12 @@
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { HTML_TYPE, fileTypeOf } from '../../shared/files.ts'
-import { type GithubSource, isKotlinSource, sourceName } from '../../shared/github.ts'
+import { type GithubSource, isFolderPath, isKotlinSource, sourceName } from '../../shared/github.ts'
 import { BuildError, buildWebApps } from '../api/builds.ts'
 import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
 import { ProcessingError, isProcessingFileName, processingToVersionFile, zipIsProcessing } from '../processing/to-version.ts'
+import { githubProcessingToVersionFile, isProcessingFolder } from '../processing/from-github.ts'
 import { GITHUB_LOGIN_URL, GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, type Place, type Version, addVersion, screenOfAfter, screenOfVersion } from '../api/places.ts'
 import { readName } from '../name.ts'
@@ -149,8 +150,11 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     const controller = new AbortController()
     converting.current = controller
     try {
-      // Kotlin の版は、同じフォルダか .kt の、今のコードからまとめ直す。Web のアプリの版は、今のコミットで組み立て直す
-      const kotlin = isKotlinSource(source)
+      // Kotlin の版は、同じフォルダか .kt の、今のコードからまとめ直す。Web のアプリの版は、今のコミットで組み立て直す。
+      // Processing の版も、同じフォルダの、今のコードからまとめ直す（版の出どころには種類が残らないので、フォルダの今の中身で見分ける）
+      const processing = !source.webApp && isFolderPath(source.path) && (await isProcessingFolder(source, controller.signal))
+      const target = processing ? { ...source, processing: true } : source
+      const kotlin = isKotlinSource(target)
       let build: string | undefined
       let file: File
       if (source.webApp) {
@@ -159,7 +163,11 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
         file = built.file
         build = built.buildId
       } else {
-        file = kotlin ? await githubKotlinToVersionFile(source, { signal: controller.signal }) : await fetchGithubFile(source, controller.signal)
+        file = processing
+          ? await githubProcessingToVersionFile(target, { signal: controller.signal })
+          : kotlin
+            ? await githubKotlinToVersionFile(source, { signal: controller.signal })
+            : await fetchGithubFile(source, controller.signal)
       }
       // 前に取り込んだ版（いちばん新しい「GitHub から取り込んだ版」）と、中身が同じ時は、進まない
       const last = [...place.versions].reverse().find((version) => version.github)
@@ -167,10 +175,10 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
       const same = kept?.ok ? sameBytes(await kept.arrayBuffer(), await file.arrayBuffer()) : false
       if (!open.current) return
       if (same) setMessage(latestMessages.unchanged)
-      else choose(file, source, kotlin ? 'phone' : undefined, build)
+      else choose(file, target, kotlin ? 'phone' : undefined, build)
     } catch (error) {
       if (!open.current) return
-      if (error instanceof KotlinError) return setMessage(error.message)
+      if (error instanceof KotlinError || error instanceof ProcessingError) return setMessage(error.message)
       const failed = error instanceof BuildError ? afterBuildFailed(error) : afterImportFailed(error instanceof GithubError ? error.reason : 'failed')
       setMessage(failed.message)
       setLogin(failed.login)

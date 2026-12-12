@@ -144,6 +144,8 @@ function uploadHeaders(
           'X-Github-Path': encodeURIComponent(github.path),
           // 移った先の画面のタブの版だけ（決まり「移った先の画面」）
           ...(github.screen ? { 'X-Github-Screen': encodeURIComponent(github.screen) } : {}),
+          // Processing のスケッチのフォルダの版（端末でまとめた HTML。決まり「Processing の取り込み」）
+          ...(github.processing ? { 'X-Github-Processing': '1' } : {}),
         }
       : {}),
     // Web のアプリを組み立てた HTML の時の、頼んだ番号（Worker が、組み立ての結果と同じ物かを確かめる）

@@ -155,6 +155,17 @@ try {
     expect(await send(`/api/places/${kotlin}/versions`, next, { ...options, headers }), 201)
     await same(kotlin, 2, next)
   })
+  await check('GitHub の Processing のスケッチのフォルダで場を作り、同じ HTML は unchanged、違う HTML は版が増える（8MB、地図つき）', async () => {
+    const options = { map: true, github, from: 'sketch/', headers: { 'X-Github-Processing': '1' } }
+    const first = html('Processing の前', 8_000_000)
+    const { placeId: sketch } = expect(await send('/api/places', first, options), 201)
+    await same(sketch, 1, first)
+    const headers = { ...(await withNotice(sketch)), 'X-Github-Processing': '1' }
+    expect(await send(`/api/places/${sketch}/versions`, first, { ...options, headers }), 409, 'unchanged')
+    const next = html('Processing の後', 8_000_000)
+    expect(await send(`/api/places/${sketch}/versions`, next, { ...options, headers }), 201)
+    await same(sketch, 2, next)
+  })
   await check('ログインしていなくても、公開のリポジトリの HTML（地図つき、8MB）で場を作れて、違う中身は 409', async () => {
     const source = (published) => ({
       'X-Github-Repo': 'me%2Fapp',

@@ -129,11 +129,14 @@ function isPlainPath(path: string): boolean {
 }
 
 /** 出どころの形が、kind に合うか */
-function isSourceShape({ repo, branch, path }: GithubSource, kind: 'file' | 'kotlin-file' | 'folder'): boolean {
+function isSourceShape({ repo, branch, path }: GithubSource, kind: PublicKind): boolean {
   if (!isRepoName(repo) || !isBranchName(branch)) return false
-  if (kind === 'folder') return path === '/' || (path.endsWith('/') && isPlainPath(path.slice(0, -1)))
+  if (kind === 'folder' || kind === 'processing-folder') return path === '/' || (path.endsWith('/') && isPlainPath(path.slice(0, -1)))
   return isPlainPath(path) && (kind === 'file' ? fileTypeOfPath(path) !== null : /\.kt$/i.test(path))
 }
+
+/** 確かめる出どころの種類。processing-folder は、Processing のスケッチのフォルダ */
+export type PublicKind = 'file' | 'kotlin-file' | 'folder' | 'processing-folder'
 
 /** 公開のリポジトリの、ブランチの今のコミット。raw は、そのコミットの中のファイルを読む（無い時は null） */
 async function openBranch(repo: string, branch: string) {
@@ -167,14 +170,17 @@ export async function publicWebApp({ repo, branch, path }: GithubSource): Promis
 /**
  * 出どころが、公開のリポジトリの、そのブランチに今あるかを確かめる。出どころの形が違う時は not_found。
  * kind が file の時は、大きさが size と同じかも見て、中身の印を返す。
- * kotlin-file と folder は、端末でまとめた HTML が版になるので、あるかだけを見る（印は空）
+ * kotlin-file と folder は、端末でまとめた HTML が版になるので、あるかだけを見る（印は空）。
+ * processing-folder も、同じに HTML が版になる。raw ではフォルダの中身の一覧を読めないので、リポジトリが公開で、ブランチがある事だけを見る
+ * （直下に .pde があるかは、端末が一覧を読む時に見る。無い時は、場の版にならない）
  */
-export async function checkPublicSource(source: GithubSource, kind: 'file' | 'kotlin-file' | 'folder', size: number): Promise<{ sha: string } | PublicRefusal> {
+export async function checkPublicSource(source: GithubSource, kind: PublicKind, size: number): Promise<{ sha: string } | PublicRefusal> {
   if (!isSourceShape(source, kind)) return 'not_found'
   // 大きさは呼ぶ側が言う値なので、読む前に上限を確かめる（言われた大きさより長くは読まない）
   if (kind === 'file' && size > MAX_FILE_BYTES) return 'too_large'
   try {
     const { raw } = await openBranch(source.repo, source.branch)
+    if (kind === 'processing-folder') return { sha: '' }
     if (kind === 'folder') {
       const folder = source.path === '/' ? '' : source.path
       for (const gradle of GRADLE_FILES) if (await raw(`${folder}${gradle}`, 'HEAD')) return { sha: '' }

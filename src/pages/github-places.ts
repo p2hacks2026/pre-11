@@ -5,13 +5,15 @@ import { GithubError, type GithubReads, fetchGithubFile } from '../api/github.ts
 import { CreatePlaceError, createPlace } from '../api/places.ts'
 import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError } from '../kotlin/to-version.ts'
+import { githubProcessingToVersionFile } from '../processing/from-github.ts'
+import { ProcessingError } from '../processing/to-version.ts'
 import { afterFailed, messages, refuseReason } from './new-place.ts'
 import { buildFailureText } from './web-build.ts'
 
 // GitHub から選んだファイルで、場を作る（決まり「場の作り方」の、いくつも選んだ時）。
 // 先に全部を読み、どれか1つでも取り込めない時は、場を1つも作らない。全部読めたら、一覧の順に、つながった場を作る。
 
-/** 読んだ画面1つ。kotlin は、まとめた HTML か（出る幅は、いつもスマホの幅）。build は、Web のアプリを組み立てた時の、頼んだ番号 */
+/** 読んだ画面1つ。kotlin は、Kotlin をまとめた HTML か（出る幅は、いつもスマホの幅。Processing の HTML は、幅を選べる）。build は、Web のアプリを組み立てた時の、頼んだ番号 */
 export type GithubScreen = { source: GithubSource; file: File; kotlin: boolean; build?: string }
 
 /** いくつも選んだうちの1つが取り込めず、場が1つもできていない時。message は、画面に出す「◯◯: 」＋理由の文 */
@@ -35,6 +37,8 @@ const reasonOf = (error: unknown) => (error instanceof CreatePlaceError || error
 /** GitHub のファイルの今の中身を読み、版にできる事を確かめる（Worker が断る物は、場を作り始める前に、ここで断る） */
 async function readScreen(source: GithubSource, signal: AbortSignal, reads: GithubReads): Promise<GithubScreen> {
   // Kotlin は、今の中身を読んで、HTML 1つにまとめる（決まり「Kotlin の取り込み」）。動かせない時は、KotlinError
+  // Processing のスケッチのフォルダも、今の中身を読んで、HTML 1つにまとめる（決まり「Processing の取り込み」）。動かせない時は、ProcessingError。出る幅は、HTML と同じに選べる
+  if (source.processing) return { source, file: await githubProcessingToVersionFile(source, { signal }, reads), kotlin: false }
   if (isKotlinSource(source)) return { source, file: await githubKotlinToVersionFile(source, { signal }, reads), kotlin: true }
   const file = await fetchGithubFile(source, signal, reads)
   const refused = refuseReason(file)
@@ -79,7 +83,7 @@ export async function readGithubScreens(sources: GithubSource[], signal: AbortSi
     } catch (error) {
       const reason = reasonOf(error)
       if (sources.length === 1 || signal.aborted || reason === 'not_logged_in' || reason === 'rate_limited' || reason === 'github_busy') throw error
-      throw new ImportError(`${sourceName(source)}: ${error instanceof KotlinError ? error.message : afterFailed(reason).message}`)
+      throw new ImportError(`${sourceName(source)}: ${error instanceof KotlinError || error instanceof ProcessingError ? error.message : afterFailed(reason).message}`)
     }
   }
   return screens

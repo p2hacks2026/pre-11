@@ -103,7 +103,7 @@ describe('ファイル（GET /api/github/files）', () => {
     })
     const response = await get(env, `/api/github/files?repo=me/app&branch=${encodeURIComponent('feature/top')}`)
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ files: ['img/photo.jpeg', 'img/photo.jpg', 'img/Top.PNG', 'index.html', 'page.htm'], webApps: [], truncated: false })
+    expect(await response.json()).toEqual({ files: ['img/photo.jpeg', 'img/photo.jpg', 'img/Top.PNG', 'index.html', 'page.htm'], webApps: [], processing: [], truncated: false })
     // ブランチの名前は、? の後ろに入れる
     expect(calls[0].url).toBe('https://api.github.com/repos/me/app/commits?sha=feature%2Ftop&per_page=1')
   })

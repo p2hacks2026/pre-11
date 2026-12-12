@@ -103,7 +103,7 @@ export default function NewPage() {
   async function create() {
     // 端末が覚えている名前（決まり「名前を入れる」）を、場を作った人にする。
     // GitHub から選んだ時は、中身を読む前に、種類と名前と知らせ先を確かめる
-    // GitHub の Kotlin と Web のアプリは、一覧で選べた物なので、中身は読んだ時に確かめる
+    // GitHub の Kotlin と Processing と Web のアプリは、一覧で選べた物なので、中身は読んだ時に確かめる
     const chosen = github.length > 0 ? githubPlaceholder(github[0]) : file
     const refuse = github.length > 0 && (isKotlinSource(github[0]) || isFolderPath(github[0].path)) ? () => null : github.length === 0 && kotlin ? refuseKotlinReason : processing ? refuseProcessingReason : refuseNewReason
     const step = beforeCreate(chosen, readName() ?? '', from ? '' : discord, refuse)
