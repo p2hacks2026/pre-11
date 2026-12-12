@@ -14,7 +14,7 @@
   box-sizing: border-box;
   /* 地は、夜空（src/night-sky.css）を透かして見せる */
   background: transparent;
-  font-family: system-ui, sans-serif;
+  font-family: "Kiwi Maru", system-ui, sans-serif;
   color: var(--night);
 }
 

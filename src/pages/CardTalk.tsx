@@ -2,7 +2,8 @@ import type { Notice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
 import { shownBangs } from './bang-count.ts'
-import CardIcon from './CardIcons.tsx'
+import CardButton from './CardButton.tsx'
+import CardIcon, { CardBulb } from './CardIcons.tsx'
 import { hasBanged, latestReplyLine, openLabel, replyText } from './card-talk.ts'
 import styles from './card-talk.module.css'
 import { isSendKey } from './keys.ts'
@@ -19,20 +20,35 @@ type ButtonProps = Props & { disabled?: boolean }
 export function BangButton({ notice, talk, disabled }: ButtonProps) {
   const pressed = hasBanged(notice, readName())
   return (
-    <button type="button" className={styles.tool} data-part="card-bang" data-pressed={pressed} aria-pressed={pressed} disabled={disabled} onClick={() => talk.bang(notice)}>
-      <CardIcon name="bang" />
-      たしかに <b data-part="card-bang-count">{shownBangs(notice.bangs)}</b>
-    </button>
+    <CardButton
+      part="card-bang"
+      name="たしかに"
+      kana="たしかに"
+      picture={<CardBulb lit={false} />}
+      count={shownBangs(notice.bangs)}
+      countPart="card-bang-count"
+      pressed={pressed}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={() => talk.bang(notice)}
+    />
   )
 }
 
 /** 「返信」と返信の数 */
 export function ReplyButton({ notice, talk, disabled }: ButtonProps) {
   return (
-    <button type="button" className={styles.tool} data-part="card-reply" aria-expanded={talk.isReplying(notice.number)} disabled={disabled} onClick={() => talk.toggleReplying(notice.number)}>
-      <CardIcon name="reply" />
-      返信 <b data-part="card-reply-count">{notice.answers.length}</b>
-    </button>
+    <CardButton
+      part="card-reply"
+      name="返信"
+      kana="へんしん"
+      picture={<CardIcon name="reply" />}
+      count={notice.answers.length}
+      countPart="card-reply-count"
+      aria-expanded={talk.isReplying(notice.number)}
+      disabled={disabled}
+      onClick={() => talk.toggleReplying(notice.number)}
+    />
   )
 }
 

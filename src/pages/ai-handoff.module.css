@@ -22,7 +22,7 @@
   border-radius: var(--round-large);
   background: #efe9dc;
   color: #22243a;
-  font-family: system-ui, sans-serif;
+  font-family: "Kiwi Maru", system-ui, sans-serif;
 }
 
 .dialog::backdrop {

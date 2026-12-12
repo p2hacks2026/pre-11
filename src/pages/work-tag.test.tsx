@@ -12,11 +12,11 @@ const noop = () => {}
 
 describe('「取り組む」の札の部品', () => {
   it('「取り組む」ボタン', () => {
-    expect(renderToString(<WorkStartButton onStart={noop} />)).toMatch(/data-part="work-start"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)?取り組む<\/button>/)
+    expect(renderToString(<WorkStartButton onStart={noop} />)).toMatch(/data-part="work-start"[^>]*aria-label="取り組む"[^>]*>[\s\S]*とりくむ/)
   })
 
   it('「取り組みをやめる」ボタン', () => {
-    expect(renderToString(<WorkStopButton onStop={noop} />)).toMatch(/data-part="work-stop"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)?取り組みをやめる<\/button>/)
+    expect(renderToString(<WorkStopButton onStop={noop} />)).toMatch(/data-part="work-stop"[^>]*aria-label="取り組みをやめる"[^>]*>[\s\S]*やめる/)
   })
 
   it('札は「◯◯さん取り組み中」。見せるだけで、ボタンではない', () => {
@@ -72,7 +72,7 @@ describe('カードの札と「取り組む」', () => {
     const shown = card('りんご')
     expect(shown).toMatch(/data-part="card-tags"[^>]*>(<[^>]*>)*りんごさん取り組み中</)
     expect(shown).not.toContain('data-part="work-start"')
-    expect(shown).toMatch(/data-part="work-stop"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)?取り組みをやめる</)
+    expect(shown).toMatch(/data-part="work-stop"[^>]*aria-label="取り組みをやめる"/)
     // 札は見せるだけ。ボタンは、札の中に無い
     expect(/data-part="card-tags"[^>]*>[\s\S]*?<\/div>/.exec(shown)?.[0]).not.toContain('<button')
   })

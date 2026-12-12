@@ -1,3 +1,4 @@
+import CardButton from './CardButton.tsx'
 import CardIcon from './CardIcons.tsx'
 import styles from './work-tag.module.css'
 
@@ -11,37 +12,23 @@ export function workingLabel(name: string): string {
 }
 
 type StartProps = {
-  /** ボタンの並びの、ほかのボタンと同じ見た目 */
-  className?: string
   /** 「取り組む」を押した時 */
   onStart: () => void
   disabled?: boolean
 }
 
-export function WorkStartButton({ className, onStart, disabled }: StartProps) {
-  return (
-    <button type="button" className={className} data-part="work-start" disabled={disabled} onClick={onStart}>
-      <CardIcon name="work" />
-      取り組む
-    </button>
-  )
+export function WorkStartButton({ onStart, disabled }: StartProps) {
+  return <CardButton part="work-start" name="取り組む" kana="とりくむ" picture={<CardIcon name="work" />} disabled={disabled} onClick={onStart} />
 }
 
 type StopProps = {
-  /** ボタンの並びの、ほかのボタンと同じ見た目 */
-  className?: string
   /** 「取り組みをやめる」を押した時 */
   onStop: () => void
   disabled?: boolean
 }
 
-export function WorkStopButton({ className, onStop, disabled }: StopProps) {
-  return (
-    <button type="button" className={className} data-part="work-stop" disabled={disabled} onClick={onStop}>
-      <CardIcon name="work" />
-      取り組みをやめる
-    </button>
-  )
+export function WorkStopButton({ onStop, disabled }: StopProps) {
+  return <CardButton part="work-stop" name="取り組みをやめる" kana="やめる" picture={<CardIcon name="work" />} disabled={disabled} onClick={onStop} />
 }
 
 /** 「◯◯さん取り組み中」の札。見せるだけ */

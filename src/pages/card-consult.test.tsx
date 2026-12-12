@@ -21,7 +21,7 @@ describe('「相談」のボタンと、相談の欄', () => {
   it('ボタンは「相談」。開いている間は、aria-expanded が true', () => {
     expect(renderToString(<ConsultButton expanded={false} onClick={() => {}} />)).toMatch(/data-part="card-consult"[^>]*aria-expanded="false"|aria-expanded="false"[^>]*data-part="card-consult"/)
     expect(renderToString(<ConsultButton expanded onClick={() => {}} />)).toContain('aria-expanded="true"')
-    expect(renderToString(<ConsultButton expanded={false} onClick={() => {}} />)).toContain('>相談<')
+    expect(renderToString(<ConsultButton expanded={false} onClick={() => {}} />)).toContain('aria-label="相談"')
   })
 
   it('開いた時は、「この気づきの直し方を聞く」と、送る物の文と、「閉じる」が出る（案は、まだ出ない）', () => {

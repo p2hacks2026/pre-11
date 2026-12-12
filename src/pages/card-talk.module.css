@@ -1,35 +1,3 @@
-/* カードのボタン（主の色の並びの上）。ほかのカードのボタンも、この形に揃える */
-.tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin: 8px 0;
-  padding: 4px 7px;
-  border: 1.5px solid #fff;
-  border-radius: var(--round-pill);
-  background: transparent;
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.85rem;
-}
-
-/* 押した「たしかに」は、明かりの色 */
-.tool[data-pressed='true'] {
-  border-color: var(--light);
-  background: var(--light);
-  color: var(--ink);
-}
-
-.tool:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* ボタンの並びの「取り下げる」。元に戻せないので、ほかのボタンより控えめに（破線の枠）見せる */
-.toolQuiet {
-  border-style: dashed;
-}
-
 .latest {
   margin: 0;
   padding: 0 16px 8px;

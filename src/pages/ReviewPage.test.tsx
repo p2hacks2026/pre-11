@@ -161,7 +161,7 @@ describe('気づきのカード（決まり「気づきのカード」「レビ�
 
   it('カードには「描く」ボタンが出る。押す前は、ミニメモは出ない（決まり「ミニメモ」）', () => {
     const [card] = cardsOf(view(placeWith([notice(1, [bulbLine([30, 40])])])))
-    expect(card).toMatch(/data-part="card-memo" aria-expanded="false"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)?描く</)
+    expect(card).toMatch(/data-part="card-memo"[^>]*aria-label="描く" aria-expanded="false"/)
     expect(card).not.toContain('data-part="mini-memo"')
   })
 

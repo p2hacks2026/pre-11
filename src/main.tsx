@@ -13,6 +13,9 @@ async function start() {
       // 代わりの物が動かせなくても、画面は出す（名前の画面までは出る）
       console.error(error)
     }
+  } else {
+    // 書体 Kiwi Maru（決まり「見た目」）。HTML 1枚の組み立てには入れない（何 MB も太るため）。ふつうの組み立てでだけ、画面と並べて出す
+    void import('./fonts/fonts.css')
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

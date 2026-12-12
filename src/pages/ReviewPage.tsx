@@ -13,11 +13,11 @@ import { BulbMark } from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
 import { carryBounce, PLACE_CARRY_MS, reducedMotion } from './motion.ts'
-import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, ReplyButton } from './CardTalk.tsx'
 import CardWithdraw, { WithdrawButton } from './CardWithdraw.tsx'
 import CopyUrl from './CopyUrl.tsx'
-import CardIcon from './CardIcons.tsx'
+import CardButton from './CardButton.tsx'
+import CardIcon, { CardBulb } from './CardIcons.tsx'
 import CardTools from './CardTools.tsx'
 import { ConsultButton, ConsultPanel, useConsult } from './CardConsult.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
@@ -183,6 +183,22 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 開いているカードの気づきの番号（決まり「気づきのカード」）。この画面だけの物。場を開いた時と、更新で出た気づきは、しまってある
   const [openCards, setOpenCards] = useState<ReadonlySet<number>>(() => new Set())
   const openCard = (number: number) => setOpenCards((now) => new Set(now).add(number))
+  // カードのボタンの下の段を出しているカード（決まり「気づきのカード」の「ひろげる」）。この画面だけの物で、残さない。
+  // しまうのは、「しまう」を押した時、そのカードをしまった時、タブを替えた時、場を開き直した時だけ（15 秒ごとの更新では、しまわない）
+  const [moreCards, setMoreCards] = useState<ReadonlySet<number>>(() => new Set())
+  const toggleMore = (number: number) =>
+    setMoreCards((now) => {
+      const next = new Set(now)
+      if (!next.delete(number)) next.add(number)
+      return next
+    })
+  useEffect(() => {
+    setMoreCards((now) => {
+      const next = new Set([...now].filter((one) => openCards.has(one)))
+      return next.size === now.size ? now : next
+    })
+  }, [openCards])
+  useEffect(() => setMoreCards(new Set()), [place?.id])
   function openAll() {
     // 触った後は、最初の画面に戻してから、全部開く（決まり「触った後」）
     if (htmlTouched) backToFirstScreen()
@@ -643,17 +659,43 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} disabled={!place || putting} />
-        {/* カードのボタンが並ぶ所（主の色）。2 段。上は、見る人のボタン「たしかに」「返信」「描く」「相談」。下は、直す人のボタン「取り組む」（取り組み中は「取り組みをやめる」）「解決」「取り下げる」 */}
+        {/* カードのボタンが並ぶ所（主の色の帯）。2 段。上は「たしかに」「返信」「描く」と「ひろげる」「しまう」。下（「ひろげる」を押すと出る）は「取り組む」（取り組み中は「取り組みをやめる」）「相談」「解決」「取り下げる」 */}
         <CardTools
           className={styles.cardTools}
           top={
             <>
               <BangButton notice={notice} talk={talk} disabled={!place || putting} />
               <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
-              <button type="button" className={talkStyles.tool} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
-                <CardIcon name="draw" />
-                描く
-              </button>
+              <CardButton
+                part="card-memo"
+                name="描く"
+                kana="かく"
+                picture={<CardIcon name="draw" />}
+                aria-expanded={openMemos[notice.number] === true}
+                onClick={() => toggleMemo(notice.number)}
+                disabled={!place}
+              />
+            </>
+          }
+          more={
+            <CardButton
+              part="card-more"
+              name={moreCards.has(notice.number) ? 'しまう' : 'ひろげる'}
+              kana={moreCards.has(notice.number) ? 'しまう' : 'ひろげる'}
+              picture={<CardIcon name={moreCards.has(notice.number) ? 'less' : 'more'} />}
+              edge
+              aria-expanded={moreCards.has(notice.number)}
+              onClick={() => toggleMore(notice.number)}
+            />
+          }
+          moreOpen={moreCards.has(notice.number)}
+          bottom={
+            <>
+              {notice.workingBy ? (
+                <WorkStopButton onStop={() => void working.change(notice.number, false)} disabled={!place || putting || working.isBusy(notice.number)} />
+              ) : (
+                <WorkStartButton onStart={() => void working.change(notice.number, true)} disabled={!place || putting || working.isBusy(notice.number)} />
+              )}
               <ConsultButton
                 expanded={consult.talk(notice.number) !== undefined}
                 disabled={!place || putting}
@@ -663,21 +705,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                   consult.toggle(notice.number)
                 }}
               />
-            </>
-          }
-          bottom={
-            <>
-              {notice.workingBy ? (
-                <WorkStopButton className={talkStyles.tool} onStop={() => void working.change(notice.number, false)} disabled={!place || putting || working.isBusy(notice.number)} />
-              ) : (
-                <WorkStartButton className={talkStyles.tool} onStart={() => void working.change(notice.number, true)} disabled={!place || putting || working.isBusy(notice.number)} />
-              )}
-              <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
-                <CardIcon name="solve" />
-                解決
-              </button>
+              <CardButton part="card-solve" name="解決" kana="かいけつ" picture={<CardBulb lit />} onClick={() => startSolve(notice.number)} disabled={!place || putting} />
               <WithdrawButton
-                className={`${talkStyles.tool} ${talkStyles.toolQuiet}`}
                 disabled={!place || putting}
                 onAsk={() => {
                   // 確かめを出す時は、返信の欄と相談の欄を閉じる（書きかけの返信は消えない。相談の案は消える。ミニメモは開いたまま）

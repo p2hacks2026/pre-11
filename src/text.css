@@ -1,7 +1,16 @@
 /* 文字（Issue #177）。極太にしない。行の間は、少し広げる */
 
+/* 書体は Kiwi Maru（src/fonts/。読み込みは src/main.tsx）。読めない間と、HTML 1枚の組み立ての時は、後ろの書体になる */
 body {
+  font-family: 'Kiwi Maru', system-ui, sans-serif;
   line-height: 1.7;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
 }
 
 h1,
