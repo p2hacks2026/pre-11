@@ -29,3 +29,33 @@ export function addCarried<T extends { number: number }>(now: T[] | null, more: 
   const all = [...(now ?? []).filter((one) => !more.some((added) => added.number === one.number)), ...more]
   return all.length > 0 ? all : null
 }
+
+/** ビル1つの形（絵の見た目だけ。窓の数と並びは変えない）。窓は、いつも WINDOWS_PER_BUILDING 個 */
+export type BuildingShape = {
+  /** 窓の列の数（行は、窓の数から決まる） */
+  cols: 2 | 3 | 4
+  /** 窓の上に足す、窓の無い階の高さ（px）。高い・低いの違い */
+  rise: number
+  /** 屋上の形 */
+  roof: 'antenna' | 'tank' | 'step' | 'crown'
+  /** 壁の色の濃淡 */
+  tone: 0 | 1 | 2
+}
+
+/** 初めの 7 つ。隣り合うビルが、同じ形にならない並び */
+const SHAPES: BuildingShape[] = [
+  { cols: 3, rise: 18, roof: 'step', tone: 0 },
+  { cols: 2, rise: 76, roof: 'crown', tone: 1 },
+  { cols: 4, rise: 0, roof: 'tank', tone: 2 },
+  { cols: 2, rise: 30, roof: 'antenna', tone: 0 },
+  { cols: 3, rise: 54, roof: 'tank', tone: 1 },
+  { cols: 4, rise: 22, roof: 'step', tone: 2 },
+  { cols: 2, rise: 48, roof: 'antenna', tone: 1 },
+]
+
+/** ビルの形は、ビルの番号だけで決まる（開くたびに変わらない）。8 つ目からは、同じ形の列に、高さの違いを足す */
+export function buildingShape(index: number): BuildingShape {
+  const base = SHAPES[index % SHAPES.length]
+  const lap = Math.floor(index / SHAPES.length)
+  return lap === 0 ? base : { ...base, rise: base.rise + ((lap * 3 + (index % SHAPES.length)) % 4) * 10 }
+}
