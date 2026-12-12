@@ -106,8 +106,12 @@ function TalkPanel({ talk, onAsk, onClose, onPlace }: BubbleProps) {
  * placing: 「電球にする」で置く状態の間（吹き出しは引っ込む。提案は、この部品が持ったまま。終わると、同じ提案のまま、もう一度開く）。
  * onPlace: 「電球にする」を押した時。一言に入れる文字（提案の題）を渡す。置く状態にするのは、呼んだ側
  */
-export default function Kurame({ placeId, placing = false, onPlace }: { placeId: string; placing?: boolean; onPlace?: (word: string) => void }) {
+export default function Kurame({ placeId, placing = false, onOpen, onPlace }: { placeId: string; placing?: boolean; onOpen?: () => void; onPlace?: (word: string) => void }) {
   const [open, setOpen] = useState(false)
+  function showSuggestions() {
+    onOpen?.()
+    setOpen(true)
+  }
   const [talk, setTalk] = useState<Talk>({ kind: 'idle' })
   const faceButton = useRef<HTMLButtonElement>(null)
   // 今聞いている物。閉じた後や、場を離れた後に届いた答えは、出さない
@@ -134,7 +138,7 @@ export default function Kurame({ placeId, placing = false, onPlace }: { placeId:
   return (
     <>
       {open && !placing && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} onPlace={onPlace} />}
-      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open && !placing} hidden={open || placing} onClick={() => setOpen(true)}>
+      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open && !placing} hidden={open || placing} onClick={showSuggestions}>
         <img src={peek} alt="" width={424} height={480} />
       </button>
     </>
