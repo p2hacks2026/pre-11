@@ -228,6 +228,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 気づきを置く（決まり「気づきの置き方」）。「気づきを追加」を押すと、置く状態になる
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
+  // くらめちゃんの提案の「電球にする」で置いている間の、一言に入れる文字（提案の題）。普通の「気づきを追加」の時は null。
+  // 置く状態が終わる（置いた・やめた・版が替わった）と、null に戻り、吹き出しは同じ提案のまま、もう一度開く
+  const [suggestedWord, setSuggestedWord] = useState<string | null>(null)
+  useEffect(() => {
+    if (!adding) setSuggestedWord(null)
+  }, [adding])
   const [message, setMessage] = useState('')
   // HTML を最初の状態に戻す（読み直す）。送った位置は、そのまま残る（決まり「触る」）
   const [resetKey, setResetKey] = useState(0)
@@ -287,6 +293,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setMessage('')
     setMoveNote(null)
     if (htmlWidth) backToFirstScreen()
+  }
+  // 提案の「電球にする」。吹き出しが引っ込み、「気づきを追加」を押した時と同じ、置く所を選ぶ形になる
+  function placeSuggestion(word: string) {
+    if (!place || !latest || putting || makingTab || moved || puttingNow.current) return
+    if (adding) {
+      // 置く状態の途中なら、置く途中の電球はやめて、選び直す
+      setDraft(null)
+      setCarry(null)
+      setMessage('')
+    } else startAdding()
+    setSuggestedWord(word)
   }
   // 移った先の画面のタブを作る。元のタブのいちばん新しい版と同じ HTML を、その path から開いた物が、タブの1つ目の版になる
   async function makeScreenTab(path: string) {
@@ -355,7 +372,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       return
     }
     // 一言を書くカードは、運んでいる間にも出る（運び終わるのを待たずに、書ける。決まり「案内役」）
-    setDraft({ point, word: '' })
+    setDraft({ point, word: suggestedWord ?? '' })
     // 動きを減らす設定の時は、運ばずに、すぐ電球を出す
     if (reducedMotion()) return
     const home = addButton.current?.getBoundingClientRect()
@@ -965,7 +982,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         </button>
 
         {/* 決まり「くらめちゃんの提案」。左下の端の顔と吹き出し（Kurame.tsx）。場（タブ）が替わると、提案は消える */}
-        {place && <Kurame key={place.id} placeId={place.id} />}
+        {place && <Kurame key={place.id} placeId={place.id} placing={suggestedWord !== null} onPlace={moved ? undefined : placeSuggestion} />}
 
         {/* 電球を運ぶ案内役（決まり「案内役」）。運び終えると消える */}
         {carry && (

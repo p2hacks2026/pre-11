@@ -8,7 +8,7 @@ import { ReviewView } from './ReviewPage.tsx'
 
 // 決まり「くらめちゃんの提案」の画面の側
 
-const bubble = (talk: Talk) => renderToString(<KurameBubble talk={talk} onAsk={() => {}} onClose={() => {}} />)
+const bubble = (talk: Talk, onPlace: (word: string) => void = () => {}) => renderToString(<KurameBubble talk={talk} onAsk={() => {}} onClose={() => {}} onPlace={onPlace} />)
 const place: Place = { id: 'abc123', createdAt: '', createdBy: '作る人', notices: [], versions: [{ number: 1, kind: 'image', fileName: 'a.png', fileUrl: '/a.png', createdAt: '', createdBy: '作る人' }] }
 const review = (shown: Place | null) =>
   renderToString(
@@ -63,6 +63,27 @@ describe('顔と吹き出し', () => {
     expect(html.match(/について/g)).toHaveLength(1)
     // 押すたびに聞き直せる
     expect(html).toMatch(/data-part="kurame-ask"[^>]*aria-disabled="false"/)
+  })
+
+  it('「電球にする」は、気づきに触れていない提案にだけ、1つごとに出る', () => {
+    const html = bubble({
+      kind: 'done',
+      suggestions: [
+        { title: '触れた提案', body: '文だよ。', basis: '考え方', noticeNumber: 2 },
+        { title: '触れていない提案1', body: '文だよ。', basis: '考え方', noticeNumber: null },
+        { title: '触れていない提案2', body: '文だよ。', basis: '考え方', noticeNumber: null },
+      ],
+    })
+    expect(html.match(/data-part="kurame-place"/g)).toHaveLength(2)
+    expect(html.match(/>電球にする</g)).toHaveLength(2)
+    // 触れた提案（先に出る1つ目）の欄には、出ない
+    const first = html.slice(html.indexOf('触れた提案'), html.indexOf('触れていない提案1'))
+    expect(first).not.toContain('kurame-place')
+  })
+
+  it('「電球にする」は、聞く前・考え中・断られた時には出ない。置く側（onPlace）が無い時も出ない', () => {
+    for (const talk of [{ kind: 'idle' }, { kind: 'thinking' }, { kind: 'error', message: '断られた' }] as Talk[]) expect(bubble(talk), talk.kind).not.toContain('kurame-place')
+    expect(renderToString(<KurameBubble talk={{ kind: 'done', suggestions: [{ title: '題', body: '文だよ。', basis: '考え方', noticeNumber: null }] }} onAsk={() => {}} onClose={() => {}} />)).not.toContain('kurame-place')
   })
 
   it('「コピー」は、提案が出ている間だけ出る（聞く前・考え中・断られた時は、出ない）', () => {
