@@ -5,3 +5,5 @@
   color: var(--ink);
   font-weight: 600;
 }
+
+.toggle { display: inline-flex; align-items: center; gap: 5px; }

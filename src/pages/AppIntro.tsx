@@ -2,7 +2,6 @@ import logo from '../../design/logo-600.png'
 import styles from './app-intro.module.css'
 
 // 道具の名前（ロゴの絵。代わりの文は「くらメモ！」）と一行の説明（画面「はじめ」と、画面「名前を入れる」で使う）。
-// ロゴは、夜の地の上で浮かないように、紙の色の角の丸い箱に載せる。絵は design/logo.png を 600px の幅に縮めた design/logo-600.png。
 // 説明の文は、仕様書（決まり「見た目」と画面「はじめ」）の通り。ここだけに置く。
 export default function AppIntro() {
   return (

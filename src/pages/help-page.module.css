@@ -59,7 +59,7 @@
 /* 立ち絵（848×1200。縦横の比は、そのまま。KurameRig.tsx が、箱の中で img と canvas を重ねる） */
 .guideRig {
   flex: 0 0 auto;
-  width: 112px;
+  width: clamp(132px, 28vw, 192px);
 }
 
 /* ごく小さく、ゆっくり伸び縮みする（足元を軸に。transform だけ。動きを減らす設定の時は、出さない。決まり「案内役」） */
@@ -121,3 +121,7 @@
   color: #444;
   overflow-wrap: anywhere;
 }
+
+.example { margin-top: 10px; }
+.example summary { cursor: pointer; text-decoration: underline; }
+.example img { display: block; width: 100%; height: auto; margin: 8px 0; }

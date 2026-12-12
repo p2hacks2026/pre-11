@@ -101,7 +101,6 @@ describe('枠とのやり取り', () => {
 })
 
 it('Web アプリの表示を保ち、path が届いた場合は専用タブを優先する', () => {
-  expect(addTarget(null, true)).toEqual({ kind: 'current' })
-  expect(addTarget('/cart', true)).toEqual({ kind: 'tab', path: '/cart' })
-  expect(addTarget(null, false)).toEqual({ kind: 'initial' })
+  expect(addTarget(null)).toEqual({ kind: 'current' })
+  expect(addTarget('/cart')).toEqual({ kind: 'tab', path: '/cart' })
 })
