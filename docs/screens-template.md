@@ -30,7 +30,7 @@ main に push すると、Actions の `screens` が動きます（Actions の画
 
 - main でない名前のブランチを使う時は、`on.push.branches` と、`jobs` の `if` の両方を直します
 - `BUILD_DIR` が空の時は、`BUILD_COMMAND` の後に、あなたの Vite の設定を読み込んで、**もう一度**組み立てます。その時だけ、次を重ねます: JS と CSS を1つにまとめる（後から読む画面 `lazy` も入る）、画像と字を中に入れる、`base` を `/` にする。あなたのファイルは変えません。出る先は型が決めるので、`outDir` を直す必要はありません
-- 組み立てた物の直下に `index.html` が無い時（Cloudflare の Vite プラグインは、画面を `client/` に出します）は、中の `client/` を1枚にします。`client/` が無い時は、`index.html` のあるフォルダが 1 つだけなら、そこを使います（いくつもある時や、無い時は、失敗します）
+- 組み立てた物の直下に `index.html` が無い時（Cloudflare の Vite プラグインは、画面を `client/` に出します）は、中の `client/` を1枚にします。`client/` が無い時は、浅い方から 3 段の深さまで探して、同じ深さに `index.html` のあるフォルダが 1 つだけなら、そこを使います（`node_modules` と、`.` で始まるフォルダの中は見ません。同じ深さにいくつもある時や、無い時は、失敗します。失敗の文には、見つけた候補の場所が出ます）
 - `BUILD_DIR` を入れた時は、出た物をそのまま1枚にします。後から読む JS は入りません（Actions に注意が出ます）。写しの印 `VITE_SCREENS` は、`BUILD_COMMAND` に付きます
 
 ## 3. 取り込む

@@ -236,26 +236,52 @@ const TAIL_HERE = '<!--screens:tail-->'
 
 const isOutside = (ref) => /^(https?:)?\/\//i.test(ref)
 
+/** index.html を探す深さ（組み立てが出たフォルダから数えたフォルダの段。直下は 0 段、a/b/c/ は 3 段） */
+const ENTRY_DEPTH = 3
+
 /**
  * 組み立てが出たフォルダの中で、index.html のある所を返す。
- * 直下にあればそこ。無ければ、まず client/（Cloudflare の Vite プラグインは、画面を client/ に出す）、
- * それも無ければ、直下のフォルダのうち index.html がある物が 1 つだけの時、そこ。見つからなければ、読んで分かる文で失敗する
+ * 直下にあればそこ。無ければ、浅い方から ENTRY_DEPTH 段まで探す。1 段目は、まず client/（Cloudflare の Vite プラグインは、
+ * 画面を client/ に出す）。同じ深さに index.html のあるフォルダが 1 つだけの時、そこ。いくつもある時と、見つからない時は、
+ * 読んで分かる文で失敗する（文に出すのは、組み立てた物の中からの場所だけ）
  */
 export function entryDirOf(buildDir) {
   // ふつうのファイルだけ（フォルダと、組み立てた物の外を指すリンクは、index.html として認めない。今までの、ファイルの一覧と同じ）
-  const has = (dir) => lstatSync(join(dir, 'index.html'), { throwIfNoEntry: false })?.isFile() === true
+  // 読めないフォルダは、無い物として飛ばす（Node の例外には、手元の場所が入るため）
+  const has = (dir) => {
+    try {
+      return lstatSync(join(dir, 'index.html'), { throwIfNoEntry: false })?.isFile() === true
+    } catch {
+      return false
+    }
+  }
   if (!existsSync(buildDir)) throw new Error('組み立てが出る場所がありません（BUILD_DIR の指定を確かめてください）')
   if (has(buildDir)) return buildDir
-  const folders = readdirSync(buildDir, { withFileTypes: true }).filter((one) => one.isDirectory())
-  if (folders.some((one) => one.name === 'client') && has(join(buildDir, 'client'))) return join(buildDir, 'client')
-  const found = folders.filter((one) => has(join(buildDir, one.name)))
-  if (found.length === 1) return join(buildDir, found[0].name)
+  // 次の段のフォルダ（リンクは辿らない。node_modules と、. で始まるフォルダの中は見ない）
+  const below = (rels) =>
+    rels.flatMap((rel) => {
+      try {
+        return readdirSync(join(buildDir, rel), { withFileTypes: true })
+          .filter((one) => one.isDirectory() && one.name !== 'node_modules' && !one.name.startsWith('.'))
+          .map((one) => posix.join(rel, one.name))
+          .sort()
+      } catch {
+        return []
+      }
+    })
+  let level = ['']
+  for (let depth = 1; depth <= ENTRY_DEPTH; depth++) {
+    level = below(level)
+    if (depth === 1 && level.includes('client') && has(join(buildDir, 'client'))) return join(buildDir, 'client')
+    const found = level.filter((rel) => has(join(buildDir, rel)))
+    if (found.length === 1) return join(buildDir, found[0])
+    if (found.length > 1) {
+      const shown = found.slice(0, 10).join(', ')
+      throw new Error(`組み立てた物の中に、index.html のあるフォルダが複数あり、どれを使うか決められません: ${shown}${found.length > 10 ? ' ほか' : ''}`)
+    }
+  }
   const names = readdirSync(buildDir).slice(0, 10).join(', ')
-  throw new Error(
-    found.length > 1
-      ? `組み立てた物の中に、index.html のあるフォルダが複数あり、どれを使うか決められません: ${found.map((one) => one.name).join(', ')}`
-      : `組み立てた物の中に、index.html が見つかりません。出た物: ${names || '（何も出ていません）'}`,
-  )
+  throw new Error(`組み立てた物の中に、index.html が見つかりません。出た物: ${names || '（何も出ていません）'}（${ENTRY_DEPTH} 段の深さまで探しました）`)
 }
 
 /** 組み立てが出たフォルダ（index.html のある所。直下に無い時は、中の client/ など）を、HTML 1枚にする。external は、中に入れられなかった外の URL */

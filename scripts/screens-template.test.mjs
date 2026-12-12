@@ -236,6 +236,41 @@ describe('組み立てた物が、直下でなく中のフォルダに出る時�
     assert.throws(() => toSingleHtml(dir), /複数あり、どれを使うか決められません: a, b/)
   })
 
+  it('2 段・3 段深い所に 1 つだけある時は、そこを1枚にする', () => {
+    assert.equal(toSingleHtml(write('deep-2', { 'a/b/index.html': page('2 段の画面'), 'a/b/assets/app.js': 'console.log("2 段のコード")', 'server/index.js': 'x' })).html.includes('2 段のコード'), true)
+    assert.equal(toSingleHtml(write('deep-3', { 'a/b/c/index.html': page('3 段の画面'), 'a/b/c/assets/app.js': 'console.log("3 段のコード")' })).html.includes('3 段のコード'), true)
+  })
+
+  it('浅い方が先: 3 段の物があっても、2 段の物があればそちらを使う。直下・client/ は、さらに先', () => {
+    const shallow = write('deep-shallow', { 'a/b/index.html': page('浅い'), 'x/y/z/index.html': page('深い') })
+    assert.equal(toSingleHtml(shallow).html.includes('浅い'), true)
+    const client = write('deep-client', { 'client/index.html': page('client の画面'), 'web/index.html': page('web の画面') })
+    assert.equal(toSingleHtml(client).html.includes('client の画面'), true)
+  })
+
+  it('同じ深さに 2 つある時は、決められないので失敗する。文には、組み立てた物の中からの場所が出る（手元の場所は出ない）', () => {
+    const dir = write('deep-many', { 'a/b/index.html': page('1'), 'c/d/index.html': page('2'), 'e/index.html.txt': 'x' })
+    assert.throws(() => toSingleHtml(dir), (error) => {
+      assert.match(error.message, /複数あり、どれを使うか決められません: a\/b, c\/d/)
+      assert.equal(error.message.includes(work), false)
+      return true
+    })
+  })
+
+  it('3 段より深い（4 段目の）所だけにある時は、見つからずに失敗する', () => {
+    const dir = write('deep-4', { 'a/b/c/d/index.html': page('深すぎる') })
+    assert.throws(() => toSingleHtml(dir), (error) => {
+      assert.match(error.message, /index\.html が見つかりません。出た物: a（3 段の深さまで探しました）/)
+      assert.equal(error.message.includes(work), false)
+      return true
+    })
+  })
+
+  it('node_modules と、. で始まるフォルダの中の index.html は、探さない', () => {
+    const dir = write('deep-skip', { 'node_modules/x/index.html': page('道具'), '.cache/x/index.html': page('キャッシュ'), 'a/b/index.html': page('アプリ') })
+    assert.equal(toSingleHtml(dir).html.includes('アプリ'), true)
+  })
+
   it('コマンドでも、client/ に出た物を1枚にする（BUILD_DIR を入れた時）', () => {
     const app = write('cf-command', { 'out/client/index.html': page('コマンドの画面'), 'out/client/assets/app.js': 'x' })
     const script = fileURLToPath(new URL('../templates/screens/single-html.mjs', import.meta.url))
