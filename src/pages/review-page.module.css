@@ -181,10 +181,30 @@
   color: var(--ink);
   font-weight: 600;
   font-size: 0.95rem;
+  line-height: 1.5;
 }
 
 .message:empty {
   display: none;
+}
+
+/* 画面がある時は、案内の行の高さを、文が無い間も空けておく（「気づきを追加」を押した時と、置く状態が終わった時に、
+   下の画面の場所が動かないように。決まり「気づきの置き方」）。1 行の高さ（文字 0.95rem × 1.5 と、上下の余白 8px） */
+.message[data-reserve='true'] {
+  min-height: calc(0.95rem * 1.5 + 16px);
+}
+
+.message[data-reserve='true']:empty {
+  display: block;
+  visibility: hidden;
+}
+
+/* 狭いスマホでは、案内の文が 2 行に折り返す（「電球を置く所を、画面の上で押してください」は、約 350px 要る）ので、2 行ぶん空けておく。
+   文が出ても、空の時と同じ高さ */
+@media (max-width: 400px) {
+  .message[data-reserve='true'] {
+    min-height: calc(0.95rem * 1.5 * 2 + 16px);
+  }
 }
 
 /* HTML が移ろうとして、替わらなかった時の文（決まり「リンクで移る」）。下まで送っていても見えるように、上に浮かべる */
