@@ -96,6 +96,12 @@ describe('置いた物は、消せない・変えられない（決まり「残�
     for (const path of paths) {
       for (const method of ['DELETE', 'PUT', 'PATCH']) {
         const response = await handle(send(method, path, method === 'DELETE' ? undefined : change), env)
+        // 「たしかに」の取り消しだけは受け付ける。押した人とは違う名前なので、履歴を含め何も変わらない。
+        if (path === `${base}/notices/1/bangs` && method === 'DELETE') {
+          expect(response.status).toBe(200)
+          expect(await response.json()).toMatchObject({ again: true, bangNames: ['足す人'] })
+          continue
+        }
         expect({ method, path, status: response.status, body: await response.json() }).toEqual({ method, path, status: 404, body: { error: 'not_found' } })
       }
     }
@@ -160,7 +166,7 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
     }
   })
 
-  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限も、行を消す・書き換える仕掛けも無い。Worker が書き換えるのは、解決の列（「直す!」の列と、解決した版と人）と、ミニメモに線を足す所と、「取り組み中」の札と、「取り下げた」印だけ', () => {
+  it('D1 の、置いた物の表（場・版・気づき・答え・「!」・履歴）には、消える期限が無く、消せるのは本人の「たしかに」だけ。Worker が書き換えるのは、解決の列（「直す!」の列と、解決した版と人）と、ミニメモに線を足す所と、「取り組み中」の札と、「取り下げた」印だけ', () => {
     const migrations = readdirSync('migrations')
       .filter((name) => name.endsWith('.sql'))
       .map((name) => readFileSync(`migrations/${name}`, 'utf8').replace(/--.*$/gm, ''))
@@ -178,7 +184,7 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
       .map((statement) => /(?:CREATE TABLE(?: IF NOT EXISTS)?|ALTER TABLE|ON)\s+(\w+)/i.exec(statement)?.[1] ?? statement.trim())
     expect(expiring.filter((table) => !tables.includes(table) || kept.includes(table))).toEqual([])
 
-    // 置いた物の表の行を、消す・書き換える文と仕掛け（トリガーの中も含む）は、マイグレーションにも Worker にも無い
+    // 反応を取り消す文は、場・気づき・名前をすべて指定する1か所だけ。ほかの行は消せない。
     const sources = readdirSync('worker', { recursive: true, encoding: 'utf8' })
       .map((name) => name.replaceAll('\\', '/'))
       .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && !name.startsWith('testing/'))
@@ -186,9 +192,10 @@ describe('日が変わっても、開き直すと出る（決まり「残る」�
       .join('\n')
     for (const [where, text] of [['migrations', migrations], ['worker', sources]]) {
       const removing = new RegExp(`(?:DELETE\\s+FROM|DROP\\s+TABLE(?:\\s+IF\\s+EXISTS)?|REPLACE\\s+INTO|INSERT\\s+OR\\s+REPLACE\\s+INTO)\\s+(?:${keptPattern})\\b`, 'gi')
-      expect([...text.matchAll(removing)].map(([found]) => `${where}: ${found}`)).toEqual([])
+      expect([...text.matchAll(removing)].map(([found]) => found)).toEqual(where === 'worker' ? ['DELETE FROM bangs'] : [])
       expect([...text.matchAll(/ON\s+CONFLICT[^;'`]*DO\s+UPDATE/gi)].map(([found]) => `${where}: ${found}`)).toEqual([])
     }
+    expect(sources).toContain('DELETE FROM bangs WHERE place_id = ? AND notice_number = ? AND name = ?')
     expect([...migrations.matchAll(new RegExp(`UPDATE\\s+(?:${keptPattern})\\s+SET`, 'gi'))].map(([found]) => found)).toEqual([])
     // Worker が書き換えるのは、解決の列（lit は6版の「直す!」の列）と、ミニメモの絵の列（sketch。決まり「ミニメモ」で、線を足すだけ）と、「取り組み中」の札の列（working_by。決まり「取り組む」で、誰でも外せる）と、「取り下げた」印の列（withdrawn_by。決まり「取り下げる」で、行は消さずに、名前を入れるだけ。元に戻す文は無い）だけ。
     // SET から WHERE の手前までの、全部の列を見る

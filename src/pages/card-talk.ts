@@ -23,14 +23,14 @@ export function latestReplyLine(notice: Notice): string | null {
   return last ? last.word.trim().split('\n')[0] : null
 }
 
-/**
- * 返信をひらく時の文（決まり「返信をひらく」）。返信が2つ以上ある時は「ほか N 件の返信を表示」（N は返信の数 − 1）、
- * 返信が1つ以下でミニメモの絵がある時は「ミニメモの絵を表示」。どちらでもない時は null（ボタンを出さない）。
- * ひろげている時は「たたむ」（ひろげる物がある時だけ）
- */
+/** 返信が1件でも、名前や2行目以降を読めるようにする。 */
 export function openLabel(notice: Notice, expanded: boolean): string | null {
-  const more = notice.answers.length >= 2 ? `ほか ${notice.answers.length - 1} 件の返信を表示` : (notice.sketch ?? []).length > 0 ? 'ミニメモの絵を表示' : null
-  return more === null ? null : expanded ? 'たたむ' : more
+  const count = notice.answers.length
+  if (!count && !notice.sketch?.length) return null
+  if (expanded) return 'たたむ'
+  if (count >= 2) return `ほか ${count - 1} 件の返信を表示`
+  if (notice.sketch?.length) return 'ミニメモの絵を表示'
+  return '返信を表示'
 }
 
 export type TalkStep<T> =
@@ -42,13 +42,12 @@ export type TalkStep<T> =
   | { do: 'show'; message: string }
   | ({ do: 'send'; name: string } & T)
 
-/** 「たしかに」を押した時。2回目は、送らず、何も出さない（押したボタンが明かりの色のままなので、もう押した事は、色で分かる） */
-export function beforeBang(input: { notice: Notice; name: string | null; sending: boolean }): TalkStep<object> {
+/** 押してある名前の時だけ、取り消しを送る。 */
+export function beforeBang(input: { notice: Notice; name: string | null; sending: boolean }): TalkStep<{ remove: boolean }> {
   const { notice, name, sending } = input
   if (sending) return { do: 'none' }
   if (!name) return { do: 'go', to: '/name' }
-  if (hasBanged(notice, name)) return { do: 'none' }
-  return { do: 'send', name }
+  return { do: 'send', name, remove: hasBanged(notice, name) }
 }
 
 /** 「送信」を押した時。一言が空の時は、置かれない（名前を入れる画面へも移らない） */
@@ -69,21 +68,29 @@ const joinAnswers = (a: Answer[], b: Answer[]) => {
 /** ひろげた所に出す、返信の文。7版より前の、線だけの返信は、文が無いので、代わりの語（数と、並びを合わせる） */
 export const replyText = (answer: Answer) => (answer.word.trim() === '' ? '（線だけの返信）' : answer.word)
 
-/**
- * 読んだ気づきに、この画面で足した「たしかに」と返信を重ねる。
- * どちらも増えるだけなので、両方にある物を合わせる（15秒ごとの読み直しが、古くても新しくても、減らない）。ほかの事は、読んだ物のまま
- */
-export function mergeTalk(notices: Notice[], updates: ReadonlyMap<number, Notice>): Notice[] {
+export type TalkUpdate = {
+  answers: Answer[]
+  posted?: number
+  bang?: { at: number; state: Pick<Notice, 'bangNames' | 'bangs' | 'lit'> }
+}
+
+/** 返信は増えるだけ。「たしかに」は取り消せるので、操作後に始めた読み直しからは、読んだ結果をそのまま使う。 */
+export function mergeTalk(notices: Notice[], updates: ReadonlyMap<number, TalkUpdate>, readAt: number | null): Notice[] {
   if (updates.size === 0) return notices
   return notices.map((notice) => {
     const update = updates.get(notice.number)
     if (!update) return notice
-    const bangNames = [...new Set([...(notice.bangNames ?? []), ...(update.bangNames ?? [])])]
-    return { ...notice, bangNames, bangs: Math.max(notice.bangs, update.bangs, 1 + bangNames.length), answers: joinAnswers(notice.answers, update.answers) }
+    const { bang, answers } = update
+    const state = bang && (readAt === null || readAt <= bang.at) ? bang.state : undefined
+    return { ...notice, ...state, answers: joinAnswers(notice.answers, answers) }
   })
 }
 
-/** 返ってきた気づきを、覚える。返事が追い越して届いても、減らないように、前に覚えた物と合わせる */
-export function remember(updates: ReadonlyMap<number, Notice>, notice: Notice): ReadonlyMap<number, Notice> {
-  return new Map(updates).set(notice.number, mergeTalk([notice], updates)[0])
+/** 返信の結果が遅れて届いても、「たしかに」を古い状態に戻さない。 */
+export function remember(updates: ReadonlyMap<number, TalkUpdate>, notice: Notice, bangAt?: number): ReadonlyMap<number, TalkUpdate> {
+  const last = updates.get(notice.number)
+  const { bangNames, bangs, lit } = notice
+  const bang = bangAt === undefined ? last?.bang : { at: bangAt, state: { bangNames, bangs, lit } }
+  const posted = bangAt === undefined ? notice.answers.at(-1)?.number : last?.posted
+  return new Map(updates).set(notice.number, { bang, posted, answers: joinAnswers(last?.answers ?? [], notice.answers) })
 }

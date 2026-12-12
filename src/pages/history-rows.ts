@@ -7,6 +7,7 @@ const whatOf: Record<HistoryKind, string> = {
   notice_placed: '気づきを置いた',
   answer_placed: '返信を置いた',
   bang_added: '「たしかに」を足した',
+  bang_removed: '「たしかに」を取り消した',
   fix_added: '「直す!」を付けた',
   fix_removed: '「直す!」を外した',
   version_added: '直した画面を足した',

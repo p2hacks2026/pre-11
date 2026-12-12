@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { Notice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
@@ -27,6 +28,7 @@ export function BangButton({ notice, talk, disabled }: ButtonProps) {
       picture={<CardBulb lit={false} />}
       count={shownBangs(notice.bangs)}
       countPart="card-bang-count"
+      title={pressed ? '「たしかに」を取り消す' : 'たしかに'}
       pressed={pressed}
       aria-pressed={pressed}
       disabled={disabled}
@@ -58,6 +60,12 @@ export function CardTalkBody({ notice, talk, disabled }: ButtonProps) {
   // ひろげる物が無い時は、ひろげた印が残っていても、ひろげない
   const expanded = label !== null && talk.isExpanded(notice.number)
   const line = latestReplyLine(notice)
+  const replies = useRef<HTMLOListElement>(null)
+  const posted = talk.updates.get(notice.number)?.posted
+  // 長い会話では、カードの内側もスクロールして、送った返信を見せる。定期更新では位置を変えない。
+  useLayoutEffect(() => {
+    if (posted !== undefined) replies.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' })
+  }, [posted])
   return (
     <>
       {!expanded && line !== null && (
@@ -72,7 +80,7 @@ export function CardTalkBody({ notice, talk, disabled }: ButtonProps) {
               <MemoPicture lines={notice.sketch ?? []} label={`気づき ${notice.number} のミニメモの絵`} />
             </div>
           )}
-          <ol className={styles.replies} data-part="card-replies">
+          <ol ref={replies} className={styles.replies} data-part="card-replies">
             {notice.answers.map((answer) => (
               <li key={answer.number} data-part="card-reply-item">
                 <span className={styles.author} data-part="card-reply-author">
@@ -99,6 +107,10 @@ export function CardTalkBody({ notice, talk, disabled }: ButtonProps) {
 export function CardReplyForm({ notice, talk }: Props) {
   const message = talk.message(notice.number)
   const replying = talk.isReplying(notice.number)
+  const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    if (replying) form.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [replying])
   if (!replying && !message) return null
   const busy = talk.isSending(notice.number)
   return (
@@ -110,6 +122,7 @@ export function CardReplyForm({ notice, talk }: Props) {
       )}
       {replying && (
         <form
+          ref={form}
           className={styles.form}
           data-part="reply-form"
           onSubmit={(event) => {

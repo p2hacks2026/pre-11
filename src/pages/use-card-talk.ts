@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { type Notice, addBang, placeAnswer } from '../api/places.ts'
+import { type Notice, addBang, placeAnswer, removeBang } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { playSound } from '../sound.ts'
-import { beforeBang, beforeReply, remember, talkMessages } from './card-talk.ts'
+import { type TalkUpdate, beforeBang, beforeReply, remember, talkMessages } from './card-talk.ts'
 
 // カードの「たしかに」「返信」「ほか N 件の返信を表示」の様子。カードごとに持つ（気づきの番号で分ける）。
 
@@ -12,8 +12,8 @@ const toggled = (set: ReadonlySet<number>, number: number) => (set.has(number) ?
 
 export function useCardTalk(placeId: string | undefined, placePath: string) {
   const navigate = useNavigate()
-  // この画面で足した「たしかに」と返信（mergeTalk で、読んだ気づきに重ねる）
-  const [updates, setUpdates] = useState<ReadonlyMap<number, Notice>>(new Map())
+  // この画面で変更した「たしかに」と返信（mergeTalk で、読んだ気づきに重ねる）
+  const [updates, setUpdates] = useState<ReadonlyMap<number, TalkUpdate>>(new Map())
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set())
   const [replying, setReplying] = useState<ReadonlySet<number>>(new Set())
   // 取り下げの確かめを出しているカード（決まり「取り下げる」）
@@ -41,10 +41,11 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
     sending.current.add(key)
     say(notice.number, '')
     try {
-      // 同じ名前で、別の所から先に押していた時（返事の again: true）も、数が増えないだけで、文は出さない
-      const { again: _again, ...updated } = await addBang(placeId, notice.number, step.name)
-      setUpdates((now) => remember(now, updated))
-      playSound('bang')
+      const change = step.remove ? removeBang : addBang
+      const updated = await change(placeId, notice.number, step.name)
+      const at = Date.now()
+      setUpdates((now) => remember(now, updated, at))
+      if (!step.remove && !updated.again) playSound('bang')
     } catch (error) {
       failed(notice.number, error, talkMessages.bangFailed)
     } finally {
@@ -64,6 +65,7 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
     try {
       const updated = await placeAnswer(placeId, notice.number, step.answer, step.name)
       setUpdates((now) => remember(now, updated))
+      setExpanded((now) => new Set(now).add(notice.number))
       setDrafts((now) => new Map(now).set(notice.number, ''))
       setReplying((now) => without(now, notice.number))
     } catch (error) {
@@ -88,6 +90,7 @@ export function useCardTalk(placeId: string | undefined, placePath: string) {
       say(number, '')
       // 確かめが出ている間は、返信の欄は閉じているので、開く時（と、確かめが無い時の閉じる時）に、確かめを閉じて差し支えない
       if (!withdrawSending.current.has(number)) setWithdrawing((now) => without(now, number))
+      if (!replying.has(number)) setExpanded((now) => new Set(now).add(number))
       setReplying((now) => toggled(now, number))
     },
     isWithdrawing: (number: number) => withdrawing.has(number),

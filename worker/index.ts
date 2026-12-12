@@ -2,7 +2,7 @@ import { routeBuilds } from './builds.ts'
 import { frameMove } from './frame-move.ts'
 import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
-import { addBang, addMemo, placeAnswer, placeNotice, setWorking, withdrawNotice } from './notices.ts'
+import { addMemo, changeBang, placeAnswer, placeNotice, setWorking, withdrawNotice } from './notices.ts'
 import { getParts } from './parts.ts'
 import { addVersion, countPlaces, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
 import { askSuggestions, consultNotice } from './suggestions.ts'
@@ -60,9 +60,9 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
     return request.method === 'POST' ? placeNotice(placeId, request, env) : notFound()
   }
 
-  // /api/places/:placeId/notices/:number/bangs（決まり「「!」を足す」）
+  // /api/places/:placeId/notices/:number/bangs（「たしかに」を足す・取り消す）
   if (sub === 'notices' && leaf === 'bangs' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
-    return request.method === 'POST' ? addBang(placeId, Number(number), request, env) : notFound()
+    return request.method === 'POST' || request.method === 'DELETE' ? changeBang(placeId, Number(number), request, env) : notFound()
   }
 
   // /api/places/:placeId/notices/:number/answers（決まり「答え」）

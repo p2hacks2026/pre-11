@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CreatePlaceError, addBang, createPlace, fetchHistory, fetchPlace, openPlace, placeNotice } from './places.ts'
+import { CreatePlaceError, addBang, createPlace, fetchHistory, fetchPlace, openPlace, placeNotice, removeBang } from './places.ts'
 
 // 通信（fetch）を、まねに差し替えて、何を送るか・返事をどう読むかを確かめる。
 
@@ -106,7 +106,18 @@ describe('場を読む（fetchPlace）', () => {
   })
 })
 
-describe('「!」を足す（addBang）', () => {
+describe('「たしかに」を足す・取り消す', () => {
+  it('取り消しは同じ場所へ DELETE で、名前は X-Name だけに付ける。別の番号の返事は使わない', async () => {
+    const notice = { number: 3, bangs: 1, bangNames: [], lit: false, answers: [] }
+    const calls = fakeFetch(Response.json(notice))
+    expect(await removeBang('a/b', 3, '見る 人')).toEqual(notice)
+    expect(calls[0].url).toBe('/api/places/a%2Fb/notices/3/bangs')
+    expect(calls[0].init?.method).toBe('DELETE')
+    expect(headersOf(calls[0]).get('X-Name')).toBe(encodeURIComponent('見る 人'))
+    fakeFetch(Response.json(notice))
+    await expect(removeBang('a/b', 4, '見る 人')).rejects.toThrow('failed')
+  })
+
   it('POST /api/places/:placeId/notices/:number/bangs に、名前を付けて送り、足した後の気づきを返す', async () => {
     const notice = { number: 3, versionNumber: 1, lines: [], word: '', createdAt: '', createdBy: '見る人', lit: false, bangs: 2 }
     const calls = fakeFetch(Response.json(notice))
