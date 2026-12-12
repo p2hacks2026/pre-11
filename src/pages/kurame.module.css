@@ -75,18 +75,43 @@
 
 /* 押せる物は、44 四方より大きく */
 .bubble .close,
+.bubble .copy,
 .bubble .ask {
   min-width: 64px;
   min-height: 48px;
   font-size: 15px;
 }
 
-.bubble .close {
+.bubble .close,
+.bubble .copy {
   flex: none;
   padding: 0 16px;
   border: 1.5px solid #6268ce;
   background: transparent;
   color: #4b50ab;
+}
+
+/* 「コピー」と、結果の文（提案が出ている間だけ） */
+.copyRow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid #d5cdb9;
+}
+
+.copyStatus {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.copyStatus:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* 提案が長い時は、ここだけを送る */

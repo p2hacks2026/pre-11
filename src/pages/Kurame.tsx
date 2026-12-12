@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import face from '../../design/guide-face.png'
 import type { Suggestion } from '../../shared/suggestions.ts'
 import { askSuggestions } from '../api/suggestions.ts'
+import CopyButton from './CopyButton.tsx'
+import { suggestionsText } from './copy-text.ts'
 import styles from './kurame.module.css'
 
 // 決まり「くらめちゃんの提案」。レビューの場の左下の端から、くらめちゃんが顔を出す。押すと吹き出し（幅が狭い時は、下から出る欄）。
@@ -72,6 +74,14 @@ export function KurameBubble({ talk, onAsk, onClose }: BubbleProps) {
           </ol>
         )}
       </div>
+
+      {/* 提案が出ている間だけ。押すと、出ている提案の全部が、文字として、クリップボードに入る。
+          提案が長くても見えるように、送る欄（aria-live の欄）の外に置く */}
+      {talk.kind === 'done' && (
+        <div className={styles.copyRow}>
+          <CopyButton key={suggestionsText(talk.suggestions)} text={suggestionsText(talk.suggestions)} part="kurame-copy" label="提案をコピー" buttonClass={styles.copy} statusClass={styles.copyStatus} />
+        </div>
+      )}
 
       <footer className={styles.foot}>
         {/* disabled にすると、フォーカスが外れて、Esc やキーボードで続けられなくなるので、押せない印だけ付ける */}

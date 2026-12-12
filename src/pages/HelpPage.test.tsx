@@ -19,7 +19,7 @@ describe('画面「使い方」', () => {
 
   it('ボタンごとの使い方の説明が出る', () => {
     expect(count('explanations')).toBe(1)
-    for (const button of ['新しく始める', '途中の場を開く', '前に入った場の一覧', 'Kotlin を選ぶ', '場を作る', '気づきを追加', '電球とカード', '電球と線の切り替え', 'タブと「＋」', '変更の履歴', 'AI に渡す', 'たしかに', '返信', '描く', 'ひろげる', '取り組む', '取り下げる', '相談', '解決', '夜の街の窓']) {
+    for (const button of ['新しく始める', '途中の場を開く', '前に入った場の一覧', 'Kotlin を選ぶ', '場を作る', '気づきを追加', '電球とカード', '電球と線の切り替え', 'タブと「＋」', '変更の履歴', 'AI に渡す', 'たしかに', '返信', '描く', 'ほか N 件の返信を表示', '取り組む', '取り下げる', '相談', '解決', '夜の街の窓']) {
       // 説明の項目の名前として出る（ほかの文の中に出ているだけでは、通さない）
       expect(html, button).toMatch(new RegExp(`data-part="explanation"[^>]*>(?:(?!</dt>).)*>${button}<`))
     }
@@ -37,8 +37,17 @@ describe('画面「使い方」', () => {
   })
 
   it('くらめちゃんの名前と、提案を聞く時に送る物が書いてある', () => {
-    expect(html).toContain('くらめちゃんです')
-    expect(html).toContain('画面と、気づきの一言（返信も）を、AI（Claude）に送ります。名前は送りません')
+    expect(html).toContain('くらめちゃんだよ')
+    expect(html).toContain('画面と、気づきの一言（返信も）を、AI（Claude）に送るよ。名前は送らないよ')
+  })
+
+  it('説明は、くらめちゃんが話している口調で、です・ます調ではない（決まり「案内役」）', () => {
+    const explanations = (html.match(/data-part="explanation"[\s\S]*?<\/dd>/g) ?? []).map((one) => one.replace(/<[^>]*>/g, ''))
+    expect(explanations.length).toBeGreaterThanOrEqual(10)
+    for (const text of explanations) {
+      expect(text, text).not.toMatch(/(です|ます|ません|ください|でした|ました)(。|、|$)/)
+      expect(text, text).toMatch(/よ。|ね。|だよ/)
+    }
   })
 
   it('「閉じる」を押すと、はじめへ移る', () => {
