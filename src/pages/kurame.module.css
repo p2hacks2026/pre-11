@@ -46,7 +46,7 @@
   position: fixed;
   z-index: 25;
   inset: 12px 0 var(--bottom) auto;
-  width: min(100% - 12px, 1024px);
+  width: var(--guide-width, 100%);
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -62,7 +62,7 @@
 
 .scene .portrait {
   flex: none;
-  width: min(33vw, 408px, (100dvh - var(--bottom) - 12px) * 848 / 1200);
+  width: min(16vw, 280px, max(0px, 100% - 320px), (100dvh - var(--bottom) - 12px) * 848 / 1200);
   pointer-events: auto;
   background: radial-gradient(ellipse, #282c4af2 12%, #282c4ab0 46%, transparent 72%);
 }
@@ -252,41 +252,30 @@
   font-size: 14px;
 }
 
-/* 縦長では右上に立ち絵、その下に本文。 */
-@media (width < 680px) and (orientation: portrait) {
+/* 幅が狭い時は対象の下に独立した段を取る。 */
+@media (width < 720px) {
   .scene {
-    --portrait-height: min(26dvh, 60vw);
-    right: 10px;
-    width: calc(100% - 20px);
-    flex-direction: column-reverse;
-    align-items: flex-end;
-    justify-content: center;
+    position: relative;
+    inset: auto;
+    flex: 0 0 42dvh;
+    min-height: 0;
+    align-self: center;
+    width: calc(100% - 24px);
+    margin-bottom: 12px;
   }
-
-  .scene .portrait {
-    width: calc(var(--portrait-height) * 848 / 1200);
-  }
-
+  .scene .portrait, .bubble::after { display: none; }
   .bubble {
-    max-height: calc(100% - var(--portrait-height));
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
   }
-
-  .list {
-    padding: 0 14px;
-  }
-
-  .list li {
-    padding: 12px 0;
-  }
-
-  .bubble::after {
-    left: auto;
-    right: 24%;
-    top: auto;
-    bottom: 100%;
-    border: 12px solid transparent;
-    border-bottom-color: #efe9dc;
-  }
+  .body { overflow: visible; }
+  .head { position: sticky; top: 0; background: #efe9dc; }
+}
+@media (720px <= width < 900px) {
+  .scene { flex-direction: column-reverse; justify-content: center; }
+  .scene .portrait { width: min(16dvh, 180px); }
+  .bubble::after { display: none; }
 }
 
 /* 横向きのスマホなど、高さが足りない時はボタンごと送れるようにする。 */
