@@ -1,3 +1,4 @@
+import { shownBangs } from './bang-count.ts'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { moveLines } from '../../shared/follow.ts'
@@ -47,8 +48,8 @@ export default function HistorySolved({ place, placePath, rows }: Props) {
     <div className={styles.comparison}>
       <section className={styles.preview} aria-label="修正前と修正後の画面">
         <div className={styles.switcher} role="group" aria-label="表示する画面">
-          <button type="button" aria-pressed={side === 'before'} onClick={() => setSide('before')}>修正前（最古）</button>
-          <button type="button" aria-pressed={side === 'after'} onClick={() => setSide('after')}>修正後（最新）</button>
+          <button type="button" aria-pressed={side === 'before'} onClick={() => setSide('before')}>修正前</button>
+          <button type="button" aria-pressed={side === 'after'} onClick={() => setSide('after')}>修正後</button>
         </div>
         {version ? (
           <SolveScreen
@@ -86,17 +87,27 @@ export default function HistorySolved({ place, placePath, rows }: Props) {
           <ol className={styles.cards} aria-label="解決した順（新しい順）">
             {cards.map(({ notice, event }) => (
               <li key={notice.number} data-part="history-card">
-                <Link className={styles.card} to={`${placePath}/detail/${notice.number}`}>
+                <article className={styles.card}>
                   <span className={styles.meta}>
-                    <strong>{`気づき ${notice.number}`}</strong>
+                    <span><strong className={styles.number} aria-label={`気づき ${notice.number}`}>{notice.number}</strong> {notice.createdBy}</span>
                     {event && <time className={styles.when} dateTime={event.createdAt}>{historyWhen(event.createdAt)}</time>}
                   </span>
                   <span className={styles.word}>{notice.word || '（一言なし）'}</span>
                   <span className={styles.meta}>
                     <span>{notice.solvedBy || event?.createdBy ? `${notice.solvedBy ?? event?.createdBy}さんが解決` : '解決済み'}</span>
-                    <span className={styles.detail}>詳細を見る</span>
                   </span>
-                </Link>
+                  {notice.answers.length > 0 && (
+                    <details className={styles.answers}>
+                      <summary>返信を表示（{notice.answers.length}件）</summary>
+                      {notice.answers.map((answer, index) => <p key={index}>{answer.createdBy}　{answer.word}</p>)}
+                    </details>
+                  )}
+                  <Link className={styles.detail} to={`${placePath}/detail/${notice.number}`}>
+                    <span>たしかに {shownBangs(notice.bangs)}</span>
+                    <span>へんしん {notice.answers.length}</span>
+                    <span>詳細を見る ›</span>
+                  </Link>
+                </article>
               </li>
             ))}
           </ol>

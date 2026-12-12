@@ -116,9 +116,9 @@ describe('解決済みの気づきと画面を見比べる', () => {
     )
   const solved = view(place)
 
-  it('最初は修正後（最新）。解決直前に移動した電球は、その位置に灯る', () => {
-    expect(solved).toContain('aria-pressed="false">修正前（最古）')
-    expect(solved).toContain('aria-pressed="true">修正後（最新）')
+  it('最初は修正後。解決直前に移動した電球は、その位置に灯る', () => {
+    expect(solved).toContain('aria-pressed="false">修正前')
+    expect(solved).toContain('aria-pressed="true">修正後')
     expect(solved).toContain('src="/files/3.png"')
     expect(solved).not.toContain('/files/1.png')
     expect(solved).not.toContain('/files/2.png')
