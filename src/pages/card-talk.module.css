@@ -37,6 +37,29 @@
   white-space: nowrap;
 }
 
+/* 「ほか N 件の返信を表示」「ミニメモの絵を表示」「たたむ」。カードの中の、文のような押せる物（Word のコメントの形）。幅が狭くても折り返す */
+.more {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 16px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--main);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.more:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ひろげた所。長い時は、カードの中で送る */
 .expanded {
   max-height: 260px;

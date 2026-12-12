@@ -2,12 +2,12 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Notice, type Place, placeAnswer } from '../api/places.ts'
-import { beforeBang, beforeReply, hasBanged, latestReplyLine, mergeTalk, remember, replyText, talkMessages } from './card-talk.ts'
-import { CardReplyForm } from './CardTalk.tsx'
+import { beforeBang, beforeReply, hasBanged, latestReplyLine, mergeTalk, openLabel, remember, replyText, talkMessages } from './card-talk.ts'
+import { CardReplyForm, CardTalkBody } from './CardTalk.tsx'
 import { ReviewView } from './ReviewPage.tsx'
 import type { CardTalk } from './use-card-talk.ts'
 
-// 決まり「「たしかに」」「返信」「ひろげる」
+// 決まり「「たしかに」」「返信」「返信をひらく」
 
 const reply = (number: number, word: string) => ({ number, versionNumber: 1, lines: [], word, createdAt: '', createdBy: `人${number}` })
 const notice: Notice = {
@@ -102,9 +102,28 @@ describe('カードの見え方', () => {
     </StaticRouter>,
   ).replaceAll('<!-- -->', '')
 
-  it('「たしかに」と数、「返信」と返信の数、「描く」、「ひろげる」、「取り組む」、「相談」、「解決」、「取り下げる」の順に並ぶ', () => {
+  it('「たしかに」と数、「返信」と返信の数、「描く」、「取り組む」、「相談」、「解決」、「取り下げる」の順に並ぶ', () => {
     const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
-    expect(tools.replace(/<[^>]*>/g, '')).toBe('たしかに 1返信 2描くひろげる取り組む相談解決取り下げる')
+    expect(tools.replace(/<[^>]*>/g, '')).toBe('たしかに 1返信 2描く取り組む相談解決取り下げる')
+  })
+
+  it('ボタンの並びに「ひろげる」「とじる」が無い。返信が2つなので、カードの中に「ほか 1 件の返信を表示」が出る', () => {
+    const tools = /data-part="card-tools"[^>]*>([\s\S]*?)<\/li>/.exec(html)?.[1] ?? ''
+    expect(tools).not.toContain('ひろげる')
+    expect(tools).not.toContain('とじる')
+    expect(tools).not.toContain('card-open')
+    expect(html).toMatch(/<button type="button"[^>]*data-part="card-open" aria-expanded="false"[^>]*>ほか 1 件の返信を表示</)
+  })
+
+  it('返信が1つで絵も無い気づきのカードには、「ひろげる」物が出ない（画面全体でも）', () => {
+    const one: Place = { ...place, notices: [{ ...notice, answers: [reply(1, '1つだけ')] }] }
+    const page = renderToString(
+      <StaticRouter location="/review/abc123">
+        <ReviewView placeId="abc123" place={one} loading={false} />
+      </StaticRouter>,
+    )
+    expect(page).toContain('data-part="card-latest-reply"')
+    expect(page).not.toContain('data-part="card-open"')
   })
 
   it('「取り下げる」は、ひろげていなくても、ボタンの並びの終わり（「解決」の後ろ）に出る。確かめは、押すまで出ない', () => {
@@ -118,6 +137,59 @@ describe('カードの見え方', () => {
     expect(html).toMatch(/data-part="card-latest-reply"[^>]*>新しい返信</)
     expect(html).not.toContain('古い返信')
     expect(html).not.toContain('data-part="reply-form"')
+  })
+})
+
+describe('返信をひらく（決まり「返信をひらく」）', () => {
+  const sketch: Notice['lines'] = [{ color: '#212121', width: 3, points: [[10, 10], [60, 60]] }]
+  const on = (expanded: boolean) => ({ isExpanded: () => expanded, toggleExpanded: () => {} }) as unknown as CardTalk
+  const body = (n: Notice, expanded: boolean) => renderToString(<CardTalkBody notice={n} talk={on(expanded)} />).replaceAll('<!-- -->', '')
+  const withReplies = (count: number, extra: Partial<Notice> = {}): Notice => ({ ...notice, answers: Array.from({ length: count }, (_, i) => reply(i + 1, `返信${i + 1}`)), ...extra })
+
+  it('返信が2つ以上: 「ほか N 件の返信を表示」（N は返信の数 − 1）', () => {
+    expect(openLabel(withReplies(3), false)).toBe('ほか 2 件の返信を表示')
+    expect(openLabel(withReplies(2), false)).toBe('ほか 1 件の返信を表示')
+    expect(openLabel(withReplies(2, { sketch }), false)).toBe('ほか 1 件の返信を表示')
+  })
+
+  it('返信が1つ以下で、ミニメモの絵がある: 「ミニメモの絵を表示」', () => {
+    expect(openLabel(withReplies(0, { sketch }), false)).toBe('ミニメモの絵を表示')
+    expect(openLabel(withReplies(1, { sketch }), false)).toBe('ミニメモの絵を表示')
+  })
+
+  it('どちらでもない時は、出ない。ひろげた印が残っていても、ひろげない', () => {
+    expect(openLabel(withReplies(0), false)).toBeNull()
+    expect(openLabel(withReplies(1), false)).toBeNull()
+    expect(openLabel(withReplies(1, { sketch: [] }), true)).toBeNull()
+    expect(body(withReplies(1), false)).not.toContain('data-part="card-open"')
+    expect(body(withReplies(1), true)).not.toContain('data-part="card-expanded"')
+    expect(body(withReplies(0), false)).toBe('')
+  })
+
+  it('ひろげる前: いちばん新しい返信の1行目と、押せるボタン。全部の返信は出ない', () => {
+    const html = body(withReplies(3), false)
+    expect(html).toMatch(/data-part="card-latest-reply"[^>]*>返信3</)
+    expect(html).toMatch(/<button type="button"[^>]*data-part="card-open" aria-expanded="false"[^>]*>ほか 2 件の返信を表示</)
+    expect(html).not.toContain('data-part="card-expanded"')
+    expect(html).not.toContain('返信1')
+  })
+
+  it('ひろげた後: ミニメモの絵（ある時）と、全部の返信が古い順に名前つきで出て、ボタンは「たたむ」', () => {
+    const html = body(withReplies(3, { sketch }), true)
+    expect(html).toContain('data-part="card-expanded"')
+    expect(html).toContain('ミニメモの絵')
+    expect(html.indexOf('返信1')).toBeLessThan(html.indexOf('返信2'))
+    expect(html.indexOf('返信2')).toBeLessThan(html.indexOf('返信3'))
+    expect(html).toMatch(/data-part="card-reply-author"[^>]*>人1</)
+    expect(html).toMatch(/<button type="button"[^>]*data-part="card-open" aria-expanded="true"[^>]*>たたむ</)
+    expect(html).not.toContain('data-part="card-latest-reply"')
+  })
+
+  it('返信が無く、絵だけの時も、ひろげると絵が出る', () => {
+    expect(body(withReplies(0, { sketch }), false)).toMatch(/data-part="card-open"[^>]*>ミニメモの絵を表示</)
+    const html = body(withReplies(0, { sketch }), true)
+    expect(html).toContain('ミニメモの絵')
+    expect(html).toContain('>たたむ<')
   })
 })
 

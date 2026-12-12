@@ -26,7 +26,7 @@ import styles from './mini-memo.module.css'
 // 「もどす」と ⌘／Ctrl＋Z は、のせる前の線を1本ずつ消す。「とじる」で閉じると、のせる前の線は消える（部品ごと無くなる）。
 // 足した線は、消せない。横4・縦3の四角。点は、ミニメモの左上からの、幅と高さの割合で持つ（どの端末でも、同じ形で出る）。
 
-/** ミニメモの絵（描いた線の全部）。カードの「ひろげる」と、解決した後の詳細でも、これで出す */
+/** ミニメモの絵（描いた線の全部）。カードの「ミニメモの絵を表示」と、解決した後の詳細でも、これで出す */
 export function MemoPicture({ lines, label, children }: { lines: Line[]; label: string; children?: React.ReactNode }) {
   return (
     <svg className={styles.picture} data-part="memo-picture" viewBox="0 0 100 75" role="img" aria-label={label} style={{ background: PAPER }}>
