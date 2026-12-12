@@ -1,6 +1,8 @@
 import type { Notice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
+import { shownBangs } from './bang-count.ts'
+import CardIcon from './CardIcons.tsx'
 import { hasBanged, latestReplyLine, openLabel, replyText } from './card-talk.ts'
 import styles from './card-talk.module.css'
 import { isSendKey } from './keys.ts'
@@ -13,12 +15,13 @@ import type { CardTalk } from './use-card-talk.ts'
 type Props = { notice: Notice; talk: CardTalk }
 type ButtonProps = Props & { disabled?: boolean }
 
-/** 「たしかに」と数。押した人のボタンは、明かりの色（決まり「「たしかに」」「見た目」） */
+/** 「たしかに」と数（押した人の数。置いた人の分は数えない。bang-count.ts）。押した人のボタンは、明かりの色（決まり「「たしかに」」「見た目」） */
 export function BangButton({ notice, talk, disabled }: ButtonProps) {
   const pressed = hasBanged(notice, readName())
   return (
     <button type="button" className={styles.tool} data-part="card-bang" data-pressed={pressed} aria-pressed={pressed} disabled={disabled} onClick={() => talk.bang(notice)}>
-      たしかに <b data-part="card-bang-count">{notice.bangs}</b>
+      <CardIcon name="bang" />
+      たしかに <b data-part="card-bang-count">{shownBangs(notice.bangs)}</b>
     </button>
   )
 }
@@ -27,6 +30,7 @@ export function BangButton({ notice, talk, disabled }: ButtonProps) {
 export function ReplyButton({ notice, talk, disabled }: ButtonProps) {
   return (
     <button type="button" className={styles.tool} data-part="card-reply" aria-expanded={talk.isReplying(notice.number)} disabled={disabled} onClick={() => talk.toggleReplying(notice.number)}>
+      <CardIcon name="reply" />
       返信 <b data-part="card-reply-count">{notice.answers.length}</b>
     </button>
   )

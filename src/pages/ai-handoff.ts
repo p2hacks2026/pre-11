@@ -4,6 +4,7 @@ import type { Line } from '../../shared/notices.ts'
 import { type PartRatio, type PartsData, roundRatio } from '../../shared/parts.ts'
 import { fetchParts } from '../api/parts.ts'
 import { type Place, fetchPlace } from '../api/places.ts'
+import { shownBangs } from './bang-count.ts'
 import { bulbsOnLatest } from './review-bulbs.ts'
 
 // 決まり「AI に渡す」の、書き出す中身（JSON）と文。画面は AiHandoff.tsx。
@@ -64,7 +65,7 @@ export function handoffOf(place: Place, { parts }: PartsData): Handoff | null {
             .sort((a, b) => a.number - b.number)
             .map((answer) => answer.word)
             .filter((word) => word !== ''),
-          bangs: notice.bangs,
+          bangs: shownBangs(notice.bangs),
           working: Boolean(notice.workingBy),
           position: { x: roundRatio(x), y: roundRatio(y) },
           part: found?.part ?? null,

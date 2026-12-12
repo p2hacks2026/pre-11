@@ -63,8 +63,8 @@ describe('書き出す中身', () => {
     expect(handoff).toEqual({
       screen: { fileName: 'index.html', versionNumber: 1, width: 'phone', github: null },
       notices: [
-        { number: 1, word: '一言1', answers: ['1つ目の返信', '2つ目の返信'], bangs: 2, working: true, position: { x: 30, y: 40 }, part: button, sketch },
-        { number: 2, word: '一言2', answers: [], bangs: 1, working: false, position: { x: 50, y: 10 }, part: null, sketch: [] },
+        { number: 1, word: '一言1', answers: ['1つ目の返信', '2つ目の返信'], bangs: 1, working: true, position: { x: 30, y: 40 }, part: button, sketch },
+        { number: 2, word: '一言2', answers: [], bangs: 0, working: false, position: { x: 50, y: 10 }, part: null, sketch: [] },
       ],
     })
   })
@@ -96,6 +96,16 @@ describe('書き出す中身', () => {
   })
 })
 
+describe('「たしかに」の数（置いた人の分は、数えない）', () => {
+  it('/api/ の数（置いた時を 1 と数える）から 1 を引いて書き出す。置いたばかりは 0、2 人が押した時は 2', () => {
+    const handoff = handoffOf(place([notice(1, { bangs: 1 }), notice(2, { bangs: 3, bangNames: ['一人目', '二人目'] })]), parts())
+    expect(handoff?.notices.map((one) => one.bangs)).toEqual([0, 2])
+    const text = handoffText(handoff!)
+    expect(text).toContain('- 「たしかに」の数: 0')
+    expect(text).toContain('- 「たしかに」の数: 2')
+  })
+})
+
 describe('書き出す文', () => {
   it('ファイルの名前、版、幅、番号、一言、返信、数、位置、部品、ミニメモの絵あり', () => {
     const text = handoffText(handoffOf(place([busy]), parts([{ number: 1, part: button }]))!)
@@ -106,7 +116,7 @@ describe('書き出す文', () => {
       '## 気づき 1',
       '- 一言: 一言1',
       '- 返信（古い順）:\n  1. 1つ目の返信\n  2. 2つ目の返信',
-      '- 「たしかに」の数: 2',
+      '- 「たしかに」の数: 1',
       '- 取り組み中: はい',
       '- 位置: 左から 30%、上から 40%',
       '- 部品の種類: button\n  - 中の文字: 送る\n  - 位置と大きさ: 左から 26.67%、上から 10%、幅 21.33%、高さ 4%',
