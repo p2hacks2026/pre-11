@@ -101,7 +101,7 @@
 .bulb:focus-visible {
   z-index: 1;
   outline: 3px solid #2A468A;
-  border-radius: 50%;
+  border-radius: var(--round-large);
 }
 
 .bulb > span:last-child {
@@ -137,14 +137,16 @@
   gap: 8px;
   padding: 12px 16px;
   border-radius: var(--round-large);
-  border-left: 5px solid #FFE933;
-  background: white;
+  border: 3px solid #FFE933;
+  background: #efe9dc;
+  overflow-wrap: anywhere;
+  overflow: hidden;
   color: inherit;
   text-decoration: none;
 }
 
 .card:hover,
-.card:focus-visible {
+.card:focus-within {
   outline: 2px solid #2A468A;
 }
 
@@ -160,10 +162,31 @@
   white-space: pre-wrap;
 }
 
-.detail {
-  color: #2A468A;
-  text-decoration: underline;
+.number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #2a468a;
+  color: white;
 }
+.answers { white-space: pre-wrap; }
+.answers summary { cursor: pointer; color: #2a468a; text-decoration: underline; }
+.detail {
+  display: flex;
+  justify-content: space-around;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 -16px -12px;
+  padding: 14px 6px;
+
+  background: #2a468a;
+  color: white;
+  font-size: 14px;
+  text-decoration: none;
+}
+.detail:hover { text-decoration: underline; }
 
 @media (max-width: 760px) {
   .page {
