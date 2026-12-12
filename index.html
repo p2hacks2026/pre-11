@@ -6,7 +6,8 @@
     <title>びっくりレビュー</title>
     <!-- 決まり「リンクで移る」: レビューの場の閉じた枠の中の HTML が、「/」で始まる行き先へ移ると、この画面が枠の中で開く。行き先を、外へ知らせる -->
     <script>
-      if (window.origin === 'null' && parent !== window) parent.postMessage({ kind: 'pre-11:html-frame', moved: location.href }, '*')
+      // blob: の枠（この道具自身を HTML 1枚にして動かす時。src/live-self/）は、移った先ではないので、知らせない
+      if (window.origin === 'null' && parent !== window && location.protocol !== 'blob:') parent.postMessage({ kind: 'pre-11:html-frame', moved: location.href }, '*')
     </script>
   </head>
   <body>

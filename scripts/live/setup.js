@@ -19,16 +19,19 @@ window.addEventListener(
   { once: true },
 )
 
-// 端末の覚え書き。開き直すと、最初に戻る
-const memory = new Map([['pre-11:name', live.name]])
-Object.defineProperty(window, 'localStorage', {
-  configurable: true,
-  value: {
-    getItem: (key) => memory.get(key) ?? null,
-    setItem: (key, value) => void memory.set(key, String(value)),
-    removeItem: (key) => void memory.delete(key),
-  },
-})
+// 端末の覚え書き。開き直すと、最初に戻る。keepStorage の時（この道具自身を動かす時。src/live-self/）は、
+// 型の差し替え（templates/screens/single-html.mjs の frameShim）が、もう開いている間だけの物にしているので、替えない
+if (!live.keepStorage) {
+  const memory = new Map(live.name ? [['pre-11:name', live.name]] : [])
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => void memory.set(key, String(value)),
+      removeItem: (key) => void memory.delete(key),
+    },
+  })
+}
 
 // まだ動かせない所を押した時の文
 let box
