@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { checkName, nameMaxLength, saveName } from '../name.ts'
+import { checkName, nameMaxLength, readName, saveName } from '../name.ts'
 import AppIntro from './AppIntro.tsx'
 import styles from './name-page.module.css'
 
@@ -22,7 +22,8 @@ const carried = (state: unknown): unknown => (state as { back?: unknown } | null
 export default function NamePage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [name, setName] = useState('')
+  const editing = location.state?.edit === true
+  const [name, setName] = useState(() => editing ? readName() ?? '' : '')
   const [message, setMessage] = useState('')
 
   const enter = (event: FormEvent<HTMLFormElement>) => {
@@ -43,6 +44,7 @@ export default function NamePage() {
       <AppIntro />
 
       <form className={styles.form} onSubmit={enter} noValidate>
+        {editing && <p>この端末で今後使う名前を変更します。以前の投稿の名前は変わりません。</p>}
         <label className={styles.field}>
           名前
           <input
@@ -65,8 +67,9 @@ export default function NamePage() {
         </p>
 
         <button type="submit" data-part="enter">
-          入る
+          {editing ? '変更する' : '入る'}
         </button>
+        {editing && <button type="button" onClick={() => navigate(-1)}>やめる</button>}
       </form>
     </main>
   )

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 import carryOn from '../../design/guide-carry-on.png'
-import Bulb from './Bulb.tsx'
+import { BulbMark } from './Bulb.tsx'
 import { carryBounce, CITY_CARRY_MS, CITY_HOLD_MS, reducedMotion } from './motion.ts'
 import styles from './night-city.module.css'
 
-// 解決した後、案内役が、解決した電球を集めて、夜の街へ運ぶ（決まり「解決した後」「案内役」）。着いたら onArrive（窓が灯る）、CITY_HOLD_MS 留まってから onDone（案内役が消える）。
+// 解決した後、案内役が、解決した電球を集めて、明かりの数へ運ぶ（決まり「解決した後」「案内役」）。着いたら onArrive（数が増える）、CITY_HOLD_MS 留まってから onDone（案内役が消える）。
 
 const CARRY_MS = CITY_CARRY_MS
 /** 電球を抱えた絵（design/guide-carry-on.png）の出す大きさ */
@@ -13,11 +13,6 @@ const GUIDE_SIZE = 96
 const GUIDE_BULB = { x: -24, y: 13 }
 /** 集め終わるまでの割合 */
 const GATHERED = 0.45
-/** 運び始める前に、夜の街の場所が変わらない事を見る長さ（ミリ秒） */
-const SETTLE_MS = 200
-/** 並びが落ち着くのを待つ、いちばん長い時間（ミリ秒） */
-const SETTLE_MAX_MS = 1000
-
 /** 解決した電球1つと、レビューの場の上にあった所（画面の上の px） */
 export type CarriedBulb = { number: number; x: number; y: number }
 
@@ -31,12 +26,12 @@ export default function CityCarry({ bulbs, onArrive, onDone }: { bulbs: CarriedB
     done.current = onDone
     arrive.current = onArrive
   })
-  /** 運ばずに、すぐ窓が灯る */
+  /** 運ばずに、すぐ数が増える */
   const skip = () => {
     arrive.current()
     done.current()
   }
-  // 動きを減らす設定の時は、運ばずに、すぐ窓が灯る（決まり「案内役」）
+  // 動きを減らす設定の時は、運ばずに、すぐ数が増える（決まり「案内役」）
   const reduced = reducedMotion()
   useEffect(() => {
     if (reduced) {
@@ -44,9 +39,8 @@ export default function CityCarry({ bulbs, onArrive, onDone }: { bulbs: CarriedB
       return
     }
     const guideElement = guideBox.current
-    const findWindows = () => bulbs.map((bulb) => document.querySelector(`[data-part="city-dark"][data-waiting="${bulb.number}"]`))
-    const cityOf = (found: (Element | null)[]) => found.find((one) => one !== null)?.closest('[data-part="city"]')
-    if (!guideElement || typeof guideElement.animate !== 'function' || findWindows().every((one) => !one)) {
+    const destination = () => document.querySelector('[data-part="lit-count"]')
+    if (!guideElement || typeof guideElement.animate !== 'function' || !destination()) {
       skip()
       return
     }
@@ -55,27 +49,15 @@ export default function CityCarry({ bulbs, onArrive, onDone }: { bulbs: CarriedB
     let frame = 0
     let animations: Animation[] = []
     const run = () => {
-      // 待つ間に窓が作り直されていても合うように、運ぶ先は、ここで取り直す
-      const windows = findWindows()
-      if (windows.every((one) => !one)) {
-        skip()
-        return
-      }
-      const city = cityOf(windows)
+      const box = destination()?.getBoundingClientRect()
+      if (!box) return skip()
       if (whole.current) whole.current.style.visibility = 'visible'
-      // 夜の街が見える所まで送る。送った分だけ、電球があった所もずれる
-      const before = city?.getBoundingClientRect().top ?? 0
-      city?.scrollIntoView({ block: 'nearest' })
-      const shift = (city?.getBoundingClientRect().top ?? 0) - before
-      const from = bulbs.map((bulb) => ({ x: bulb.x, y: bulb.y + shift }))
-      const to = windows.map((one, index) => {
-        const box = one?.getBoundingClientRect()
-        return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : from[index]
-      })
+      const from = bulbs.map(({ x, y }) => ({ x, y }))
+      const to = bulbs.map(() => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 }))
       const at = ({ x, y }: { x: number; y: number }) => `translate(${x}px, ${y}px) translate(-50%, -50%)`
       const beside = ({ x, y }: { x: number; y: number }) => ({ x: x - GUIDE_BULB.x, y: y - GUIDE_BULB.y })
       const timing = { duration: CARRY_MS, easing: 'ease-in-out', fill: 'forwards' } as const
-      // 案内役は、電球を順に回ってから、夜の街へ
+      // 案内役は、電球を順に回ってから、明かりの数へ
       animations = [
         guideElement.animate(
           [
@@ -105,15 +87,12 @@ export default function CityCarry({ bulbs, onArrive, onDone }: { bulbs: CarriedB
       Promise.all(animations.map((animation) => animation.finished))
         .then(() => {
           if (!live) return
-          // 着いた後に並びが変わっていても、灯る窓が見える所に出す
-          city?.scrollIntoView({ block: 'nearest' })
-          // 着いたら窓が灯る。案内役は、少し留まってから消える
           arrive.current()
           hold = setTimeout(() => live && done.current(), CITY_HOLD_MS)
         })
         .catch(() => {})
     }
-    /** 運び始める。動かせなかった時は、運ばずに、すぐ窓が灯る */
+    /** 運び始める。動かせなかった時は、運ばずに、すぐ数が増える */
     const start = () => {
       try {
         run()
@@ -122,26 +101,7 @@ export default function CityCarry({ bulbs, onArrive, onDone }: { bulbs: CarriedB
         skip()
       }
     }
-    // 解決した直後は、新しい版の画面が出るまで、枠の高さが変わり、夜の街が上下に動く。
-    // 夜の街の場所が SETTLE_MS の間 変わらなくなってから、運び始める（長くても SETTLE_MAX_MS）。待つ間は、絵を出さない
-    const place = () => {
-      const city = cityOf(findWindows())
-      return city ? Math.round(city.getBoundingClientRect().top + (city.parentElement?.scrollTop ?? 0)) : 0
-    }
-    const began = performance.now()
-    let seen = place()
-    let since = began
-    const wait = (now: number) => {
-      if (!live) return
-      const current = place()
-      if (current !== seen) {
-        seen = current
-        since = now
-      }
-      if (now - since >= SETTLE_MS || now - began >= SETTLE_MAX_MS) start()
-      else frame = requestAnimationFrame(wait)
-    }
-    frame = requestAnimationFrame(wait)
+    frame = requestAnimationFrame(start)
     return () => {
       live = false
       cancelAnimationFrame(frame)
@@ -161,7 +121,7 @@ export default function CityCarry({ bulbs, onArrive, onDone }: { bulbs: CarriedB
           className={styles.carried}
           style={{ transform: `translate(${bulb.x}px, ${bulb.y}px) translate(-50%, -50%)` }}
         >
-          <Bulb lit size={28} />
+          <BulbMark lit size={36} />
         </div>
       ))}
       <div ref={guideBox} className={styles.guide} style={{ transform: `translate(${bulbs[0]?.x ?? 0}px, ${bulbs[0]?.y ?? 0}px)` }}>

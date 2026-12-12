@@ -40,7 +40,7 @@ export const screenMessages = {
 }
 
 /** path の通知がなくても、Web アプリ内の表示が切り替わることがある。 */
-export function addTarget(moved: string | null, webApp: boolean) {
+export function addTarget(moved: string | null) {
   if (moved) return { kind: 'tab', path: moved } as const
-  return { kind: webApp ? 'current' : 'initial' } as const
+  return { kind: 'current' } as const
 }

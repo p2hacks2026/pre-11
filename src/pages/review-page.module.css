@@ -13,7 +13,7 @@
   /* body の外側の余白（ブラウザの既定）に左右されないように、画面いっぱいに置き、中で送る */
   position: fixed;
   inset: 0;
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -47,24 +47,19 @@
   color: #fff;
 }
 
-/* 道具の名前。下線で、押せる事が分かるようにする。上下の padding は押せる範囲を広げるためで、同じだけの margin で帯の高さは変えない */
 .brand {
-  margin: -6px 0;
-  padding: 6px 0;
-  color: #fff;
-  font-weight: 600;
-  font-size: 1.1rem;
-  letter-spacing: 0.04em;
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--round-small);
+  padding: 2px 6px;
 }
-
-/* 重ねた時も、文字は白のまま（読みやすさ）。下線を、明かりの色で太くする */
-.brand:hover {
-  text-decoration-color: var(--light);
-  text-decoration-thickness: 3px;
-}
+.brand img { width: 88px; height: auto; display: block; }
+.brand:hover, .brand:focus-visible { background: #ffffff29; }
+.counts div:has(.litLink) { position: relative; }
+.litLink { color: var(--light); text-underline-offset: 3px; }
+.litLink::after { content: ''; position: absolute; inset: -6px; }
+.litLink:hover { color: white; }
 
 .place,
 .counts {
@@ -243,11 +238,15 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 16px 16px 144px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 16px 128px;
 }
 
 .screenColumn {
   width: 100%;
+  flex-shrink: 0;
   margin: 0 auto;
 }
 
@@ -712,7 +711,7 @@
 /* 幅が広い時（PC と、タブレットの横）: 画面が左、カードが右。カードの列は、その中で送れる */
 @media (min-width: 900px) and (orientation: landscape) {
   .cardSwitch {
-    padding-left: 32px;
+    padding-left: 24px;
   }
 
   .page .cardSwitch .linksToggle {
@@ -727,35 +726,41 @@
     flex-direction: row;
     align-items: flex-start;
     gap: 72px;
-    padding: 24px 160px 40px 32px;
+    padding: 12px 154px 12px 24px;
+    justify-content: center;
+    overflow: clip;
+    container-type: size;
   }
 
   /* 画面の枠は、カードの列（360px と、その手前の 72px）を残した横の空き、画面の元の幅、
-     見える高さ（72dvh。HTML の版だけ。縦と横の割合 --screen-ratio がある時）に、はみ出さない、いちばん大きい大きさ */
+     見える高さ（作業領域の高さ。HTML の版だけ。縦と横の割合 --screen-ratio がある時）に、はみ出さない、いちばん大きい大きさ */
   .screenColumn {
     flex: none;
-    width: min(100% - 432px, var(--screen-width, 560px), 72dvh * var(--screen-ratio, 1000));
+    width: min(100% - 432px, var(--screen-width, 560px), 100cqh * var(--screen-ratio, 1000));
     margin: 0;
   }
 
   .cardsPlace {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
     flex: none;
     width: 360px;
   }
 
   .cards {
-    flex: none;
     width: 360px;
     margin: 0;
-    max-height: calc(72dvh + 20px);
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
     padding: 16px 8px 16px 0;
   }
 
   /* 開いたカードが1つも無い時は、カードの列を出さず、その分も横の空きにする */
+  .screenColumn, .screen { max-height: 100cqh; }
   .work[data-roomy='true'] .screenColumn {
-    width: min(100%, var(--screen-width, 560px), 72dvh * var(--screen-ratio, 1000));
+    width: min(100%, var(--screen-width, 560px), 100cqh * var(--screen-ratio, 1000));
   }
 
   .work[data-roomy='true'] .cardsPlace {
@@ -817,4 +822,19 @@
 
 .htmlLayer > button {
   pointer-events: auto;
+}
+
+.addNotice:not(:disabled) { cursor: pointer; }
+.addNotice:not(:disabled):hover, .addNotice:focus-visible {
+  box-shadow: 0 0 0 3px white, 0 0 22px #ffe93399;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand img, .addNotice { transition: transform 180ms ease-out, box-shadow 180ms ease-out; }
+  .brand:hover img, .brand:focus-visible img { transform: scale(1.07); }
+  .addNotice:not(:disabled):hover, .addNotice:focus-visible { transform: translateY(-5px) scale(1.06) rotate(-4deg); }
+  .addNotice:not(:disabled):active { transform: scale(.97); }
+}
+@media (max-height: 540px) {
+  .page { overflow: auto; }
+  .work { min-height: 310px; }
 }

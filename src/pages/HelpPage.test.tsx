@@ -19,10 +19,11 @@ describe('画面「使い方」', () => {
 
   it('ボタンごとの使い方の説明が出る', () => {
     expect(count('explanations')).toBe(1)
-    for (const button of ['新しく始める', '途中の場を開く', '前に入った場のビル', 'Kotlin を選ぶ', 'Processing を選ぶ', '場を作る', '気づきを追加', '電球とカード', '電球と線の切り替え', 'タブと「＋」', '変更の履歴', 'AI に渡す', 'たしかに', '返信', '描く', 'ほか N 件の返信を表示', '取り組む', '取り下げる', '相談', '電球にする', '解決', '夜の街の窓']) {
+    for (const button of ['新しく始める', '途中の場を開く', '前に入った場のビル', 'Kotlin を選ぶ', 'Processing を選ぶ', '場を作る', '気づきを追加', '電球とカード', '電球と線の切り替え', 'タブと「＋」', '変更の履歴', 'AI に渡す', 'たしかに', '返信', '描く', 'ほか N 件の返信を表示', '取り組む', '取り下げる', '相談', '電球にする', '解決', '灯った明かりの数', '名前を変更']) {
       // 説明の項目の名前として出る（ほかの文の中に出ているだけでは、通さない）
       expect(html, button).toMatch(new RegExp(`data-part="explanation"[^>]*>(?:(?!</dt>).)*>${button}<`))
     }
+    expect(html.match(/操作を GIF で見る/g)).toHaveLength(2)
     expect(count('explanation')).toBeGreaterThanOrEqual(10)
   })
 

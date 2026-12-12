@@ -10,14 +10,13 @@
   margin: 0;
 }
 
-/* ロゴを載せる、紙の色の角の丸い箱（夜の色の地の上で、ロゴの紺の部分が沈まないように） */
 .logoBox {
   display: block;
   box-sizing: border-box;
   width: min(100%, 360px);
   padding: 8px 16px;
   border-radius: var(--round-large);
-  background: var(--paper, #efe9dc);
+  background: transparent;
 }
 
 .logo {

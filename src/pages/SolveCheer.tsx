@@ -25,12 +25,12 @@ export function starStyles(number: number): CSSProperties[] {
 export default function SolveCheer({ numbers, onEnd }: { numbers: number[]; onEnd: () => void }) {
   const [spots, setSpots] = useState<Spot[]>([])
   const [sparkling, setSparkling] = useState(!reducedMotion())
-  // 灯った窓の真ん中（画面の上の px）を、出た時に1回だけ測る
+  // 明かりの数の真ん中（画面の上の px）を、出た時に1回だけ測る
   useLayoutEffect(() => {
     if (!sparkling) return
     setSpots(
-      numbers.flatMap((number) => {
-        const box = document.querySelector(`[data-part="city-window"][data-notice="${number}"]`)?.getBoundingClientRect()
+      numbers.slice(0, 1).flatMap((number) => {
+        const box = document.querySelector('[data-part="lit-count"]')?.getBoundingClientRect()
         return box ? [{ number, x: box.left + box.width / 2, y: box.top + box.height / 2 }] : []
       }),
     )

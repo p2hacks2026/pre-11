@@ -65,19 +65,21 @@ describe('名前の出方', () => {
     expect(history).toContain('置いた人の名前')
   })
 
-  it('どの画面にも、入れた名前を変える所（名前を入れる画面への入り口）は出ない（AT-4）', () => {
+  it('名前の変更はレビューの場に1つだけ。ほかの人の投稿に編集リンクはない', () => {
+    const review = inRouter('/review/abc123', <ReviewView placeId="abc123" place={place} loading={false} />)
+    expect(review.match(/href="\/name"/g)).toHaveLength(1)
+    expect(review).toContain('data-part="edit-name"')
     const pages = [
       inRouter('/', <HomePage />),
       inRouter('/new', <NewPage />),
       inRouter('/github', <GithubPage />),
       inRouter('/help', <HelpPage />),
-      inRouter('/review/abc123', <ReviewView placeId="abc123" place={place} loading={false} />),
       detail,
       inRouter('/review/abc123/history', <HistoryView placeId="abc123" loading={false} rows={[]} />),
     ]
     for (const html of pages) {
       expect(html).not.toMatch(/href="\/name"/)
-      expect(html).not.toMatch(/名前を変/)
+      expect(html).not.toContain('data-part="edit-name"')
     }
   })
 })

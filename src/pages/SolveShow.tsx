@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { HTML_TYPE } from '../../shared/files.ts'
 import { screenOfAfter, screenOfVersion } from '../api/places.ts'
-import Bulb from './Bulb.tsx'
+import { BulbMark } from './Bulb.tsx'
 import { SHOW_MS } from './review-solve.ts'
 import type { Solved } from './SolveFlow.tsx'
 import SolveScreen from './SolveScreen.tsx'
@@ -39,7 +39,7 @@ export default function SolveShow({ done, onClose }: { done: Solved; onClose: ()
         <SolveScreen side="before" caption="前" src={done.before.fileUrl} kind={done.before.kind === 'html' ? 'html' : 'image'} htmlWidth={done.before.htmlWidth} screen={screenOfVersion(done.before)} />
         <div className={styles.shine} data-part="solve-shine">
           <span className={styles.rays} aria-hidden="true" />
-          <Bulb lit size={96} />
+          <BulbMark lit size={96} />
         </div>
         <SolveScreen side="after" caption="修正後" src={url} kind={done.after.kind} htmlWidth={done.after.htmlWidth} screen={screenOfAfter(done.after)} />
       </div>

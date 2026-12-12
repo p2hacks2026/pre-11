@@ -32,7 +32,7 @@ import { withPostedSketches } from './mini-memo.ts'
 import MiniMemo from './MiniMemo.tsx'
 import { reviewPath } from './new-place.ts'
 import { addCarried } from './night-city.ts'
-import NightCity from './NightCity.tsx'
+import brandLogo from '../../design/logo-600.png'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbLine, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice, stillThere, withoutGone } from './review-notices.ts'
@@ -59,7 +59,7 @@ import WorkTag, { WorkStartButton, WorkStopButton } from './WorkTag.tsx'
 // 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所は card-tools、札の置き場所は card-tags。
 // カードの「たしかに」「返信」「ほか N 件の返信を表示」は CardTalk.tsx。
 // カードの「解決」を押すと、SolveFlow.tsx が上に重ねて出る。解決にできたら、SolveShow.tsx の演出が出る。
-// 下には夜の街（NightCity.tsx）。演出の後、案内役が解決した電球を運んで（CityCarry.tsx）、窓が灯る。
+// 解決した電球を、案内役が帯の明かりの数まで運ぶ。
 // 計算（電球の所、カードの順、数、置く時の判断）は、review-bulbs.ts にある。
 
 // 場を読む所（ReviewPage）と、読んだ結果を描く所（ReviewView）を分ける。
@@ -304,19 +304,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     // 置く状態で、もう一度押すと、やめる
     if (adding) return stopAdding()
     // Web のアプリの中で、別の画面へ移った後は、その画面のタブを作って、そこで置く状態になる（決まり「移った先の画面」）
-    const target = addTarget(moved, latest.github?.webApp === true)
+    const target = addTarget(moved)
     if (target.kind === 'tab') return void makeScreenTab(target.path)
     setAdding(true)
     setDraft(null)
     // 置く電球を見せるため、電球は出る状態に戻る
     setShowBulbs(true)
-    // 開いていたカードは、全部しまう（置く所を広く見せるため。「やめる」の後も、しまったまま。決まり「気づきの置き方」）
+    // 電球を置く間も、読んでいたカードと枠内の表示を保つ。
     keepY.current = null
-    setOpenCards(new Set())
     setHot(null)
     setMessage('')
     setMoveNote(null)
-    if (htmlWidth && target.kind === 'initial') backToFirstScreen()
   }
   // 提案の「電球にする」。吹き出しが引っ込み、「気づきを追加」を押した時と同じ、置く所を選ぶ形になる
   function placeSuggestion(word: string) {
@@ -424,7 +422,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     const home = addButton.current?.getBoundingClientRect()
     setCarry({ from: home ? [home.left + home.width / 2, home.top + home.height / 2] : [event.clientX, event.clientY], to: [event.clientX, event.clientY], point })
   }
-  // 置く状態になって、HTML が最初の状態で読み終わったら、部品の地図を測ってもらう。置く状態が終わったら、地図も枠も捨てる
+  // 置く状態になって、HTML を読み終わったら、部品の地図を測ってもらう。置く状態が終わったら、地図も枠も捨てる
   useEffect(() => {
     setPartsLayout(null)
     setHoverPart(null)
@@ -536,17 +534,17 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [solving, setSolving] = useState<number | null>(null)
   const [done, setDone] = useState<Solved | null>(null)
   const [solveNotice, setSolveNotice] = useState('')
-  // 案内役が、夜の街へ運ぶ電球。運び終えるまで、その窓は灯らない
+  // 案内役が帯まで運ぶ電球。到着したときに明かりの数を増やす
   const [delivery, setDelivery] = useState<CarriedBulb[] | null>(null)
-  // 運び先に着いて、もう灯った窓の番号（案内役が、まだ留まっている間）。着いた時に出す、きらきらと吹き出し（SolveCheer.tsx）。いくつも同時でも、1つ
+  // 運び先に着いた電球の番号（案内役が、まだ留まっている間）。着いた時に出す、きらきらと吹き出し（SolveCheer.tsx）。いくつも同時でも、1つ
   const [landed, setLanded] = useState<number[]>([])
   const [cheer, setCheer] = useState<{ id: number; numbers: number[] } | null>(null)
   // 読み直した場に、解決が出てから、運び始める
   const delivering = delivery?.every((bulb) => notices.find((notice) => notice.number === bulb.number)?.fixed) ? delivery : null
+  const pendingLights = delivering?.filter(item => !landed.includes(item.number)).length ?? 0
   function arrived() {
     const numbers = delivering?.map((bulb) => bulb.number) ?? []
     setLanded(numbers)
-    playSound('solved')
     setCheer((now) => ({ id: (now?.id ?? 0) + 1, numbers }))
   }
   function startSolve(number: number) {
@@ -568,6 +566,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     if (stale) reload()
   }
   function solved(result: Solved) {
+    playSound('solved')
     setSolving(null)
     setHot(null)
     setDone(result)
@@ -575,9 +574,13 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 画面を修正後に差し替えて、解決した電球とカードを無くすのは、演出が消えた後（決まり「解決した後」）
   function closeShow() {
     // 差し替わる前に、解決した電球があった所を覚える
-    const carried = (done?.solved ?? []).flatMap(({ notice }) => {
+    const carried = (done?.solved ?? []).map(({ notice }) => {
       const box = work.current?.querySelector(`[data-part="bulb"][data-notice="${notice.number}"]`)?.getBoundingClientRect()
-      return box ? [{ number: notice.number, x: box.left + box.width / 2, y: box.top + box.height / 2 }] : []
+      return {
+        number: notice.number,
+        x: box ? box.left + box.width / 2 : window.innerWidth / 2,
+        y: box ? box.top + box.height / 2 : window.innerHeight / 2,
+      }
     })
     setDelivery((now) => addCarried(now, carried))
     setDone(null)
@@ -818,7 +821,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   const touchedNote = (
     <>
-      <span data-part={moved ? 'moved-note' : 'touched-note'}>{moved ? screenMessages.moved(moved) : latest?.github?.webApp ? 'この表示のまま追加できます。気づきは今のタブに保存され、再読み込み時は表示が戻ります' : '画面を触りました。電球は、最初の画面に付いています'}</span>
+      <span data-part={moved ? 'moved-note' : 'touched-note'}>{moved ? screenMessages.moved(moved) : '今の表示に追加できます。再読み込みすると表示は元に戻ります'}</span>
       <button type="button" data-part="reset-screen" disabled={adding} onClick={backToFirstScreen}>
         最初の画面に戻す
       </button>
@@ -885,7 +888,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           {/* 道具の名前は、はじめへ戻る（決まり「はじめに戻る」）。書きかけは、聞かずに消える。
               重ねて出る物が出ている間は、帯に触れない（main の inert と、AI に渡すの dialog） */}
           <Link to="/" className={styles.brand} data-part="brand" title="はじめに戻る">
-            くらメモ！
+            <img src={brandLogo} alt="くらメモ！" />
           </Link>
           <dl className={styles.place}>
             <div>
@@ -907,7 +910,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             </div>
             <div>
               <dt>灯った明かりの数</dt>
-              <dd data-part="lit-count">{counts.lit}</dd>
+              <dd aria-live="polite">
+                <Link to={`${placePath}/history`} className={styles.litLink} title="解決した気づきを見る" data-part="lit-count">{counts.lit - pendingLights}</Link>
+              </dd>
             </div>
           </dl>
           {/* 帯の右の端のボタン。1行に入らない時は、まとまったまま次の行へ移る */}
@@ -920,6 +925,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             )}
             {/* 決まり「効果音」。音の入・切 */}
             <SoundToggle className={styles.barButton} />
+            <Link to="/name" className={styles.barButton} state={{ from: placePath, edit: true }} data-part="edit-name">名前を変更</Link>
             <div className={styles.barLinks}>
               <Link to={`${placePath}/history`} className={styles.barButton} data-part="history">
                 変更の履歴
@@ -953,7 +959,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         )}
 
         {/* カードをまとめて開く・しまう（決まり「気づきのカード」）。解決していない気づきが無い時は、出さない */}
-        {bulbs.length === 0 && (moved || (htmlTouched && latest?.github?.webApp)) && (
+        {bulbs.length === 0 && htmlTouched && (
           <div className={styles.cardSwitch} data-part="card-switch">
             {touchedNote}
           </div>
@@ -1080,8 +1086,6 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           {showBulbs && showLinks && <BulbLinks work={work} hot={hot} />}
         </section>
 
-        {/* 夜の街（決まり「夜の街」）。灯った窓の数は、解決した気づきの数 */}
-        <NightCity notices={notices} placePath={placePath} waiting={delivery?.map((bulb) => bulb.number).filter((number) => !landed.includes(number))} />
 
         {/* 「気づきを追加」。大きく、右下に置く */}
         <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting || makingTab}>
@@ -1097,7 +1101,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             <img src={carryOff} alt="" width={CARRY_SIZE} height={CARRY_SIZE} />
           </div>
         )}
-        {/* 窓が灯った時の、きらきらと「おめでとう！」（決まり「夜の街」） */}
+        {/* 明かりが増えた時の、きらきらと「おめでとう！」（決まり「夜の街」） */}
         {cheer && <SolveCheer key={cheer.id} numbers={cheer.numbers} onEnd={() => setCheer((now) => (now?.id === cheer.id ? null : now))} />}
       </main>
       {solving !== null && place && <SolveFlow place={place} pressed={solving} bulbs={bulbs} onCancel={cancelSolve} onSolved={solved} />}
