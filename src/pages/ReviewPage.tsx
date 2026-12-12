@@ -1,3 +1,4 @@
+import addNoticeImage from '../../design/add-notice.png'
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router'
 import carryOff from '../../design/guide-carry-off.png'
@@ -1076,8 +1077,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
         {/* 「気づきを追加」。大きく、右下に置く */}
         <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting || makingTab}>
-          <BulbMark lit size={40} />
-          <span>気づきを追加</span>
+          <img src={addNoticeImage} alt="気づきを追加" draggable={false} />
         </button>
 
         {/* 決まり「くらめちゃんの提案」。左下の端の顔と吹き出し（Kurame.tsx）。場（タブ）が替わると、提案は消える */}
