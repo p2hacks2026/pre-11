@@ -5,10 +5,10 @@ import { readName } from '../name.ts'
 import { talkMessages } from './card-talk.ts'
 import styles from './card-talk.module.css'
 
-// ひろげたカードの下の方の「取り下げる」（決まり「取り下げる」）。押し間違えにくいように、ひろげた時だけ出す。
-// 押すと、「この気づきを取り下げますか。取り下げると、元に戻せません」の文と、「取り下げる」「やめる」が出る。
+// 決まり「取り下げる」。開いたカードのボタンの並びの終わり（「解決」の後ろ）に「取り下げる」ボタン（WithdrawButton。ひろげていなくても出る）。
+// 押すと、カードの中に、「この気づきを取り下げますか。取り下げると、元に戻せません」の文と、「取り下げる」「やめる」が出る（CardWithdraw。確かめ）。
 // 「やめる」を押すと、何も変わらない。「取り下げる」を押すと、その気づきが、レビューの場から無くなる（onWithdrawn）。
-// カードをとじると、この部品ごと無くなるので、確かめの文も消える（開き直すと、また「取り下げる」だけから）。
+// 確かめを出す時は、そのカードの返信の欄と相談の欄を閉じる。確かめが出ている間に「返信」か「相談」を押すと、確かめが閉じて、その欄が開く（持ち主の ReviewPage と useCardTalk が受け持つ）。
 
 export const withdrawMessages = {
   confirm: 'この気づきを取り下げますか。取り下げると、元に戻せません',
@@ -16,20 +16,33 @@ export const withdrawMessages = {
   gone: 'この気づきは、もう取り下げられています',
 }
 
+/** ボタンの並びの「取り下げる」 */
+export function WithdrawButton({ className, disabled, onAsk }: { className?: string; disabled?: boolean; onAsk: () => void }) {
+  return (
+    <button type="button" className={className} data-part="card-withdraw" disabled={disabled} onClick={onAsk}>
+      取り下げる
+    </button>
+  )
+}
+
 type Props = {
   placeId: string | undefined
   placePath: string
   number: number
-  disabled?: boolean
   /** 取り下げられた時（この画面から、その気づきを外す） */
   onWithdrawn: (number: number) => void
+  /** 「やめる」を押した時と、取り下げられなかった時（確かめを閉じる） */
+  onClose: () => void
+  /** 取り下げられなかった時の文 */
+  onFailed: (message: string) => void
+  /** 送り始めた・送り終えた（送っている間は、持ち主が、確かめを閉じない） */
+  onSending?: (on: boolean) => void
 }
 
-export default function CardWithdraw({ placeId, placePath, number, disabled, onWithdrawn }: Props) {
+/** 確かめ（文と、「取り下げる」「やめる」） */
+export default function CardWithdraw({ placeId, placePath, number, onWithdrawn, onClose, onFailed, onSending }: Props) {
   const navigate = useNavigate()
-  const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
   // 続けて押しても、2回送らないように（描き直しを待たずに分かる印）
   const sending = useRef(false)
 
@@ -40,7 +53,7 @@ export default function CardWithdraw({ placeId, placePath, number, disabled, onW
     if (!name) return navigate('/name', { state: { from: placePath } })
     sending.current = true
     setBusy(true)
-    setMessage('')
+    onSending?.(true)
     try {
       await withdrawNotice(placeId, number, name)
       onWithdrawn(number)
@@ -48,45 +61,30 @@ export default function CardWithdraw({ placeId, placePath, number, disabled, onW
       const reason = error instanceof Error ? error.message : ''
       // もう取り下げられていた時は、そのまま外す（ほかの人が、先に取り下げた）
       if (reason === 'not_found') return onWithdrawn(number)
-      setMessage(reason === 'solved' ? talkMessages.solved : withdrawMessages.failed)
-      setAsking(false)
+      onFailed(reason === 'solved' ? talkMessages.solved : withdrawMessages.failed)
+      // 送り終えてから閉じる（送っている間は、閉じられない）
+      onSending?.(false)
+      onClose()
     } finally {
       sending.current = false
+      onSending?.(false)
       setBusy(false)
     }
   }
 
   return (
     <div className={styles.withdraw} data-part="card-withdraw-area">
-      {asking ? (
-        <>
-          <p className={styles.confirm} role="alert" data-part="card-withdraw-confirm">
-            {withdrawMessages.confirm}
-          </p>
-          <div className={styles.confirmActions}>
-            <button type="button" className={styles.withdrawYes} data-part="card-withdraw-yes" disabled={busy} onClick={() => void withdraw()}>
-              取り下げる
-            </button>
-            <button type="button" className={styles.withdrawButton} data-part="card-withdraw-cancel" disabled={busy} onClick={() => setAsking(false)}>
-              やめる
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <button type="button" className={styles.withdrawButton} data-part="card-withdraw" disabled={disabled} onClick={() => {
-              setMessage('')
-              setAsking(true)
-            }}>
-            取り下げる
-          </button>
-          {message && (
-            <p className={styles.message} role="alert" data-part="card-withdraw-message">
-              {message}
-            </p>
-          )}
-        </>
-      )}
+      <p className={styles.confirm} role="alert" data-part="card-withdraw-confirm">
+        {withdrawMessages.confirm}
+      </p>
+      <div className={styles.confirmActions}>
+        <button type="button" className={styles.withdrawYes} data-part="card-withdraw-yes" disabled={busy} onClick={() => void withdraw()}>
+          取り下げる
+        </button>
+        <button type="button" className={styles.withdrawButton} data-part="card-withdraw-cancel" disabled={busy} onClick={onClose}>
+          やめる
+        </button>
+      </div>
     </div>
   )
 }

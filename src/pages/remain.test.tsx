@@ -92,11 +92,11 @@ describe('置いた物を消す・変える操作は、どの画面にも無い�
     // レビューの場: 履歴・「画面が新しくなりました」・電球・カード・「気づきを追加」・タブと「＋」・カードの「たしかに」「返信」「ひろげる」「相談」「解決」（どれも、足すだけ）
     // 「ぜんぶしまう」「ぜんぶ開く」は、この画面の見え方を変えるだけ。道具の名前は、はじめへ移るだけ（決まり「はじめに戻る」）
     const reviewHtml = review(place)
-    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-bang', 'card-reply', 'card-memo', 'card-open', 'work-start', 'card-consult', 'card-solve', 'add-notice', 'tab', 'tab-plus', 'city-window', 'close-all', 'open-all', 'toggle-bulbs', 'toggle-links', 'ai-handoff', 'brand', 'kurame']
+    const reviewAllowed = ['history', 'new-version-notice', 'bulb', 'card-select', 'card-bang', 'card-reply', 'card-memo', 'card-open', 'work-start', 'card-consult', 'card-solve', 'card-withdraw', 'place-url-copy', 'add-notice', 'tab', 'tab-plus', 'city-window', 'close-all', 'open-all', 'toggle-bulbs', 'toggle-links', 'ai-handoff', 'brand', 'kurame']
     expect(partsOf(reviewHtml).filter((part) => !reviewAllowed.includes(part))).toEqual([])
     const cards = reviewHtml.match(/<li[^>]*data-part="card"[\s\S]*?<\/li>/g) ?? []
     expect(cards).toHaveLength(1)
-    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-bang', 'card-consult', 'card-memo', 'card-open', 'card-reply', 'card-select', 'card-solve', 'work-start'])
+    for (const card of cards) expect([...new Set(partsOf(card))].sort()).toEqual(['card-bang', 'card-consult', 'card-memo', 'card-open', 'card-reply', 'card-select', 'card-solve', 'card-withdraw', 'work-start'])
 
     // 気づきの詳細: 閉じる、だけ。返信の所には、押せる物が無い
     const detailHtml = detail(place, '2')

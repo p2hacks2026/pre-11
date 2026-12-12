@@ -84,7 +84,7 @@ describe('画面「レビューの場」の置き場所', () => {
   })
 
   it('7版で無くなった物（版が並ぶ面、版の見出し、描くと触る、ペン、1つ戻す、ミニスペース、光る線、「直す!」、「直した画面を足す」「最新を取り込む」、付いてこなかった気づき）は、出ない', () => {
-    for (const text of ['描く', '1つ戻す', 'ペンの', '気づきとして置く', '直した画面を足す', '最新を取り込む', '直す!', '付いてこなかった', '版 1', '「!」を足す']) {
+    for (const text of ['描くと触る', '1つ戻す', 'ペンの', '気づきとして置く', '直した画面を足す', '最新を取り込む', '直す!', '付いてこなかった', '版 1', '「!」を足す']) {
       expect(html, text).not.toContain(text)
     }
     for (const part of ['board', 'version', 'version-heading', 'mode', 'pen-color', 'undo', 'mini-space', 'glow-lines', 'add-version', 'import-latest', 'left-behind-count', 'fixed-count']) {
@@ -157,9 +157,9 @@ describe('気づきのカード（決まり「気づきのカード」「レビ�
     expect(card).toContain('data-part="card-tags"')
   })
 
-  it('カードには「かく」ボタンが出る。押す前は、ミニメモは出ない（決まり「ミニメモ」）', () => {
+  it('カードには「描く」ボタンが出る。押す前は、ミニメモは出ない（決まり「ミニメモ」）', () => {
     const [card] = cardsOf(view(placeWith([notice(1, [bulbLine([30, 40])])])))
-    expect(card).toMatch(/data-part="card-memo" aria-expanded="false"[^>]*>かく</)
+    expect(card).toMatch(/data-part="card-memo" aria-expanded="false"[^>]*>描く</)
     expect(card).not.toContain('data-part="mini-memo"')
   })
 
@@ -193,6 +193,16 @@ describe('数と、場の情報（決まり「数」「見た目」「場の URL
     expect(shown).toMatch(/data-part="place-url"[^>]*>[^<]*\/review\/abc123</)
     expect(shown).toMatch(/data-part="place-password"[^>]*>ab12cd34</)
     expect(view(placeWith([], [version(1)], { password: null }))).toMatch(/data-part="place-password"[^>]*>--------</)
+  })
+
+  it('場の URL の隣に「コピー」ボタンが出る（URL の後、合言葉の前）。合言葉の値は、ボタンに持たない', () => {
+    const shown = view(placeWith([], [version(1)], { password: 'ab12cd34' }))
+    const at = (part: string) => shown.indexOf(`data-part="${part}"`)
+    expect(at('place-url-copy')).toBeGreaterThan(at('place-url'))
+    expect(at('place-url-copy')).toBeLessThan(at('place-password'))
+    const button = /<button[^>]*data-part="place-url-copy"[^>]*>[^<]*<\/button>/.exec(shown)?.[0] ?? ''
+    expect(button).toContain('>コピー<')
+    expect(button).not.toContain('ab12cd34')
   })
 
   it('帯で URL が省かれても読めるように、URL の全部を持つ。「変更の履歴」と「AI に渡す」は、まとめて置く', () => {

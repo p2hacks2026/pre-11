@@ -15,7 +15,8 @@ import { mergeTalk } from './card-talk.ts'
 import { carryBounce, reducedMotion } from './motion.ts'
 import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
-import CardWithdraw from './CardWithdraw.tsx'
+import CardWithdraw, { WithdrawButton } from './CardWithdraw.tsx'
+import CopyUrl from './CopyUrl.tsx'
 import CardTools from './CardTools.tsx'
 import { ConsultButton, ConsultPanel, useConsult } from './CardConsult.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
@@ -45,7 +46,7 @@ import { useRefresh } from './use-refresh.ts'
 import { versionSource } from './version-source.ts'
 import VersionHtml from './VersionHtml.tsx'
 import { withWorking } from './work.ts'
-import WorkTag, { WorkStartButton } from './WorkTag.tsx'
+import WorkTag, { WorkStartButton, WorkStopButton } from './WorkTag.tsx'
 
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
@@ -61,7 +62,7 @@ export default function ReviewPage() {
   const { placeId } = useParams()
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版と気づきが出る
   const { place, loading, reload } = usePlace(placeId)
-  // 開いたままにしていると、1分ごとに読み直す（決まり「更新」）。ほかの人が足した版は、押すまで差し替えない
+  // 開いたままにしていると、15秒ごとに読み直す（決まり「更新」。画面に出ていない間は読まない）。ほかの人が足した版は、押すまで差し替えない
   const { shown, newVersion, showNewVersions, readAt } = useRefresh(placeId, place)
   // 場が出たら、端末が覚える（決まり「前に入った場」。タブを替えて出た場は、覚えない）。
   // 読み直した場（shown）で呼ぶので、開いている間にほかの人が足したタブへ替えても、覚えない
@@ -151,7 +152,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
   // 「取り組む」の札（決まり「取り組む」）
   const working = useWork({ placeId: place?.id, placePath, read: place?.notices, say: talk.say })
-  // 取り下げた気づき（決まり「取り下げる」）。この画面で取り下げた物の番号。ほかの人が取り下げた物は、1分ごとの読み直しで、読んだ気づきから無くなる
+  // 取り下げた気づき（決まり「取り下げる」）。この画面で取り下げた物の番号。ほかの人が取り下げた物は、15秒ごとの読み直しで、読んだ気づきから無くなる
   const [gone, setGone] = useState<ReadonlySet<number>>(() => new Set())
   const notices = useMemo(
     () =>
@@ -568,7 +569,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
       <li key={notice.number} className={styles.card} data-part="card" data-notice={notice.number} data-hot={isHot} hidden={!openCards.has(notice.number)}>
         {/* 「取り組み中」の札の置き場所 */}
         <div className={styles.cardTags} data-part="card-tags">
-          {notice.workingBy && <WorkTag workingBy={notice.workingBy} onStop={() => void working.change(notice.number, false)} busy={working.isBusy(notice.number)} />}
+          {notice.workingBy && <WorkTag workingBy={notice.workingBy} />}
         </div>
         <button type="button" className={styles.cardBody} data-part="card-select" onClick={() => pressCard(notice.number)} aria-pressed={isHot}>
           <span className={styles.cardHead}>
@@ -584,30 +585,60 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} />
-        {talk.isExpanded(notice.number) && <CardWithdraw placeId={place?.id} placePath={placePath} number={notice.number} disabled={!place || putting} onWithdrawn={withdrawn} />}
-        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は、1行に収まる時は右の端 */}
+        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「描く」「ひろげる」「取り組む」（取り組み中は「取り組みをやめる」）「相談」「解決」「取り下げる」。「解決」は、1行に収まる時は右の端 */}
         <CardTools className={styles.cardTools}>
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />
           <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
           <button type="button" className={talkStyles.tool} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
-            かく
+            描く
           </button>
           <OpenButton notice={notice} talk={talk} disabled={!place || putting} />
-          {!notice.workingBy && (
+          {notice.workingBy ? (
+            <WorkStopButton className={talkStyles.tool} onStop={() => void working.change(notice.number, false)} disabled={!place || putting || working.isBusy(notice.number)} />
+          ) : (
             <WorkStartButton className={talkStyles.tool} onStart={() => void working.change(notice.number, true)} disabled={!place || putting || working.isBusy(notice.number)} />
           )}
-          <ConsultButton expanded={consult.talk(notice.number) !== undefined} disabled={!place || putting} onClick={() => consult.toggle(notice.number)} />
+          <ConsultButton
+            expanded={consult.talk(notice.number) !== undefined}
+            disabled={!place || putting}
+            onClick={() => {
+              // 相談の欄を開く時は、取り下げの確かめを閉じる
+              if (consult.talk(notice.number) === undefined) talk.cancelWithdraw(notice.number)
+              consult.toggle(notice.number)
+            }}
+          />
           <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
             解決
           </button>
+          <WithdrawButton
+            className={`${talkStyles.tool} ${talkStyles.toolQuiet}`}
+            disabled={!place || putting}
+            onAsk={() => {
+              // 確かめを出す時は、返信の欄と相談の欄を閉じる（書きかけの返信は消えない。相談の案は消える。ミニメモは開いたまま）
+              talk.askWithdraw(notice.number)
+              consult.close(notice.number)
+            }}
+          />
         </CardTools>
+        {/* 取り下げの確かめ（カードのボタンの下） */}
+        {talk.isWithdrawing(notice.number) && (
+          <CardWithdraw
+            placeId={place?.id}
+            placePath={placePath}
+            number={notice.number}
+            onWithdrawn={withdrawn}
+            onClose={() => talk.cancelWithdraw(notice.number)}
+            onFailed={(message) => talk.say(notice.number, message)}
+            onSending={(on) => talk.markWithdrawSending(notice.number, on)}
+          />
+        )}
         {/* 相談の欄（カードのボタンの下）。案は、ここを開いている間だけ出る */}
         {(() => {
           const talkNow = consult.talk(notice.number)
           return talkNow && <ConsultPanel talk={talkNow} onAsk={() => void consult.ask(notice.number)} onClose={() => consult.close(notice.number)} />
         })()}
         <CardReplyForm notice={notice} talk={talk} />
-        {/* ミニメモ。「かく」を押すと、カードの下に出る。もう一度「かく」か、「とじる」で閉じる */}
+        {/* ミニメモ。「描く」を押すと、カードの下に出る。もう一度「描く」か、「とじる」で閉じる */}
         {openMemos[notice.number] && (
           <div className={styles.cardMemo}>
             <MiniMemo number={notice.number} sketch={notice.sketch ?? []} onPost={(lines) => postMemo(notice.number, lines)} onClose={() => toggleMemo(notice.number)} />
@@ -743,6 +774,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
               <dt>場の URL</dt>
               {/* 帯に入りきらない時は、終わりを省いて出る。重ねると、全部が読める */}
               <dd data-part="place-url" title={`${origin}${placePath}`}>{`${origin}${placePath}`}</dd>
+              {/* 「コピー」は、場の URL だけを入れる（合言葉は入れない） */}
+              <CopyUrl url={`${origin}${placePath}`} />
             </div>
             <div>
               <dt>場の合言葉</dt>

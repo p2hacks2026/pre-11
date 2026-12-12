@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Place, fetchPlace } from '../api/places.ts'
-import { hasNewVersion, refreshIntervalMs, withVersions } from './review-refresh.ts'
+import { hasNewVersion, startRefreshing, withVersions } from './review-refresh.ts'
 
 /**
- * 決まり「更新」。開いた時に読んだ場（place）を、1分ごとに読み直す。
+ * 決まり「更新」。開いた時に読んだ場（place）を、15秒ごとに読み直す（画面に出ていない間は読まず、戻った時にすぐ1回読む）。
  * shown は、出す場（読み直した気づきなどと、並べてよい版だけ）。newVersion は、まだ並べていない版があるか。
  * showNewVersions を呼ぶと、新しい版も並べる。
  * 開き直した時と、自分で版を足して読み直した時（place が変わった時）は、その場を元にやり直す（自分で足した版は、すぐ並ぶ）。
@@ -19,7 +19,7 @@ export function useRefresh(placeId: string | undefined, place: Place | null): { 
 
   useEffect(() => {
     if (!placeId) return
-    const timer = setInterval(() => {
+    const poll = () => {
       const base = current.current
       if (!base) return
       const startedAt = Date.now()
@@ -29,10 +29,10 @@ export function useRefresh(placeId: string | undefined, place: Place | null): { 
           if (found && current.current === base) setPolled({ base, place: found, startedAt })
         })
         .catch(() => {
-          // 読めなかった時は、次の1分で、もう一度読む
+          // 読めなかった時は、次の15秒で、もう一度読む
         })
-    }, refreshIntervalMs)
-    return () => clearInterval(timer)
+    }
+    return startRefreshing(poll, document)
   }, [placeId])
 
   const latest = place && polled?.base === place ? polled.place : place

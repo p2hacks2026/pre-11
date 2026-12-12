@@ -22,6 +22,11 @@
   cursor: default;
 }
 
+/* ボタンの並びの「取り下げる」。元に戻せないので、ほかのボタンより控えめに（破線の枠）見せる */
+.toolQuiet {
+  border-style: dashed;
+}
+
 .latest {
   margin: 0;
   padding: 0 16px 8px;
@@ -112,9 +117,20 @@
   cursor: default;
 }
 
-/* ひろげたカードの下の方の「取り下げる」（決まり「取り下げる」）。ふだんは目立たない、薄い枠のボタン */
+/* 返信の欄の「閉じる」。「送信」より目立たない、枠だけのボタン */
+.closeReply {
+  padding: 8px 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--round-pill);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+/* 取り下げの確かめ（決まり「取り下げる」）。ボタンの並びの「取り下げる」を押すと、カードの中に出る */
 .withdraw {
-  padding: 0 16px 8px;
+  padding: 8px 16px;
 }
 
 .withdrawButton {

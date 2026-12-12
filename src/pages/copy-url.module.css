@@ -1,0 +1,31 @@
+/* 場の URL の隣の「コピー」と、その結果の文（決まり「場の URL と合言葉」）。上の帯（主の色）の上に置くので、ほかのボタンと同じ、白い枠 */
+.button {
+  flex: none;
+  padding: 2px 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  border-radius: var(--round-pill);
+  background: transparent;
+  color: #fff;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.status {
+  flex: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 何も出ていない時は、場所を取らない。display: none にすると、読み上げの対象から外れ、文が出た時に伝わらないことがあるので、見えないだけにする */
+.status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.status[data-result='failed'] {
+  color: var(--light);
+}

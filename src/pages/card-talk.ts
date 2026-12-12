@@ -5,7 +5,6 @@ import type { AnswerInput } from '../../shared/notices.ts'
 // 画面の部品（CardTalk.tsx）の外に置く。計算だけなので、テストで確かめられる。
 
 export const talkMessages = {
-  bangAgain: '「たしかに」は、1人1回です',
   // ここから下は、仕様書に文が無いので、仮の文
   bangFailed: '「たしかに」を押せませんでした',
   emptyReply: '返信を書いてください',
@@ -33,12 +32,12 @@ export type TalkStep<T> =
   | { do: 'show'; message: string }
   | ({ do: 'send'; name: string } & T)
 
-/** 「たしかに」を押した時。2回目は、送らずに、文を出す */
+/** 「たしかに」を押した時。2回目は、送らず、何も出さない（押したボタンが明かりの色のままなので、もう押した事は、色で分かる） */
 export function beforeBang(input: { notice: Notice; name: string | null; sending: boolean }): TalkStep<object> {
   const { notice, name, sending } = input
   if (sending) return { do: 'none' }
   if (!name) return { do: 'go', to: '/name' }
-  if (hasBanged(notice, name)) return { do: 'show', message: talkMessages.bangAgain }
+  if (hasBanged(notice, name)) return { do: 'none' }
   return { do: 'send', name }
 }
 
@@ -62,7 +61,7 @@ export const replyText = (answer: Answer) => (answer.word.trim() === '' ? '（�
 
 /**
  * 読んだ気づきに、この画面で足した「たしかに」と返信を重ねる。
- * どちらも増えるだけなので、両方にある物を合わせる（1分ごとの読み直しが、古くても新しくても、減らない）。ほかの事は、読んだ物のまま
+ * どちらも増えるだけなので、両方にある物を合わせる（15秒ごとの読み直しが、古くても新しくても、減らない）。ほかの事は、読んだ物のまま
  */
 export function mergeTalk(notices: Notice[], updates: ReadonlyMap<number, Notice>): Notice[] {
   if (updates.size === 0) return notices
