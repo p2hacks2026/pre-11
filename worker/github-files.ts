@@ -71,9 +71,11 @@ async function readTree(repo: string, branch: string, token: string): Promise<Tr
 }
 
 /**
- * GET /api/github/files?repo=持ち主/名前&branch=ブランチ。{ files, webApps, truncated }（webApps は、files のうちの Web のアプリのフォルダ）。
- * files は、そのブランチの中の PNG、JPEG、HTML のファイルと、Kotlin（.kt のファイルと、Kotlin のプロジェクトのフォルダ）の場所（名前の順）。
- * フォルダは、終わりに / が付く（リポジトリのいちばん上は /）。フォルダの中の .kt は、1つずつは入らない。
+ * GET /api/github/files?repo=持ち主/名前&branch=ブランチ。{ files, webApps, processing, truncated }
+ * （webApps は、files のうちの Web のアプリのフォルダ。processing は、files のうちの Processing のスケッチのフォルダ）。
+ * files は、そのブランチの中の PNG、JPEG、HTML のファイルと、Kotlin（.kt のファイルと、Kotlin のプロジェクトのフォルダ）と、
+ * Processing のスケッチのフォルダ（直下に .pde があるフォルダ）の場所（名前の順）。
+ * フォルダは、終わりに / が付く（リポジトリのいちばん上は /）。フォルダの中の .kt と .pde は、1つずつは入らない。
  * truncated は、GitHub が全部を返さなかった時（とても大きいリポジトリ）に true
  */
 export async function listFiles(request: Request, env: Env): Promise<Response> {
@@ -97,6 +99,7 @@ export { MAX_FOLDER_FILES } from '../shared/github-tree.ts'
 
 /**
  * GET /api/github/folder?repo=&branch=&path=フォルダの場所。Kotlin のプロジェクトのフォルダの中の、まとめるのに読むファイル。
+ * kind=processing を付けた時は、Processing のスケッチのフォルダの、直下の .pde と、data の下の PNG、JPEG、GIF。
  * { files: [{ path, sha, size }] }。path は、フォルダからの場所。中身は、sha で /api/github/blob から読む（同じ時の中身がそろう）。
  * フォルダが無い時は、404 と not_found。大きすぎる時（数、合計の大きさ、GitHub が全部を返さない）は、413 と too_large
  */
@@ -108,13 +111,15 @@ export async function listFolder(request: Request, env: Env): Promise<Response> 
   if (!isRepoName(repo)) return refuse(400, 'bad_repo')
   if (!isBranchName(branch)) return refuse(400, 'bad_branch')
   if (!isFolderPath(path)) return refuse(400, 'bad_path')
+  const kind = params.get('kind')
+  if (kind !== null && kind !== 'processing') return refuse(400, 'bad_path')
   const token = await githubToken(request, env)
   if (!token) return refuse(401, 'not_logged_in')
   try {
     const tree = await readTree(repo, branch, token)
     if (!tree) return refuse(404, 'not_found')
     if (tree.truncated) return refuse(413, 'too_large')
-    const files = folderFiles(tree.entries, path)
+    const files = folderFiles(tree.entries, path, kind === 'processing' ? 'processing' : 'kotlin')
     if (files === 'not_found') return refuse(404, 'not_found')
     if (files === 'too_large') return refuse(413, 'too_large')
     return Response.json({ files }, { headers: { 'Cache-Control': 'no-store' } })
@@ -225,7 +230,9 @@ export function namedSource(request: Request): GithubSource | null {
   if (names.every((name) => request.headers.get(name) === null)) return null
   // 画面の path は、Web のアプリの、移った先の画面のタブの時だけ（決まり「移った先の画面」）。形は、使う所で確かめる
   const screen = request.headers.get('X-Github-Screen') === null ? {} : { screen: readHeader(request, 'X-Github-Screen') }
-  return { repo: readHeader(request, names[0]), branch: readHeader(request, names[1]), path: readHeader(request, names[2]), ...screen }
+  // Processing のスケッチのフォルダ（端末でまとめた HTML が版になる。決まり「Processing の取り込み」）の時だけ
+  const processing = request.headers.get('X-Github-Processing') === '1' ? { processing: true } : {}
+  return { repo: readHeader(request, names[0]), branch: readHeader(request, names[1]), path: readHeader(request, names[2]), ...screen, ...processing }
 }
 
 /**
@@ -240,6 +247,8 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
   if (!source) return null
   const bundled = isKotlinPath(source.path)
   if (!isRepoName(source.repo) || !isBranchName(source.branch) || (!bundled && !isFilePath(source.path))) return refuse(400, 'bad_source')
+  // Processing は、フォルダだけ（Kotlin と同じに、端末でまとめた HTML が版になる）
+  if (source.processing && !isFolderPath(source.path)) return refuse(400, 'bad_source')
   if ((bundled ? HTML_TYPE : fileTypeOfPath(source.path)) !== upload.contentType) return refuse(400, 'bad_source')
   const token = await githubToken(request, env)
   if (!token) return (await checkAsPublic(source, bundled, upload.size, 'rate_limited')) ?? refuse(401, 'not_logged_in')
@@ -266,7 +275,8 @@ export async function checkSource(request: Request, env: Env, upload: { size: nu
  * busy は、GitHub が読ませない時の語（ログインしていない人には rate_limited ＝「ログインすると読めます」）
  */
 async function checkAsPublic(source: GithubSource, bundled: boolean, size: number, busy: 'rate_limited' | 'github_busy'): Promise<CheckedSource | Response | null> {
-  const result = await checkPublicSource(source, isFolderPath(source.path) ? 'folder' : bundled ? 'kotlin-file' : 'file', size)
+  const kind = isFolderPath(source.path) ? (source.processing ? 'processing-folder' : 'folder') : bundled ? 'kotlin-file' : 'file'
+  const result = await checkPublicSource(source, kind, size)
   if (result === 'closed') return null
   if (result === 'not_found') return refuse(404, 'not_found')
   if (result === 'changed') return refuse(409, 'github_changed')

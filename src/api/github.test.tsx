@@ -24,7 +24,7 @@ describe('GitHub のブランチとファイルを読む', () => {
         : Response.json({ files: ['index.html'], truncated: false })
     })
     expect(await fetchGithubBranches('me/app')).toEqual({ defaultBranch: 'main', branches: ['main', 'feature/top'] })
-    expect(await fetchGithubFiles('me/app', 'feature/top')).toEqual({ files: ['index.html'], webApps: [] })
+    expect(await fetchGithubFiles('me/app', 'feature/top')).toEqual({ files: ['index.html'], webApps: [], processing: [] })
     expect(urls).toEqual(['/api/github/branches?repo=me%2Fapp', '/api/github/files?repo=me%2Fapp&branch=feature%2Ftop'])
   })
 
@@ -70,6 +70,19 @@ describe('GitHub から取り込んだファイルで、場を作る（createPla
     expect(headers.get('X-Github-Repo')).toBe(encodeURIComponent('me/app'))
     expect(headers.get('X-Github-Branch')).toBe(encodeURIComponent('feature/top'))
     expect(headers.get('X-Github-Path')).toBe(encodeURIComponent('img/top.png'))
+  })
+
+  it('Processing のスケッチのフォルダの時だけ、X-Github-Processing を添える', async () => {
+    const calls: RequestInit[] = []
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      calls.push(init ?? {})
+      return Response.json({ placeId: 'abc' }, { status: 201 })
+    })
+    const html = new File(['<!doctype html>'], 'sketch', { type: 'text/html' })
+    await createPlace(html, '作る人', undefined, 'pc', '', { repo: 'me/app', branch: 'main', path: 'sketch/', processing: true })
+    await createPlace(html, '作る人', undefined, 'pc', '', { repo: 'me/app', branch: 'main', path: 'app/' })
+    expect(new Headers(calls[0].headers).get('X-Github-Processing')).toBe('1')
+    expect(new Headers(calls[1].headers).has('X-Github-Processing')).toBe(false)
   })
 
   it('端末のファイルの時は、出どころを添えない', async () => {
@@ -135,7 +148,7 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
       if (path === '/repos/me/app/commits') return Response.json([{ sha: commit, commit: { tree: { sha: tree } } }])
       if (path === `/repos/me/app/git/trees/${tree}`) {
         const blob = (name: string) => ({ path: name, type: 'blob', mode: '100644', sha: tree, size: 3 })
-        const entries = [blob('a.html'), blob('note.txt'), blob('app/build.gradle'), blob('app/src/Main.kt'), { path: 'app', type: 'tree', mode: '040000', sha: tree }]
+        const entries = [blob('a.html'), blob('note.txt'), blob('app/build.gradle'), blob('app/src/Main.kt'), blob('sketch/sketch.pde'), blob('sketch/data/cat.png'), { path: 'app', type: 'tree', mode: '040000', sha: tree }, { path: 'sketch', type: 'tree', mode: '040000', sha: tree }]
         return Response.json({ tree: entries, truncated: false })
       }
       if (url.startsWith(`https://raw.githubusercontent.com/me/app/${commit}/`)) return new Response('abc')
@@ -148,7 +161,7 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
   it('ブランチ、一覧（Kotlin のフォルダも）、中身を読む', async () => {
     stubPublic()
     expect(await fetchGithubBranches('me/app')).toEqual({ defaultBranch: 'main', branches: ['main'] })
-    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['a.html', 'app/'], webApps: [] })
+    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['a.html', 'app/', 'sketch/', 'sketch/data/cat.png'], webApps: [], processing: ['sketch/'] })
     expect(await (await fetchGithubFile(at)).text()).toBe('abc')
   })
 
@@ -186,6 +199,14 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
     expect(urls.filter((url) => url.includes('/commits'))).toHaveLength(3)
   })
 
+  it('Processing のフォルダの中身は、直下の .pde と data の画像だけを、raw から読む', async () => {
+    const urls = stubPublic()
+    const list = await fetchGithubFolder({ ...at, path: 'sketch/' }, undefined, undefined, 'processing')
+    expect(list.map((file) => file.path)).toEqual(['sketch.pde', 'data/cat.png'])
+    await fetchGithubBlob('me/app', list[0])
+    expect(urls.at(-1)).toBe(`https://raw.githubusercontent.com/me/app/${commit}/sketch/sketch.pde`)
+  })
+
   it('Kotlin のフォルダの中身は、コミットと場所で raw から読む（API の回数を使わない）', async () => {
     const urls = stubPublic()
     const list = await fetchGithubFolder({ ...at, path: 'app/' })
@@ -195,9 +216,30 @@ describe('ログインしていない時は、公開のリポジトリを GitHub
   })
 })
 
+describe('Processing のスケッチのフォルダ（決まり「ファイルを選ぶ」）', () => {
+  it('Worker の返事の processing を、そのまま渡す。無い時は []', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ files: ['sketch/'], webApps: [], processing: ['sketch/'], truncated: false }))
+    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['sketch/'], webApps: [], processing: ['sketch/'] })
+    vi.stubGlobal('fetch', async () => Response.json({ files: ['a.html'] }))
+    expect((await fetchGithubFiles('me/app', 'main')).processing).toEqual([])
+  })
+
+  it('フォルダの一覧は、種類が processing の時だけ、kind=processing を付けて聞く', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url)
+      return Response.json({ files: [] })
+    })
+    await fetchGithubFolder({ repo: 'me/app', branch: 'main', path: 'sketch/' })
+    await fetchGithubFolder({ repo: 'me/app', branch: 'main', path: 'sketch/' }, undefined, undefined, 'processing')
+    expect(urls[0]).not.toContain('kind=')
+    expect(urls[1]).toContain('&kind=processing')
+  })
+})
+
 describe('Web のアプリのフォルダ（決まり「Web のアプリの組み立て」）', () => {
   it('Worker の返事の webApps を、そのまま渡す', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ files: ['web/'], webApps: ['web/'], truncated: false }))
-    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['web/'], webApps: ['web/'] })
+    expect(await fetchGithubFiles('me/app', 'main')).toEqual({ files: ['web/'], webApps: ['web/'], processing: [] })
   })
 })

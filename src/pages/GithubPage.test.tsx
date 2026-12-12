@@ -3,7 +3,7 @@ import { StaticRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGithubRepos, fetchGithubSession } from '../api/github.ts'
 import App from '../App.tsx'
-import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_CODE_NOTE, PRIVATE_NOTE } from './GithubPage.tsx'
+import { GithubView, INSTALL_MORE, NO_BRANCH_MATCH, NO_FILES, NO_FILE_MATCH, NO_REPOS, PRIVATE_CODE_NOTE, PRIVATE_NOTE, PRIVATE_PROCESSING_NOTE } from './GithubPage.tsx'
 import { choiceKind, chosenSources, refuseImport } from './github-choice.ts'
 import { CANNOT_OPEN, NOT_GITHUB_URL, openFailedMessage } from './github-url-open.ts'
 import type { GithubLoad } from './use-github-load.ts'
@@ -28,6 +28,7 @@ type Extra = {
   fileQuery?: string
   openedRepo?: string | null
   urlMessage?: string
+  processing?: string[]
 }
 
 const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, selectedRepoId: number | null = null, extra: Extra = {}) =>
@@ -49,6 +50,7 @@ const render = (login: GithubLogin, repos: GithubRepos = { status: 'idle' }, sel
         fileQuery={extra.fileQuery}
         openedRepo={extra.openedRepo}
         urlMessage={extra.urlMessage}
+        processing={extra.processing}
       />
     </StaticRouter>,
   )
@@ -375,6 +377,43 @@ describe('Web のアプリのフォルダ', () => {
   it('4つ以上は、取り込めない（AT-9）。3つまでは、ほかのファイルがいくつあってもよい', () => {
     expect(refuseImport(apps, apps)).toBe('Web のアプリは、一度に3つまで選べます')
     expect(refuseImport(['a/', 'b/', 'c/', 'x.html', 'android/'], apps)).toBe('')
+  })
+})
+
+describe('Processing のスケッチのフォルダ（決まり「ファイルを選ぶ」）', () => {
+  const sketches = ['sketch/']
+  const chosen = (repoId: number, selectedPaths: string[]) =>
+    render('in', sampleList, repoId, { files: { status: 'ready', value: ['android/', 'index.html', 'sketch/'] }, processing: sketches, selectedPaths })
+
+  it('「Processing」の印が付く。Kotlin のフォルダは、Kotlin のまま（AT-1）', () => {
+    expect(choiceKind('sketch/', [], sketches)).toBe('Processing')
+    expect(choiceKind('android/', [], sketches)).toBe('Kotlin のプロジェクト')
+    expect(choiceKind('index.html', [], sketches)).toBeNull()
+    const html = render('in', sampleList, 1, { files: { status: 'ready', value: ['sketch/'] }, processing: sketches })
+    expect(html).toContain('>Processing<')
+  })
+
+  it('非公開のリポジトリで選んでいると、「Processing のコードも、誰でも読めます」が、確かめの文に続けて出る。Kotlin の文は出ない（AT-5）', () => {
+    const html = chosen(2, ['sketch/'])
+    expect(count(html, 'private-processing-note')).toBe(1)
+    expect(count(html, 'private-code-note')).toBe(0)
+    expect(html.indexOf(PRIVATE_NOTE)).toBeLessThan(html.indexOf(PRIVATE_PROCESSING_NOTE))
+    expect(PRIVATE_PROCESSING_NOTE).toBe('Processing のコードも、誰でも読めます')
+  })
+
+  it('Kotlin と一緒に選んだ時は、両方の文が出る。選んでいない時と、公開のリポジトリの時は、出ない', () => {
+    const both = chosen(2, ['sketch/', 'android/'])
+    expect(count(both, 'private-processing-note')).toBe(1)
+    expect(count(both, 'private-code-note')).toBe(1)
+    expect(count(chosen(2, ['index.html']), 'private-processing-note')).toBe(0)
+    expect(count(chosen(1, ['sketch/']), 'private-processing-note')).toBe(0)
+  })
+
+  it('「取り込む」で渡す出どころには、processing の印が付く', () => {
+    expect(chosenSources('me/app', 'main', ['a.html', 'sketch/', 'web/'], ['web/', 'sketch/'], ['web/'], sketches)).toEqual([
+      { repo: 'me/app', branch: 'main', path: 'sketch/', processing: true },
+      { repo: 'me/app', branch: 'main', path: 'web/', webApp: true },
+    ])
   })
 })
 

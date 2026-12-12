@@ -5,6 +5,18 @@ import { kotlinMessages } from '../kotlin/to-version.ts'
 import { ImportError, PartialError, createGithubPlaces, readGithubScreens } from './github-places.ts'
 import { firstPlaceOf } from './new-place.ts'
 
+// Processing のまとめる所（to-version.ts）は、ここでは、渡る物と、断り方だけを見る
+vi.mock('../processing/to-version.ts', () => {
+  class ProcessingError extends Error {}
+  return {
+    ProcessingError,
+    processingFilesToVersionFile: async (name: string, files: { path: string }[]) => {
+      if (files.some((file) => file.path === 'bad.pde')) throw new ProcessingError('この Processing は、動かせませんでした（P3D は、動かせません）')
+      return new File(['<p>sketch</p>'], name, { type: 'text/html' })
+    },
+  }
+})
+
 // 決まり「場の作り方」の、GitHub からいくつも選んだ時。
 
 const source = (path: string) => ({ repo: 'me/app', branch: 'main', path })
@@ -206,5 +218,46 @@ describe('Web のアプリのフォルダ（決まり「Web のアプリの組�
     )
     await expect(readGithubScreens([page, web], new AbortController().signal)).rejects.toBeInstanceOf(ImportError)
     expect(created).toEqual([])
+  })
+})
+
+describe('Processing のスケッチのフォルダ（決まり「Processing の取り込み」）', () => {
+  /** /api/github/folder と blob をまねる。dirs は、フォルダごとの、直下の .pde の名前 */
+  function stubSketches(dirs: Record<string, string[]>) {
+    const created: { width: string | null; processing: string | null; kind: string | null }[] = []
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://example.test')
+      if (url.hostname !== 'example.test') return Response.json({}, { status: 404 })
+      if (url.pathname === '/api/github/folder') {
+        const names = dirs[url.searchParams.get('path') ?? ''] ?? []
+        created.push({ width: null, processing: null, kind: url.searchParams.get('kind') })
+        return Response.json({ files: names.map((path) => ({ path, sha: path, size: 3 })) })
+      }
+      if (url.pathname === '/api/github/blob') return new Response('abc')
+      const headers = new Headers(init?.headers)
+      created.push({ width: headers.get('X-Html-Width'), processing: headers.get('X-Github-Processing'), kind: null })
+      return Response.json({ placeId: 'abcdefghij012345' }, { status: 201 })
+    })
+    return created
+  }
+  const sketch = (path: string) => ({ ...source(path), processing: true })
+
+  it('今の中身を読んで HTML 1つにまとめ、出る幅は選んだ物。出どころに processing の印を付けて送る', async () => {
+    const calls = stubSketches({ 'sketch/': ['sketch.pde'] })
+    const screens = await readGithubScreens([sketch('sketch/')], signal)
+    expect(screens[0]).toMatchObject({ kotlin: false, file: { name: 'sketch', type: 'text/html' } })
+    await createGithubPlaces(screens, options)
+    expect(calls[0].kind).toBe('processing')
+    expect(calls.at(-1)).toEqual({ width: 'pc', processing: '1', kind: null })
+  })
+
+  it('動かせない時は、1つだけなら、その断りのまま。いくつも選んだ時は、「◯◯: 」を頭に付けて、場は作らない', async () => {
+    const created = stubSketches({ 'bad/': ['bad.pde'], 'ok/': ['ok.pde'] })
+    await expect(readGithubScreens([sketch('bad/')], signal)).rejects.toThrow('P3D は、動かせません')
+    await expect(readGithubScreens([sketch('ok/'), sketch('bad/')], signal)).rejects.toMatchObject({
+      constructor: ImportError,
+      message: 'bad: この Processing は、動かせませんでした（P3D は、動かせません）',
+    })
+    expect(created.some((one) => one.processing !== null)).toBe(false)
   })
 })

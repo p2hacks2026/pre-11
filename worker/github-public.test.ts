@@ -83,6 +83,18 @@ describe('公開のリポジトリの出どころを確かめる', () => {
     await expect(checkPublicSource({ ...source, path: 'lib/' }, 'folder', 100)).resolves.toBe('not_found')
   })
 
+  it('Processing のスケッチのフォルダは、公開のリポジトリの、そのブランチがあるかだけを見る（Gradle のファイルは要らない）', async () => {
+    stubGithub({})
+    await expect(checkPublicSource({ ...source, path: 'sketch/' }, 'processing-folder', 100)).resolves.toEqual({ sha: '' })
+    await expect(checkPublicSource({ ...source, path: '/' }, 'processing-folder', 100)).resolves.toEqual({ sha: '' })
+    await expect(checkPublicSource({ ...source, branch: 'none', path: 'sketch/' }, 'processing-folder', 100)).resolves.toBe('not_found')
+    await expect(checkPublicSource({ ...source, path: 'sketch/' }, 'folder', 100)).resolves.toBe('not_found')
+    // フォルダの形でない物は、GitHub を読まずに断る
+    const calls = stubGithub({})
+    await expect(checkPublicSource({ ...source, path: 'sketch/a.pde' }, 'processing-folder', 1)).resolves.toBe('not_found')
+    expect(calls).toEqual([])
+  })
+
   it('.. などを含む場所と、形の違う出どころは、GitHub を読まずに断る', async () => {
     const calls = stubGithub({})
     const bad = [

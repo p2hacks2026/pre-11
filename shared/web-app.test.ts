@@ -23,6 +23,7 @@ describe('一覧', () => {
     expect(list(['web/package.json', 'web/index.html', 'web/about.html', 'web/public/logo.png', 'docs/index.html'])).toEqual({
       files: ['docs/index.html', 'web/', 'web/about.html', 'web/public/logo.png'],
       webApps: ['web/'],
+      processing: [],
     })
   })
 
@@ -31,11 +32,11 @@ describe('一覧', () => {
   })
 
   it('同じフォルダが Kotlin のプロジェクトの時は、Kotlin（index.html は、ファイルとして出る）', () => {
-    expect(list(['build.gradle', 'app/src/main/java/Main.kt', 'package.json', 'index.html'])).toEqual({ files: ['/', 'index.html'], webApps: [] })
+    expect(list(['build.gradle', 'app/src/main/java/Main.kt', 'package.json', 'index.html'])).toEqual({ files: ['/', 'index.html'], webApps: [], processing: [] })
   })
 
   it('ほかを指すだけの物（リンク）では、Web のアプリにしない', () => {
-    expect(listedChoices([blob('web/package.json', '120000'), blob('web/index.html')])).toEqual({ files: ['web/index.html'], webApps: [] })
+    expect(listedChoices([blob('web/package.json', '120000'), blob('web/index.html')])).toEqual({ files: ['web/index.html'], webApps: [], processing: [] })
   })
 })
 

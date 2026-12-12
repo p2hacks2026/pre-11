@@ -54,7 +54,7 @@ describe('一覧（GET /api/github/files）', () => {
     const { env } = await loggedIn()
     fakeGithub()
     const response = await get(env, '/api/github/files?repo=me/cats&branch=main')
-    expect(await response.json()).toEqual({ files: ['app/', 'app/src/main/res/drawable/cat.png', 'one/Hello.kt'], webApps: [], truncated: false })
+    expect(await response.json()).toEqual({ files: ['app/', 'app/src/main/res/drawable/cat.png', 'one/Hello.kt'], webApps: [], processing: [], truncated: false })
   })
 })
 

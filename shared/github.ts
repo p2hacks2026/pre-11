@@ -9,6 +9,8 @@ export type GithubSource = {
   branch: string
   path: string
   webApp?: boolean
+  /** Processing のスケッチのフォルダ（端末で HTML 1つにまとめて版にする。決まり「Processing の取り込み」）の時だけ true */
+  processing?: boolean
   /** Web のアプリの、移った先の画面のタブの版だけ。画面の path（`/cart`。決まり「移った先の画面」） */
   screen?: string
 }
@@ -87,13 +89,17 @@ export function isGithubSource(value: unknown): value is GithubSource {
     typeof source.path === 'string' &&
     isRepoName(source.repo) &&
     isBranchName(source.branch) &&
-    (source.webApp ? source.webApp === true && isFolderPath(source.path) : isFilePath(source.path) || isKotlinPath(source.path))
+    (source.webApp
+      ? source.webApp === true && !source.processing && isFolderPath(source.path)
+      : source.processing
+        ? source.processing === true && isFolderPath(source.path)
+        : isFilePath(source.path) || isKotlinPath(source.path))
   )
 }
 
-/** Kotlin として取り込む出どころか（フォルダの場所は、Web のアプリの時もあるので、場所だけでは決めない） */
-export function isKotlinSource(source: Pick<GithubSource, 'path' | 'webApp'>): boolean {
-  return !source.webApp && isKotlinPath(source.path)
+/** Kotlin として取り込む出どころか（フォルダの場所は、Web のアプリと Processing の時もあるので、場所だけでは決めない） */
+export function isKotlinSource(source: Pick<GithubSource, 'path' | 'webApp' | 'processing'>): boolean {
+  return !source.webApp && !source.processing && isKotlinPath(source.path)
 }
 
 /** ファイルの場所の、いちばん後ろ（ファイルの名前） */

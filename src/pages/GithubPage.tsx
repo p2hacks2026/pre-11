@@ -19,7 +19,7 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 // ログインしていてもいなくても、GitHub の URL を貼って「開く」と、そのリポジトリ（とブランチ、ファイル）が選ばれる（決まり「URL で開く」）。
 // 公開のリポジトリは、ログインしていなくても、ブランチとファイルが出る（読み方は src/api/github.ts）。
 // ログインすると、この道具を入れたリポジトリの一覧が出る（決まり「リポジトリを選ぶ」）。
-// リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルと、Kotlin（.kt とプロジェクトのフォルダ）と、Web のアプリのフォルダが出る。
+// リポジトリを選ぶと、ブランチ（最初は既定のブランチ）と、その中の PNG、JPEG、HTML のファイルと、Kotlin（.kt とプロジェクトのフォルダ）と、Web のアプリのフォルダと、Processing のスケッチのフォルダが出る。
 // Web のアプリのフォルダは、一度に3つまで（決まり「Web のアプリの組み立て」）。
 // ファイルは、いくつでも選べる。「取り込む」を押すと、選んだファイルの出どころ（一覧の順）を持って、新しく始める画面に戻る（決まり「ファイルを選ぶ」）。
 // ファイルの中身は、ここでは読まない。場を作る時に読む（場を作る時の中身が版になる）。
@@ -29,6 +29,8 @@ import { type GithubRepos, useGithubRepos } from './use-github-repos.ts'
 export const PRIVATE_NOTE = 'この場の URL か合言葉を知っている人は、誰でもこの画面を見られます'
 /** 非公開のリポジトリで Kotlin を選んでいる時に、上の文に続ける文（Kotlin の版は、コードを HTML の中に入れて動かすため） */
 export const PRIVATE_CODE_NOTE = 'Kotlin のコードも、誰でも読めます'
+/** 非公開のリポジトリで Processing のスケッチのフォルダを選んでいる時の文（Processing の版も、コードを HTML の中に入れて動かすため） */
+export const PRIVATE_PROCESSING_NOTE = 'Processing のコードも、誰でも読めます'
 /** この道具を入れたリポジトリが1つも無い時の文 */
 export const NO_REPOS = 'この道具を、リポジトリに入れてください'
 /** 選んだブランチに、取り込めるファイルが1つも無い時の文 */
@@ -80,6 +82,7 @@ export default function GithubPage() {
   const listing = useGithubLoad<GithubList>(filesKey, (signal) => fetchGithubFiles(repo ?? '', branch ?? '', signal))
   const files: GithubLoad<string[]> = listing.status === 'ready' ? { status: 'ready', value: listing.value.files } : listing
   const webApps = listing.status === 'ready' ? listing.value.webApps : []
+  const processing = listing.status === 'ready' ? listing.value.processing : []
   // 取り込めないと断った時の選び方。選び直すと、文は消える
   const [refused, setRefused] = useState<string[] | null>(null)
   // 選び直していない時は、URL が指すファイルかフォルダ（一覧に無い時は、何も選ばない）
@@ -133,6 +136,7 @@ export default function GithubPage() {
       onFileQuery={setFileQuery}
       files={files}
       webApps={webApps}
+      processing={processing}
       importMessage={refused && JSON.stringify(refused) === JSON.stringify(selectedPaths) ? refuseImport(selectedPaths, webApps) : ''}
       selectedPaths={selectedPaths}
       onTogglePath={(path) => {
@@ -143,7 +147,7 @@ export default function GithubPage() {
       onImport={() => {
         if (!repo || !branch || files.status !== 'ready') return
         if (refuseImport(selectedPaths, webApps)) return setRefused(selectedPaths)
-        const github = chosenSources(repo, branch, files.value, selectedPaths, webApps)
+        const github = chosenSources(repo, branch, files.value, selectedPaths, webApps, processing)
         if (github.length > 0) navigate(back, { state: { github } })
       }}
       back={back}
@@ -180,6 +184,8 @@ type ViewProps = {
   files: GithubLoad<string[]>
   /** files のうちの、Web のアプリのフォルダ */
   webApps?: string[]
+  /** files のうちの、Processing のスケッチのフォルダ */
+  processing?: string[]
   /** 「取り込む」を押して、断った時の文 */
   importMessage?: string
   /** 選んだファイルの場所（いくつでも） */
@@ -194,7 +200,7 @@ type ViewProps = {
 
 /** 画面の中身（テストから、それぞれの時の出方を見るため、分けてある） */
 export function GithubView(props: ViewProps) {
-  const { login, repos, selectedRepoId, openedRepo = null, onOpenUrl, urlMessage = '', selectedPaths, onImport, back = '/new', webApps = [], importMessage = '' } = props
+  const { login, repos, selectedRepoId, openedRepo = null, onOpenUrl, urlMessage = '', selectedPaths, onImport, back = '/new', webApps = [], processing = [], importMessage = '' } = props
   const selected = repos.status === 'ready' ? repos.repos.find((repo) => repo.id === selectedRepoId) : undefined
   // 非公開かどうかは、一覧で分かる。読み終わる前に取り込むと、確かめの文が出ないままになる（URL で開いた時）
   const checking = login === 'loading' || (login === 'in' && (repos.status === 'idle' || repos.status === 'loading'))
@@ -233,9 +239,14 @@ export function GithubView(props: ViewProps) {
         {/* 確かめの文。非公開のリポジトリを選んだ時だけ出る。Kotlin を選んでいる時は、コードの文が続く */}
         <p className={styles.note} role="status" data-part="private-note">
           {login === 'in' && selected?.private ? PRIVATE_NOTE : ''}
-          {login === 'in' && selected?.private && selectedPaths.some((path) => isKotlinPath(path) && !webApps.includes(path)) && (
+          {login === 'in' && selected?.private && selectedPaths.some((path) => isKotlinPath(path) && !webApps.includes(path) && !processing.includes(path)) && (
             <span className={styles.noteLine} data-part="private-code-note">
               {PRIVATE_CODE_NOTE}
+            </span>
+          )}
+          {login === 'in' && selected?.private && selectedPaths.some((path) => processing.includes(path)) && (
+            <span className={styles.noteLine} data-part="private-processing-note">
+              {PRIVATE_PROCESSING_NOTE}
             </span>
           )}
         </p>
@@ -314,7 +325,7 @@ function Repos({ repos, selectedRepoId, onSelectRepo }: ViewProps) {
 }
 
 /** ブランチを選ぶ所と、ファイルを選ぶ所（リポジトリを選ぶと、選べる） */
-function BranchAndFiles({ repos, selectedRepoId, openedRepo, branches, branch, onSelectBranch, files, webApps = [], selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
+function BranchAndFiles({ repos, selectedRepoId, openedRepo, branches, branch, onSelectBranch, files, webApps = [], processing = [], selectedPaths, onTogglePath, branchQuery = '', onBranchQuery, fileQuery = '', onFileQuery }: ViewProps) {
   const repo = openedRepo ?? (repos.status === 'ready' ? (repos.repos.find((one) => one.id === selectedRepoId)?.fullName ?? '') : '')
   const label = (path: string) => choiceLabel(path, repo)
   const names = branches.status === 'ready' ? branches.value.branches : []
@@ -390,9 +401,9 @@ function BranchAndFiles({ repos, selectedRepoId, openedRepo, branches, branch, o
                   <label>
                     <input type="checkbox" name="file" value={path} checked={selectedPaths.includes(path)} onChange={() => onTogglePath(path)} />
                     {label(path)}
-                    {choiceKind(path, webApps) && (
+                    {choiceKind(path, webApps, processing) && (
                       <span className={styles.kind} data-part="file-kind">
-                        {choiceKind(path, webApps)}
+                        {choiceKind(path, webApps, processing)}
                       </span>
                     )}
                   </label>
