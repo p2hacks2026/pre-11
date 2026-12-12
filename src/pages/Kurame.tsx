@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import face from '../../design/guide-face.png'
+import peek from '../../design/guide-peek-480.png'
 import type { Suggestion } from '../../shared/suggestions.ts'
 import { askSuggestions } from '../api/suggestions.ts'
 import CopyButton from './CopyButton.tsx'
@@ -7,9 +8,9 @@ import { suggestionsText } from './copy-text.ts'
 import { wordFromSuggestion } from './suggestion-word.ts'
 import styles from './kurame.module.css'
 
-// 決まり「くらめちゃんの提案」。レビューの場の左下の端から、くらめちゃんが顔を出す。押すと吹き出し（幅が狭い時は、下から出る欄）。
+// 決まり「くらめちゃんの提案」。レビューの場の右の端から、くらめちゃんがのぞく（「気づきを追加」のすぐ上）。押すと吹き出し（くらめちゃんの左。幅が狭い時は上）。
 // 「この画面の提案を聞く」を押した時だけ聞く。提案は、この部品の中だけに持ち、閉じる・タブを替える・場を開き直すと消える。
-// 絵は、顔の絵（design/guide-face.png）を丸く切り抜いて、下に紙の色を敷いて出す。
+// 絵は、右の端からのぞく絵（design/guide-peek.png の、余白を切った写し guide-peek-480.png）。丸くは切り抜かない。吹き出しの見出しの小さな顔は、今までどおり guide-face.png。
 
 export type Talk =
   | { kind: 'idle' }
@@ -141,8 +142,8 @@ export default function Kurame({ placeId, placing = false, onPlace }: { placeId:
   return (
     <>
       {open && !placing && <KurameBubble talk={talk} onAsk={() => void ask()} onClose={close} onPlace={onPlace} focusOnOpen={!returning.current} />}
-      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open && !placing} aria-disabled={placing} onClick={() => !placing && (open ? close() : setOpen(true))}>
-        <img src={face} alt="" />
+      <button ref={faceButton} type="button" className={styles.face} data-part="kurame" aria-label="くらめちゃん" aria-expanded={open && !placing} aria-disabled={placing} data-thinking={talk.kind === 'thinking'} onClick={() => !placing && (open ? close() : setOpen(true))}>
+        <img src={peek} alt="" width={424} height={480} />
       </button>
     </>
   )

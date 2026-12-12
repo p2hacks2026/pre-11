@@ -462,12 +462,13 @@
   font-size: 0.85rem;
 }
 
-/* カードの列 */
+/* カードの列。右の端には、のぞくくらめちゃん（幅 124px。幅が 720px より狭い画面では 85px）が出るので、その分だけ右を空ける
+   （カードのボタンを、絵が覆わないように。幅が広くて、カードが画面の横に並ぶ時は、下の方で 0 に戻す） */
 .cards {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  margin: 0;
+  margin: 0 132px 0 0;
   padding: 16px 0 0;
   list-style: none;
 }
@@ -481,7 +482,7 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
   /* 外側は、紙の色の細い線でふちどる（夜の地の上で、主の色の帯の輪郭が分かるように） */
   border: 2px solid var(--paper);
-  /* 送った時に、下に浮いている「気づきを追加」（92px 四方。下から 14px）と顔（高さ 81px）に隠れないように、下を空ける。幅が広い時は、浮いている物がカードの列に重ならないので、元の 16px */
+  /* 送った時に、下に浮いている「気づきを追加」（92px 四方。下から 14px）に隠れないように、下を空ける。幅が広い時は、浮いている物がカードの列に重ならないので、元の 16px */
   scroll-margin: 16px 16px 128px;
 }
 
@@ -736,6 +737,7 @@
   .cards {
     flex: none;
     width: 360px;
+    margin: 0;
     max-height: calc(72dvh + 20px);
     overflow: auto;
     padding: 16px 8px 16px 0;
@@ -748,6 +750,13 @@
 
   .work[data-roomy='true'] .cardsPlace {
     display: none;
+  }
+}
+
+/* 幅が 720px より狭い時は、くらめちゃんも小さい（高さ 96px。幅 85px）ので、カードの列の右の空きも、その分だけ */
+@media (width < 720px) {
+  .cards {
+    margin-right: 93px;
   }
 }
 

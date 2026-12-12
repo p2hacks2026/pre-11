@@ -1,43 +1,60 @@
-/* 決まり「くらめちゃんの提案」。左下の端の顔と、吹き出し。右下は「気づきを追加」 */
+/* 決まり「くらめちゃんの提案」。画面の右の端からのぞくくらめちゃんと、吹き出し。右下は「気づきを追加」（その真上に出す） */
 
-/* 下の縁から顔を出す形。絵は、どんな縦横でも、丸く切り抜いて上の方を出す */
+/* 右の端にぴったり付ける（すき間無し）。絵は、余白を切った写し（design/guide-peek-480.png。424×480）なので、高さだけを決める。
+   下の位置は、「気づきを追加」（パソコンの幅: 下から 24px・高さ 120px。それ以外: 下から 14px・高さ 92px）の、すぐ上 */
 .face {
   position: fixed;
-  left: 16px;
-  bottom: 0;
-  z-index: 5;
-  width: 76px;
-  height: 84px;
+  right: 0;
+  bottom: 152px;
+  z-index: 20;
+  height: 140px;
   padding: 0;
-  overflow: hidden;
-  border: 3px solid #ffe933;
-  border-bottom: 0;
-  border-radius: var(--round-pill) var(--round-pill) 0 0;
-  background: #efe9dc;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  border: 0;
+  background: transparent;
+  line-height: 0;
 }
 
-/* 顔が大きく見えるように、顔の周りに寄せて切り抜く（枠の 1.5 倍の絵を、顔が真ん中に来る所に置く。絵のファイルは変えない） */
 .face img {
-  position: absolute;
-  left: -21%;
-  top: -21%;
   display: block;
-  width: 150%;
-  height: auto;
-  /* 首を、少し下の方を軸にかしげる（中の絵だけ。外の枠と、押せる所は動かさない） */
-  transform-origin: 50% 90%;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 424 / 480;
+  /* 動く時は、右の端（と下）を軸にする。端から離れて、すき間が見える動きにはしない */
+  transform-origin: 100% 100%;
 }
 
+/* 置く所を選んでいる間（「電球にする」の後）は、絵の下にも気づきを置けるように、押せなくする */
+.face[aria-disabled='true'] {
+  pointer-events: none;
+}
+
+.face:focus-visible {
+  outline: 3px solid #ffe933;
+  outline-offset: -3px;
+}
+
+@media not ((min-width: 900px) and (orientation: landscape)) {
+  .face {
+    bottom: 114px;
+  }
+}
+
+@media (width < 720px) {
+  .face {
+    height: 96px;
+  }
+}
+
+/* 吹き出しは、くらめちゃんの左（幅が狭い時は上）。「気づきを追加」の上に出て、隠さない */
 .bubble {
   position: fixed;
-  left: 16px;
-  bottom: 96px;
+  right: 140px;
+  bottom: 152px;
   z-index: 25;
   display: flex;
   flex-direction: column;
-  width: min(400px, 100vw - 32px);
-  max-height: calc(100dvh - 120px);
+  width: min(400px, 100vw - 156px);
+  max-height: calc(100dvh - 168px);
   border-radius: var(--round-large);
   background: #efe9dc;
   color: #22243a;
@@ -193,15 +210,14 @@
   font-size: 14px;
 }
 
-/* 幅が狭い時は、下から出る欄 */
-@media (width < 840px) {
+/* 幅が狭い時は、くらめちゃんの上（画面の幅いっぱい。「気づきを追加」の上） */
+@media (width < 720px) {
   .bubble {
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 8px;
+    right: 8px;
+    bottom: 218px;
     width: auto;
-    max-height: 75dvh;
-    border-radius: var(--round-large) var(--round-large) 0 0;
+    max-height: calc(100dvh - 234px);
     animation-name: rise;
   }
 }
@@ -215,7 +231,8 @@
 
 @keyframes rise {
   from {
-    transform: translateY(100%);
+    opacity: 0;
+    transform: translateY(12px);
   }
 }
 
@@ -227,11 +244,16 @@
 
 /* 小さな動き（決まり「案内役」）。端末が動きを減らす設定の時は、出さない。点滅はしない。transform だけで動かす */
 @media (prefers-reduced-motion: no-preference) {
-  /* ふだんは止まっていて、カーソルを合わせた時・押した時・キーボードで選んだ時だけ、1 回、小さく首をかしげる */
+  /* ふだんは止まっていて、カーソルを合わせた時・押した時・キーボードで選んだ時だけ、1 回、右の端を軸に、小さく伸びる */
   .face:hover img,
   .face:active img,
   .face:focus-visible img {
-    animation: tilt 1.2s ease-in-out;
+    animation: peek 1.2s ease-in-out;
+  }
+
+  /* 考えている間は、ゆっくり、伸びたり戻ったりする */
+  .face[data-thinking='true'] img {
+    animation: lean 3.2s ease-in-out infinite;
   }
 
   /* 考えている間（吹き出しの顔）は、左右にゆっくり首を振る */
@@ -255,23 +277,19 @@
   }
 }
 
-/* 絵は枠より大きいので、回しても、枠の隅に隙間は出ない */
-@keyframes tilt {
+/* 右の端と下を軸に、少し伸びる（端から離れない） */
+@keyframes peek {
   0%,
   100% {
-    transform: rotate(0);
+    transform: scale(1);
   }
 
-  30% {
-    transform: rotate(-6deg);
-  }
-
-  65% {
-    transform: rotate(4deg);
+  40% {
+    transform: scale(1.03);
   }
 }
 
-/* 左右に ±6 度、1.6 秒で 1 往復の半分（始まりと終わりは、まっすぐから） */
+/* 吹き出しの顔: 左右に ±6 度、1.6 秒で 1 往復の半分（始まりと終わりは、まっすぐから） */
 @keyframes ponder {
   0%,
   100% {
@@ -284,6 +302,18 @@
 
   75% {
     transform: rotate(6deg);
+  }
+}
+
+/* のぞくくらめちゃん: 考えている間 */
+@keyframes lean {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.03);
   }
 }
 

@@ -30,6 +30,14 @@ describe('顔と吹き出し', () => {
     expect(fetched).not.toHaveBeenCalled()
   })
 
+  it('右の端からのぞく絵で、読み上げの名前は今までどおり。絵は読み上げない', () => {
+    const html = renderToString(<Kurame placeId="abc123" />)
+    expect(html).toContain('aria-label="くらめちゃん"')
+    expect(html).toMatch(/<img[^>]*guide-peek-480[^>]*alt=""|<img[^>]*alt=""[^>]*guide-peek-480/)
+    expect(html).not.toContain('guide-face')
+    expect(html).toContain('data-thinking="false"')
+  })
+
   it('無い場には出ない', () => {
     expect(review(null)).not.toContain('data-part="kurame"')
   })
