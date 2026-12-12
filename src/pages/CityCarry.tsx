@@ -1,13 +1,12 @@
 import { useEffect, useRef } from 'react'
 import carryOn from '../../design/guide-carry-on.png'
 import Bulb from './Bulb.tsx'
-import { carryBounce, reducedMotion } from './motion.ts'
+import { carryBounce, CITY_CARRY_MS, CITY_HOLD_MS, reducedMotion } from './motion.ts'
 import styles from './night-city.module.css'
 
-// 解決した後、案内役が、解決した電球を集めて、夜の街へ運ぶ（決まり「解決した後」「案内役」）。着いたら onDone（窓が灯る）。
+// 解決した後、案内役が、解決した電球を集めて、夜の街へ運ぶ（決まり「解決した後」「案内役」）。着いたら onArrive（窓が灯る）、CITY_HOLD_MS 留まってから onDone（案内役が消える）。
 
-/** 集めて運び終えるまでの長さ */
-const CARRY_MS = 2000
+const CARRY_MS = CITY_CARRY_MS
 /** 電球を抱えた絵（design/guide-carry-on.png）の出す大きさ */
 const GUIDE_SIZE = 96
 /** 絵の中の、抱えた電球の真ん中（絵の中心からの px。絵の電球を、運ぶ電球の上に重ねる） */
@@ -18,24 +17,31 @@ const GATHERED = 0.45
 /** 解決した電球1つと、レビューの場の上にあった所（画面の上の px） */
 export type CarriedBulb = { number: number; x: number; y: number }
 
-export default function CityCarry({ bulbs, onDone }: { bulbs: CarriedBulb[]; onDone: () => void }) {
+export default function CityCarry({ bulbs, onArrive, onDone }: { bulbs: CarriedBulb[]; onArrive: () => void; onDone: () => void }) {
   const guideBox = useRef<HTMLDivElement>(null)
   const carried = useRef<(HTMLDivElement | null)[]>([])
   const done = useRef(onDone)
+  const arrive = useRef(onArrive)
   useEffect(() => {
     done.current = onDone
+    arrive.current = onArrive
   })
+  /** 運ばずに、すぐ窓が灯る */
+  const skip = () => {
+    arrive.current()
+    done.current()
+  }
   // 動きを減らす設定の時は、運ばずに、すぐ窓が灯る（決まり「案内役」）
   const reduced = reducedMotion()
   useEffect(() => {
     if (reduced) {
-      done.current()
+      skip()
       return
     }
     const guideElement = guideBox.current
     const windows = bulbs.map((bulb) => document.querySelector(`[data-part="city-dark"][data-waiting="${bulb.number}"]`))
     if (!guideElement || typeof guideElement.animate !== 'function' || windows.every((one) => !one)) {
-      done.current()
+      skip()
       return
     }
     // 夜の街が見える所まで送る。送った分だけ、電球があった所もずれる
@@ -80,11 +86,18 @@ export default function CityCarry({ bulbs, onDone }: { bulbs: CarriedBulb[]; onD
       ...[carryBounce(guideElement.querySelector('img'), CARRY_MS)].flatMap((one) => (one ? [one] : [])),
     ]
     let live = true
+    let hold: ReturnType<typeof setTimeout> | undefined
     Promise.all(animations.map((animation) => animation.finished))
-      .then(() => live && done.current())
+      .then(() => {
+        if (!live) return
+        // 着いたら窓が灯る。案内役は、少し留まってから消える
+        arrive.current()
+        hold = setTimeout(() => live && done.current(), CITY_HOLD_MS)
+      })
       .catch(() => {})
     return () => {
       live = false
+      clearTimeout(hold)
       for (const animation of animations) animation.cancel()
     }
   }, [bulbs, reduced])

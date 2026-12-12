@@ -12,7 +12,7 @@ import Kurame from './Kurame.tsx'
 import Bulb from './Bulb.tsx'
 import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
-import { carryBounce, reducedMotion } from './motion.ts'
+import { carryBounce, PLACE_CARRY_MS, reducedMotion } from './motion.ts'
 import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, ReplyButton } from './CardTalk.tsx'
 import CardWithdraw, { WithdrawButton } from './CardWithdraw.tsx'
@@ -20,6 +20,7 @@ import CopyUrl from './CopyUrl.tsx'
 import CardTools from './CardTools.tsx'
 import { ConsultButton, ConsultPanel, useConsult } from './CardConsult.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
+import SolveCheer from './SolveCheer.tsx'
 import type { DetailContext } from './detail-context.ts'
 import DraftCard from './DraftCard.tsx'
 import { type MoveReport, moveTarget } from './link-move.ts'
@@ -121,7 +122,7 @@ const sampleBulbs: BulbOnScreen[] = [{ notice: sampleNotice, point: [34, 30] }]
 const htmlWidthOf = (version: Version | undefined) => (version?.kind === 'html' ? (version.htmlWidth ?? 'phone') : undefined)
 
 /** 電球を運ぶ動きの長さ（決まり「案内役」） */
-const CARRY_MS = 700
+const CARRY_MS = PLACE_CARRY_MS
 
 /** 電球を抱えた絵（design/guide-carry-off.png。768 四方）の出す大きさと、その中で電球の真ん中にあたる所（画面の上の px）。
  * 電球の真ん中が、押した所に着く */
@@ -495,8 +496,16 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [solveNotice, setSolveNotice] = useState('')
   // 案内役が、夜の街へ運ぶ電球。運び終えるまで、その窓は灯らない
   const [delivery, setDelivery] = useState<CarriedBulb[] | null>(null)
+  // 運び先に着いて、もう灯った窓の番号（案内役が、まだ留まっている間）。着いた時に出す、きらきらと吹き出し（SolveCheer.tsx）。いくつも同時でも、1つ
+  const [landed, setLanded] = useState<number[]>([])
+  const [cheer, setCheer] = useState<{ id: number; numbers: number[] } | null>(null)
   // 読み直した場に、解決が出てから、運び始める
   const delivering = delivery?.every((bulb) => notices.find((notice) => notice.number === bulb.number)?.fixed) ? delivery : null
+  function arrived() {
+    const numbers = delivering?.map((bulb) => bulb.number) ?? []
+    setLanded(numbers)
+    setCheer((now) => ({ id: (now?.id ?? 0) + 1, numbers }))
+  }
   function startSolve(number: number) {
     if (!place || !latest || putting) return
     stopAdding()
@@ -978,7 +987,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         </section>
 
         {/* 夜の街（決まり「夜の街」）。灯った窓の数は、解決した気づきの数 */}
-        <NightCity notices={notices} placePath={placePath} waiting={delivery?.map((bulb) => bulb.number)} />
+        <NightCity notices={notices} placePath={placePath} waiting={delivery?.map((bulb) => bulb.number).filter((number) => !landed.includes(number))} />
 
         {/* 「気づきを追加」。大きく、右下に置く */}
         <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting || makingTab}>
@@ -995,10 +1004,21 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             <img src={carryOff} alt="" width={CARRY_SIZE} height={CARRY_SIZE} />
           </div>
         )}
+        {/* 窓が灯った時の、きらきらと「おめでとう！」（決まり「夜の街」） */}
+        {cheer && <SolveCheer key={cheer.id} numbers={cheer.numbers} onEnd={() => setCheer((now) => (now?.id === cheer.id ? null : now))} />}
       </main>
       {solving !== null && place && <SolveFlow place={place} pressed={solving} bulbs={bulbs} onCancel={cancelSolve} onSolved={solved} />}
       {done && <SolveShow done={done} onClose={closeShow} />}
-      {delivering && <CityCarry bulbs={delivering} onDone={() => setDelivery(null)} />}
+      {delivering && (
+        <CityCarry
+          bulbs={delivering}
+          onArrive={arrived}
+          onDone={() => {
+            setDelivery(null)
+            setLanded([])
+          }}
+        />
+      )}
       {/* 気づきの詳細（行き先が detail/:noticeId の時だけ）。場の上に重ねて出る */}
       <Outlet context={detailContext} />
     </>
