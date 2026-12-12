@@ -180,3 +180,8 @@
   padding-top: 0;
   padding-bottom: 8px;
 }
+
+/* 「外す」で窓が消えた時の、焦点の置き場（枠そのものには、枠線を出さない） */
+.recent:focus {
+  outline: none;
+}

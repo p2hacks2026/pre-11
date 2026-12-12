@@ -24,6 +24,16 @@ export default function RecentPlaces({ places, counts, onRemove }: Props) {
   const [shown, setShown] = useState<string | null>(null)
   // 指かマウスで押して動いた焦点の時は、焦点だけで札を出さない（1回目の押しは「札を出す」で、「入る」ではない）
   const byPointer = useRef(false)
+  const section = useRef<HTMLElement>(null)
+
+  // キーを押したら、焦点は、キーボードで動かした物（札を出す）。「外す」で窓が消えた後でも、印が残らないように、ここで戻す
+  useEffect(() => {
+    const onKey = () => {
+      byPointer.current = false
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     if (shown === null) return
@@ -68,13 +78,14 @@ export default function RecentPlaces({ places, counts, onRemove }: Props) {
   }
 
   return (
-    <section className={styles.recent} aria-label="前に入った場" data-part="recent-places">
+    <section ref={section} className={styles.recent} aria-label="前に入った場" tabIndex={-1} data-part="recent-places">
       <p className={styles.caption}>前に入った場</p>
       <div className={styles.city}>
         {recentBuildings(places).map(({ shape, cols, places: inside }, building) => (
           <div
             key={building}
             className={`${nightStyles.building} ${inside.some((place) => place.placeId === shown) ? styles.active : ''}`}
+            role="list"
             data-part="recent-building"
             data-roof={shape.roof}
             data-tone={shape.tone}
@@ -88,15 +99,13 @@ export default function RecentPlaces({ places, counts, onRemove }: Props) {
                 <div
                   key={placeId}
                   className={styles.place}
+                  role="listitem"
                   data-part="recent-place"
                   data-place-id={placeId}
                   onPointerEnter={hover(placeId)}
                   onPointerLeave={leave(placeId)}
                   onPointerDown={() => {
                     byPointer.current = true
-                  }}
-                  onKeyDown={() => {
-                    byPointer.current = false
                   }}
                   onFocus={focus(placeId)}
                   onBlur={blur(placeId)}
@@ -120,6 +129,11 @@ export default function RecentPlaces({ places, counts, onRemove }: Props) {
                       place={place}
                       counts={counts}
                       onRemove={() => {
+                        // 窓が消えると焦点を失うので、隣の窓（無ければ、一覧の枠）へ移す（その窓の札は、出さない）
+                        const all = [...(section.current?.querySelectorAll<HTMLElement>('[data-part="recent-window"]') ?? [])]
+                        const at = all.findIndex((one) => one.closest('[data-part="recent-place"]')?.getAttribute('data-place-id') === placeId)
+                        byPointer.current = true
+                        ;(all[at + 1] ?? all[at - 1] ?? section.current)?.focus()
                         setShown(null)
                         onRemove(placeId)
                       }}
@@ -152,7 +166,7 @@ export function PlaceTag({ place, counts, onRemove }: { place: RecentPlace; coun
     tag.style.setProperty('--shift', `${tagShift(left, right, document.documentElement.clientWidth)}px`)
     const box = slot.getBoundingClientRect()
     tag.setAttribute('data-side', tagSide(box.top, box.bottom, height, document.documentElement.clientHeight))
-  }, [])
+  }, [counts, place.placeId])
 
   return (
     <div ref={ref} className={styles.tag} data-part="recent-tag">
