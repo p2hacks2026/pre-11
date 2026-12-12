@@ -178,6 +178,74 @@ describe('アプリの Vite で組み立てる', () => {
   })
 })
 
+describe('組み立てた物が、直下でなく中のフォルダに出る時（Cloudflare の Vite プラグイン）', () => {
+  const page = (word) => `<!doctype html><html><head><script type="module" src="/assets/app.js"></script></head><body>${word}</body></html>`
+
+  it('client/ に出た時は、client/ を1枚にする（Worker のフォルダは見ない）', () => {
+    const dir = write('cf-client', {
+      'client/index.html': page('client の画面'),
+      'client/assets/app.js': 'console.log("client のコード")',
+      'my_worker/index.js': 'export default {}',
+      'my_worker/wrangler.json': '{}',
+    })
+    const { html } = toSingleHtml(dir)
+    assert.equal(html.includes('client の画面'), true)
+    assert.equal(html.includes('client のコード'), true)
+    assert.equal(html.includes('export default'), false)
+  })
+
+  it('client/ が無くても、index.html のあるフォルダが 1 つだけなら、そこを1枚にする', () => {
+    const dir = write('cf-one', { 'web/index.html': page('web の画面'), 'web/assets/app.js': 'console.log("web のコード")', 'server/index.js': 'x' })
+    assert.equal(toSingleHtml(dir).html.includes('web のコード'), true)
+  })
+
+  it('直下に index.html がある時は、今まで通り、直下を使う（client/ があっても）', () => {
+    const dir = write('cf-root', { 'index.html': page('直下の画面'), 'assets/app.js': 'console.log("直下のコード")', 'client/index.html': page('client の画面') })
+    const { html } = toSingleHtml(dir)
+    assert.equal(html.includes('直下の画面'), true)
+    assert.equal(html.includes('client の画面'), false)
+  })
+
+  it('どこにも無い時は、読んで分かる文で失敗する（手元の場所は入れない）', () => {
+    const dir = write('cf-none', { 'a/x.js': 'x', 'b/y.js': 'y' })
+    assert.throws(() => toSingleHtml(dir), (error) => {
+      assert.match(error.message, /組み立てた物の中に、index\.html が見つかりません。出た物: a, b/)
+      assert.equal(error.message.includes(work), false)
+      return true
+    })
+  })
+
+  it('何も出ていない時と、index.html がフォルダの時も、読んで分かる文で失敗する', () => {
+    const empty = write('cf-empty', { 'x/.keep': '' })
+    rmSync(join(empty, 'x'), { recursive: true })
+    assert.throws(() => toSingleHtml(empty), /出た物: （何も出ていません）/)
+    const folder = write('cf-folder', { 'index.html/a.txt': 'x' })
+    assert.throws(() => toSingleHtml(folder), /index\.html が見つかりません/)
+  })
+
+  it('組み立てが出る場所が無い時は、場所を書かずに失敗する', () => {
+    assert.throws(() => toSingleHtml(join(work, 'nothing-here')), (error) => {
+      assert.match(error.message, /組み立てが出る場所がありません/)
+      assert.equal(error.message.includes(work), false)
+      return true
+    })
+  })
+
+  it('index.html のあるフォルダが複数あって client/ が無い時は、決められないので失敗する', () => {
+    const dir = write('cf-many', { 'a/index.html': page('a'), 'b/index.html': page('b') })
+    assert.throws(() => toSingleHtml(dir), /複数あり、どれを使うか決められません: a, b/)
+  })
+
+  it('コマンドでも、client/ に出た物を1枚にする（BUILD_DIR を入れた時）', () => {
+    const app = write('cf-command', { 'out/client/index.html': page('コマンドの画面'), 'out/client/assets/app.js': 'x' })
+    const script = fileURLToPath(new URL('../templates/screens/single-html.mjs', import.meta.url))
+    const outFile = join(work, 'cf-command-out', 'app.html')
+    const result = spawnSync(process.execPath, [script, app, outFile], { env: { ...process.env, BUILD_DIR: 'out' }, encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(outFile, 'utf8').includes('コマンドの画面'), true)
+  })
+})
+
 describe('コマンドとして動かす', () => {
   const app = write('command', { 'build/index.html': '<!doctype html><html><head></head><body>できた画面</body></html>' })
   const script = fileURLToPath(new URL('../templates/screens/single-html.mjs', import.meta.url))
