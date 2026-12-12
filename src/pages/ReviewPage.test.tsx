@@ -195,6 +195,16 @@ describe('数と、場の情報（決まり「数」「見た目」「場の URL
     expect(view(placeWith([], [version(1)], { password: null }))).toMatch(/data-part="place-password"[^>]*>--------</)
   })
 
+  it('場の URL の隣に「コピー」ボタンが出る（URL の後、合言葉の前）。合言葉の値は、ボタンに持たない', () => {
+    const shown = view(placeWith([], [version(1)], { password: 'ab12cd34' }))
+    const at = (part: string) => shown.indexOf(`data-part="${part}"`)
+    expect(at('place-url-copy')).toBeGreaterThan(at('place-url'))
+    expect(at('place-url-copy')).toBeLessThan(at('place-password'))
+    const button = /<button[^>]*data-part="place-url-copy"[^>]*>[^<]*<\/button>/.exec(shown)?.[0] ?? ''
+    expect(button).toContain('>コピー<')
+    expect(button).not.toContain('ab12cd34')
+  })
+
   it('帯で URL が省かれても読めるように、URL の全部を持つ。「変更の履歴」と「AI に渡す」は、まとめて置く', () => {
     const shown = view(placeWith([]))
     expect(shown).toMatch(/data-part="place-url" title="[^"]*\/review\/abc123"/)

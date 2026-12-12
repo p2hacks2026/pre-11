@@ -16,6 +16,7 @@ import { carryBounce, reducedMotion } from './motion.ts'
 import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
 import CardWithdraw, { WithdrawButton } from './CardWithdraw.tsx'
+import CopyUrl from './CopyUrl.tsx'
 import CardTools from './CardTools.tsx'
 import { ConsultButton, ConsultPanel, useConsult } from './CardConsult.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
@@ -773,6 +774,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
               <dt>場の URL</dt>
               {/* 帯に入りきらない時は、終わりを省いて出る。重ねると、全部が読める */}
               <dd data-part="place-url" title={`${origin}${placePath}`}>{`${origin}${placePath}`}</dd>
+              {/* 「コピー」は、場の URL だけを入れる（合言葉は入れない） */}
+              <CopyUrl url={`${origin}${placePath}`} />
             </div>
             <div>
               <dt>場の合言葉</dt>
