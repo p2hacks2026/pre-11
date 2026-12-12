@@ -22,10 +22,18 @@
 //      移れないままになるので、読み直しの繰り返しにならない（仕様書は「ボタンを押した後に、HTML が行き先を変えた時」）。
 //      / で始まる行き先は、このサイトの画面（index.html）が開くので、そこから知らせる。
 //      別のサイトへ移った時は知らせが来ないので、枠が読み直された時に、外から声をかけて（ping）、返事（pong）が無いことで分かる
+// 画面の移り（決まり「移った先の画面」の、ふつうの HTML の版）:
+//   6. URL の # の後ろが、/ で始まる形（#/cart）に変わった時（hashchange。リンクを押した時と、スクリプトが location.hash を変えた時）は、
+//      { screen: path } を外へ知らせる。path は # の後ろの ? と # から前（# が無い時と、/ で始まらない時（#top）は /）。
+//      形が isScreenPath に合わない path と、前と同じ path は、知らせない（# の後ろが / で始まらない物どうしの移りは、今までどおり、飛ぶだけ）。
+//      枠の名前に pre-11:screen:/cart がある時は、ページのスクリプトが動く前に（<head> の頭に足した短いスクリプトで）、# の後ろを /cart にして開く（知らせない）。
+//      Web のアプリの版（枠の中の差し替え frameShim が、同じ名前と知らせを自分で扱う）と、Kotlin の版（runtime が扱う）には、6 を足さない。
+//      見分けは、HTML の中に、その印の文字（pre-11:screen: と pre-11:kotlin）があるか（足す時に、HTML の中身を読んで決める）
 
 import { FRAME_HASH_NAME, FRAME_MESSAGE, FRAME_MOVE_PATH, FRAME_SCREEN_NAME } from '../../shared/frame.ts'
 import { isScreenPath } from '../../shared/github.ts'
 import { type Layout, MAX_PARTS, MAX_PART_TEXT, checkLayout } from '../../shared/layout.ts'
+import { KOTLIN_MESSAGE } from '../kotlin/check-start.ts'
 
 export { FRAME_MESSAGE, FRAME_MOVE_PATH }
 
@@ -57,7 +65,18 @@ export const FRAME_MOVE_BASE_PATH = `${FRAME_MOVE_PATH}${'_/'.repeat(8)}`
 
 // 別のファイルへ移ろうとしたのを拾う（決まり「リンクで移る」）。枠の中の場所は blob: なので、このサイトの場所は、その中から読む。
 // HTML が自分の <base> を持つ時は、足さない（その HTML の、ほかのファイルの読み方を変えないため）
-const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}function own(h){return location.href.split('#')[0]+h}let armed=false;function arm(){if(armed)return;armed=true;send({touched:true});try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}}['pointerdown','keydown','click'].forEach(function(t){addEventListener(t,arm,true)});function jump(h){const old=location.href;try{history.replaceState(history.state,'',own(h))}catch(x){}let id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}const t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0);if(location.href!==old){dispatchEvent(new PopStateEvent('popstate',{state:history.state}));dispatchEvent(new HashChangeEvent('hashchange',{oldURL:old,newURL:location.href}))}}try{['pushState','replaceState'].forEach(function(n){const f=history[n];history[n]=function(s,t,u){if(typeof u==='string'&&u.charAt(0)==='#')u=own(u);return f.call(history,s,t,u)}})}catch(x){}try{const n=String(window.name),i=n.indexOf('${FRAME_HASH_NAME}');if(i===0||(i>0&&n.charAt(i-1)==='\\n'))jump(n.slice(i+${FRAME_HASH_NAME.length}))}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(a){const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw))jump(raw.trim());else mv(raw,raw);return}const s=e.target.closest('button,input[type=submit],input[type=image]'),f=s&&s.form;if(!f||(s.tagName==='BUTTON'&&s.type!=='submit'))return;const raw=String(s.getAttribute('formaction')||f.getAttribute('action')||'');if(!raw.trim()||/^\\s*(javascript:|#)/i.test(raw)||/^dialog$/i.test(s.getAttribute('formmethod')||f.getAttribute('method')||''))return;if(!f.noValidate&&!s.formNoValidate&&f.checkValidity&&!f.checkValidity())return;e.preventDefault();mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
+const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}function own(h){return location.href.split('#')[0]+h}let armed=false;function arm(){if(armed)return;armed=true;send({touched:true});try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}}['pointerdown','keydown','click'].forEach(function(t){addEventListener(t,arm,true)});function jump(h){const old=location.href;try{history.replaceState(history.state,'',own(h))}catch(x){}let id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}const t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0);if(location.href!==old){dispatchEvent(new PopStateEvent('popstate',{state:history.state}));dispatchEvent(new HashChangeEvent('hashchange',{oldURL:old,newURL:location.href}))}}try{['pushState','replaceState'].forEach(function(n){const f=history[n];history[n]=function(s,t,u){if(typeof u==='string'&&u.charAt(0)==='#')u=own(u);const r=f.call(history,s,t,u);sc();return r}})}catch(x){}try{const n=String(window.name),i=n.indexOf('${FRAME_HASH_NAME}');if(i===0||(i>0&&n.charAt(i-1)==='\\n'))jump(n.slice(i+${FRAME_HASH_NAME.length}))}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(a){const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw))jump(raw.trim());else mv(raw,raw);return}const s=e.target.closest('button,input[type=submit],input[type=image]'),f=s&&s.form;if(!f||(s.tagName==='BUTTON'&&s.type!=='submit'))return;const raw=String(s.getAttribute('formaction')||f.getAttribute('action')||'');if(!raw.trim()||/^\\s*(javascript:|#)/i.test(raw)||/^dialog$/i.test(s.getAttribute('formmethod')||f.getAttribute('method')||''))return;if(!f.noValidate&&!s.formNoValidate&&f.checkValidity&&!f.checkValidity())return;e.preventDefault();mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
+
+// 画面の移り（決まり「移った先の画面」の、ふつうの HTML の版）。okp は、shared/github.ts の isScreenPath と同じ確かめ
+// （さらに、%20 のように、元に戻すと空白や制御文字になる物も通さない。# の後ろに空白を書くと、ブラウザが %20 に直すため）。
+// 足すスクリプトは文字なので、同じ確かめを中に書く。sp は、外が今見ていると思っている画面の path（枠の名前の path。無い時は /）
+const okp = `function okp(p){if(p.length>512||p.charAt(0)!=='/'||p.charAt(1)==='/'||/[\\x00-\\x20\\x7f?#\\\\]/.test(p))return false;let d=p;try{d=decodeURIComponent(p)}catch(x){}if(/[\\x00-\\x20\\x7f]/.test(d))return false;try{return new URL(p,'http://app.invalid').pathname===p}catch(x){return false}}`
+const screenName = `/(?:^|\\n)${FRAME_SCREEN_NAME}(\\/[^\\n]*)/`
+/** <head> の頭に足す短いスクリプト。ページのスクリプトが動く前に、# の後ろを、枠の名前の path にする（HTML の見た目も動きも変えない） */
+const earlyScript = `<script>(function(){${okp}try{const m=${screenName}.exec(String(window.name));if(m&&okp(m[1])&&location.hash!=='#'+m[1])history.replaceState(history.state,'',location.href.split('#')[0]+'#'+m[1])}catch(x){}})()</script>`
+const route = `let sp='/';${okp}function sc(){let p='/';try{const h=location.hash;if(h.charAt(1)==='/')p=h.slice(1).split(/[?#]/)[0]}catch(x){return}if(p===sp||!okp(p))return;sp=p;send({screen:p})}try{const m=${screenName}.exec(String(window.name));if(m&&okp(m[1])){sp=m[1];if(location.hash!=='#'+m[1])history.replaceState(history.state,'',location.href.split('#')[0]+'#'+m[1])}}catch(x){}addEventListener('hashchange',sc);`
+// Web のアプリの版と Kotlin の版には、足さない（そちらが、自分で知らせる）
+const noRoute = `function sc(){}`
 
 // 画面いっぱいの入れ物が送られる HTML でも、電球が付いてくるようにする（決まり「電球と画面の位置」）。
 // 追いかける入れ物は、縦に送れて、見えていて、画面の全面（高さは全部、幅は 90% 以上）を覆う物だけ。
@@ -72,10 +91,43 @@ const follow = `let box=null,last=0,timer=0;function shown(e){return !e.checkVis
 const press = `let down=null,said=false;function far(e){const s=down.mouse?${PRESS_SLOP}:${PRESS_SLOP_TOUCH};return Math.abs(e.clientX-down.x)>s||Math.abs(e.clientY-down.y)>s}function pressed(){if(said)return;said=true;send({pressed:true})}addEventListener('pointerdown',function(e){if(!e.isTrusted)return;const t=e.target,bar=t&&t.nodeType===1&&t!==document.documentElement&&t!==document.body&&t.clientWidth&&(e.offsetX>=t.clientWidth||e.offsetY>=t.clientHeight);down=e.isPrimary===false||e.button||bar?null:{id:e.pointerId,x:e.clientX,y:e.clientY,mouse:e.pointerType==='mouse'}},true);addEventListener('pointermove',function(e){if(down&&e.pointerId===down.id&&far(e))down=null},true);addEventListener('pointercancel',function(e){if(down&&e.pointerId===down.id)down=null},true);addEventListener('pointerup',function(e){if(!e.isTrusted||!down||e.pointerId!==down.id)return;const still=!far(e);down=null;if(still)pressed()},true);addEventListener('input',function(e){if(e.isTrusted)pressed()},true);addEventListener('click',function(e){if(e.isTrusted&&e.detail===0)pressed()},true);`
 
 // 中身は英数字と記号だけなので、どの文字コードの HTML に足しても崩れない
-const frameScriptWith = (withSurvey: boolean) =>
-  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${move}${press}${follow}${survey}addEventListener('message',function(e){const m=e.data;if(e.source!==parent||!m||m.kind!==k)return;if(m.measure===true&&laid()){try{send({measured:true,height:size(),scroll:at(),parts:survey()})}catch(x){}}if(typeof m.scrollTo==='number'){scrollTo(0,m.scrollTo);const i=inner();if(i)i.scrollTop=m.scrollTo-scrollY;tell()}if(m.ping===true)send({pong:true})});addEventListener('scroll',function(e){const t=e&&e.target;if(t&&t.nodeType===1&&t!==box){if(!wide(t))return;box=t;watch()}tell()},{capture:true,passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}try{dispatchEvent(new Event('${BEFORE_MEASURE}'))}catch(e){}box=find();if(box)watch();last=at();const m={height:size(),scroll:last};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
-const frameScript = frameScriptWith(false)
-const surveyFrameScript = frameScriptWith(true)
+const frameScriptWith = (withSurvey: boolean, screens: boolean) =>
+  `<style>html{scrollbar-width:none}html::-webkit-scrollbar{display:none}</style><script>(function(){const k='${FRAME_MESSAGE}';function send(m){m.kind=k;parent.postMessage(m,'*')}${screens ? route : noRoute}${move}${press}${follow}${survey}addEventListener('message',function(e){const m=e.data;if(e.source!==parent||!m||m.kind!==k)return;if(m.measure===true&&laid()){try{send({measured:true,height:size(),scroll:at(),parts:survey()})}catch(x){}}if(typeof m.scrollTo==='number'){scrollTo(0,m.scrollTo);const i=inner();if(i)i.scrollTop=m.scrollTo-scrollY;tell()}if(m.ping===true)send({pong:true})});addEventListener('scroll',function(e){const t=e&&e.target;if(t&&t.nodeType===1&&t!==box){if(!wide(t))return;box=t;watch()}tell()},{capture:true,passive:true});function laid(){return innerWidth>0&&document.documentElement.getBoundingClientRect().width>0}function ready(n){if(!laid()&&n<40){setTimeout(function(){ready(n+1)},50);return}try{dispatchEvent(new Event('${BEFORE_MEASURE}'))}catch(e){}box=find();if(box)watch();last=at();const m={height:size(),scroll:last};${withSurvey ? 'if(laid()){try{m.parts=survey()}catch(x){}}' : ''}send(m)}if(document.readyState==='complete')ready(0);else addEventListener('load',function(){ready(0)})})()</script>`
+const frameScripts = { plain: frameScriptWith(false, true), survey: frameScriptWith(true, true), app: frameScriptWith(false, false), appSurvey: frameScriptWith(true, false) }
+
+/** 画面の移りを、自分で扱う HTML か（Web のアプリの版の frameShim と、Kotlin の版の runtime が持つ印の文字が、HTML の中にある）。text は、HTML を latin1 で文字にした物 */
+function handlesScreens(text: string): boolean {
+  return text.includes(FRAME_SCREEN_NAME) || text.includes(KOTLIN_MESSAGE)
+}
+
+/** <head> を探す、頭からの長さ（それより後ろにある <head は、タグと見ない） */
+const HEAD_SEARCH = 65536
+
+/** 文字コードの書き込み（<meta ... charset ...>）。ブラウザは、頭の 1024 バイトの中だけを探すので、これより前には、足さない */
+const META_CHARSET = /<meta\b[^>]*charset[^>]*>/i
+
+/** 最初の、tag を開く印（コメントの中は飛ばす）の、終わりの位置。無い時は -1 */
+function openEnd(text: string, tag: 'head' | 'html'): number {
+  for (const found of text.matchAll(new RegExp(`<!--[\\s\\S]*?-->|<${tag}(?=[\\s>/])`, 'gi'))) {
+    if (found[0].startsWith('<!--')) continue
+    const close = text.indexOf('>', found.index)
+    return close < 0 ? -1 : close + 1
+  }
+  return -1
+}
+
+/**
+ * 頭に足す位置（<head>。無い時は <html>）。見つからない時は -1（その時は、頭に足さず、終わりに足す物だけで開く）。
+ * 文字コードの書き込みが、頭の 1024 バイトの中にある時は、その後ろ（足した分で、書き込みが 1024 バイトの外へ出て、文字化けしないように）
+ */
+function headEnd(text: string): number {
+  const head = text.slice(0, HEAD_SEARCH)
+  let at = openEnd(head, 'head')
+  if (at < 0) at = openEnd(head, 'html')
+  if (at < 0) return -1
+  const meta = META_CHARSET.exec(text.slice(0, 1024))
+  return meta ? Math.max(at, meta.index + meta[0].length) : at
+}
 
 /**
  * 出す HTML の中身。HTML の終わりに、上のスクリプトを足す（写さずに、つなげて出す）。
@@ -84,7 +136,12 @@ const surveyFrameScript = frameScriptWith(true)
  */
 export function htmlParts(bytes: Uint8Array<ArrayBuffer>, withSurvey = false): BlobPart[] {
   if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return [bytes]
-  return [bytes, withSurvey ? surveyFrameScript : frameScript]
+  const text = new TextDecoder('latin1').decode(bytes)
+  if (handlesScreens(text)) return [bytes, withSurvey ? frameScripts.appSurvey : frameScripts.app]
+  const script = withSurvey ? frameScripts.survey : frameScripts.plain
+  const at = headEnd(text)
+  // 枠の名前の path の画面から開く（ページのスクリプトが動く前に、# の後ろを直す）ため、<head> の頭にも足す。写さずに、つなげて出す
+  return at < 0 ? [bytes, script] : [bytes.subarray(0, at), earlyScript, bytes.subarray(at), script]
 }
 
 /** 枠から届いた知らせ。height は、開き終えた時だけ付く。scroll は、送った位置（CSS の px） */
