@@ -5,6 +5,7 @@ import { type GithubSource, isKotlinSource, sourceName } from '../../shared/gith
 import { BuildError, buildWebApps } from '../api/builds.ts'
 import { githubKotlinToVersionFile } from '../kotlin/from-github.ts'
 import { KotlinError, isKotlinFileName, kotlinToVersionFile } from '../kotlin/to-version.ts'
+import { ProcessingError, isProcessingFileName, processingToVersionFile, zipIsProcessing } from '../processing/to-version.ts'
 import { GITHUB_LOGIN_URL, GithubError, fetchGithubFile } from '../api/github.ts'
 import { CreatePlaceError, type Place, type Version, addVersion, screenOfAfter, screenOfVersion } from '../api/places.ts'
 import { readName } from '../name.ts'
@@ -109,10 +110,14 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     // 同じファイルを、もう一度選んでも、届くように
     event.target.value = ''
     if (!file) return
-    if (isKotlinFileName(file.name)) void chooseKotlin(file)
+    if (isKotlinFileName(file.name) || isProcessingFileName(file.name)) void chooseKotlin(file)
     else choose(file, null)
   }
-  /** zip と .kt は、HTML 1つにまとめてから、修正後の画面にする。出る幅は、スマホの幅（決まり「Kotlin の取り込み」） */
+  /**
+   * zip と .kt と .pde は、HTML 1つにまとめてから、修正後の画面にする。
+   * Kotlin の出る幅は、スマホの幅（決まり「Kotlin の取り込み」）。Processing は、HTML の版と同じに、前の版の幅を引き継ぐ。
+   * zip は、中に .kt が無く .pde がある時は Processing、ほかは Kotlin（決まり「Processing の取り込み」）
+   */
   async function chooseKotlin(file: File) {
     if (busyNow.current) return
     busyNow.current = true
@@ -122,10 +127,11 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
     const controller = new AbortController()
     converting.current = controller
     try {
-      const html = await kotlinToVersionFile(file, { signal: controller.signal })
-      if (open.current) choose(html, null, 'phone')
+      const processing = isProcessingFileName(file.name) || (await zipIsProcessing(file))
+      const html = processing ? await processingToVersionFile(file, { signal: controller.signal }) : await kotlinToVersionFile(file, { signal: controller.signal })
+      if (open.current) choose(html, null, processing ? undefined : 'phone')
     } catch (error) {
-      if (open.current) setMessage(error instanceof KotlinError ? error.message : solveMessages.failed)
+      if (open.current) setMessage(error instanceof KotlinError || error instanceof ProcessingError ? error.message : solveMessages.failed)
     } finally {
       busyNow.current = false
       setBusy(false)
@@ -242,7 +248,7 @@ export default function SolveFlow({ place, pressed, bulbs, onCancel, onSolved }:
           </SolveSelect>
         ) : (
           <>
-            <input ref={input} type="file" accept="image/png,image/jpeg,text/html,.html,.htm,.zip,.kt,application/zip,application/x-zip-compressed" hidden onChange={chosenFile} data-part="solve-input" />
+            <input ref={input} type="file" accept="image/png,image/jpeg,text/html,.html,.htm,.zip,.kt,.pde,application/zip,application/x-zip-compressed" hidden onChange={chosenFile} data-part="solve-input" />
             <button type="button" className={styles.main} data-part="solve-file" onClick={() => input.current?.click()} disabled={busy}>
               ファイルから選ぶ
             </button>

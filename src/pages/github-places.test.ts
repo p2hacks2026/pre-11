@@ -86,7 +86,7 @@ describe('いくつも選んで、場を作る', () => {
     expect(await message('pages/big.html')).toBe('big.html: ファイルが大きすぎます')
     expect(await message('huge.html')).toBe('huge.html: ファイルが大きすぎます')
     expect(await message('gone.html')).toBe('gone.html: ファイルが見つかりません')
-    expect(await message('fake.png')).toBe('fake.png: 画像か HTML か Kotlin を選んでください')
+    expect(await message('fake.png')).toBe('fake.png: 画像か HTML か Kotlin か Processing を選んでください')
     expect(await message('empty.html')).toBe('empty.html: 場を作れませんでした')
     expect(created).toEqual([])
   })

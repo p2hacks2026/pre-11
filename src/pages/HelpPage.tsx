@@ -24,6 +24,7 @@ const sections: Section[] = [
     items: [
       { button: '画像を選ぶ・HTML を選ぶ', text: '端末のファイルから、見てほしい画面を選んでね。' },
       { button: 'Kotlin を選ぶ', text: 'Jetpack Compose で作った画面を、zip（Android Studio のプロジェクトをそのまま zip にした物）か、.kt のファイル 1 つで選べるよ。' },
+      { button: 'Processing を選ぶ', text: 'Processing で作ったスケッチを、.pde のファイル 1 つか、スケッチのフォルダを zip にした物で選べるよ。動かすのは Processing.js なので、本物の Processing と違う所があるよ（3D や音は動かないよ）。' },
       { button: 'GitHub から取り込む', text: 'GitHub のリポジトリの中の、画像、HTML、Kotlin（.kt のファイルか、プロジェクトのフォルダ）、Web のアプリ（React など。公開のリポジトリだけ。組み立てに 1〜3 分かかるよ）を選べるよ。GitHub から選ぶ画面で URL を貼って「開く」を押すと、公開のリポジトリなら、ログインしなくても、ブランチとファイルを選んで取り込めるよ。' },
       { button: '場を作る', text: '選んだ画面を1つ目の版にして、レビューの場を作るよ。Discord の知らせ先を入れておくと、チームに知らせが出るよ。' },
     ],
