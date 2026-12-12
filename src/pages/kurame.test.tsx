@@ -35,7 +35,29 @@ describe('顔と吹き出し', () => {
     expect(html).toContain('aria-label="くらめちゃん"')
     expect(html).toMatch(/<img[^>]*guide-peek-480[^>]*alt=""|<img[^>]*alt=""[^>]*guide-peek-480/)
     expect(html).not.toContain('guide-face')
-    expect(html).toContain('data-thinking="false"')
+    expect(html).not.toContain('guide-full')
+  })
+
+  it('提案の配置中は、顔と立ち絵と吹き出しが置き場所を覆わない', () => {
+    const html = renderToString(<Kurame placeId="abc123" placing />)
+    expect(html).toMatch(/<button[^>]*data-part="kurame"[^>]*hidden/)
+    expect(html).not.toContain('guide-full')
+    expect(html).not.toContain('kurame-bubble')
+  })
+
+  it('開いてから答えが出るまでと、失敗した時も立ち絵を出して閉じられる', () => {
+    const states: Talk[] = [
+      { kind: 'idle' },
+      { kind: 'thinking' },
+      { kind: 'done', suggestions: [{ title: '題', body: '文', basis: '考え方', noticeNumber: null }] },
+      { kind: 'error', message: suggestMessages.failed },
+    ]
+    for (const talk of states) {
+      const html = bubble(talk)
+      expect(html).toMatch(/<img[^>]*guide-full/)
+      expect(html).toContain('data-part="kurame-close"')
+      if (talk.kind === 'error') expect(html).toContain(suggestMessages.failed)
+    }
   })
 
   it('無い場には出ない', () => {
@@ -51,10 +73,8 @@ describe('顔と吹き出し', () => {
 
   it('考えている間は、その文が出て、もう一度は押せない', () => {
     const html = bubble({ kind: 'thinking' })
-    // 文は変えない（後ろの点は、3 つの点が順に弾む形で出し、読み上げには「…」が残る）
-    const sentence = html.match(/data-part="kurame-thinking">(.*?)<\/p>/)?.[1].replace(/<[^>]*>/g, '')
-    expect(sentence).toBe('くらめちゃんが考えています...…')
-    expect(html.match(/<span class="[^"]*dots[^"]*"[^>]*>(<span>\.<\/span>){3}<\/span>/)).not.toBeNull()
+    expect(html).toContain('data-part="kurame-thinking">考え中…</p>')
+    expect(html).toContain('aria-live="polite"')
     expect(html).toContain('data-thinking="true"')
     expect(html).toMatch(/data-part="kurame-ask"[^>]*aria-disabled="true"/)
   })

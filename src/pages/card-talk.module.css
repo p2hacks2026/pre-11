@@ -80,12 +80,14 @@
 
 .form {
   display: flex;
+  flex-wrap: wrap;
+  scroll-margin-block: 12px;
   align-items: flex-end;
   gap: 8px;
 }
 
 .form textarea {
-  flex: 1;
+  flex: 1 0 120px;
   min-width: 0;
   padding: 8px 8px;
   border: 2px solid var(--ink);
@@ -97,6 +99,7 @@
 }
 
 .send {
+  margin-left: auto;
   padding: 8px 16px;
   border: 0;
   border-radius: var(--round-pill);
@@ -109,6 +112,13 @@
 .send:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+@media not ((min-width: 900px) and (orientation: landscape)) {
+  .form,
+  .replies li {
+    scroll-margin-bottom: 120px;
+  }
 }
 
 /* 返信の欄の「閉じる」。「送信」より目立たない、枠だけのボタン */

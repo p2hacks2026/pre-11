@@ -24,14 +24,14 @@ const notice: Notice = {
 }
 
 describe('「たしかに」', () => {
-  it('置いた人も、1回は送れる。2回目は、送らず、文も出さない（ボタンが明かりの色のまま）', () => {
-    expect(beforeBang({ notice, name: '置いた人', sending: false })).toEqual({ do: 'send', name: '置いた人' })
+  it('置いた人も押せる。押した名前でだけ、2回目は取り消しを送る', () => {
+    expect(beforeBang({ notice, name: '置いた人', sending: false })).toEqual({ do: 'send', name: '置いた人', remove: false })
     const pressed = { ...notice, bangs: 2, bangNames: ['置いた人'] }
     expect(hasBanged(pressed, '置いた人')).toBe(true)
     expect(hasBanged(pressed, '別の人')).toBe(false)
     expect(hasBanged(pressed, null)).toBe(false)
-    expect(beforeBang({ notice: pressed, name: '置いた人', sending: false })).toEqual({ do: 'none' })
-    expect('bangAgain' in talkMessages).toBe(false)
+    expect(beforeBang({ notice: pressed, name: '置いた人', sending: false })).toEqual({ do: 'send', name: '置いた人', remove: true })
+    expect(beforeBang({ notice: pressed, name: '別の人', sending: false })).toEqual({ do: 'send', name: '別の人', remove: false })
   })
 
   it('名前が無い端末は、名前を入れる画面へ。送っている途中は、何もしない', () => {
@@ -76,15 +76,24 @@ describe('読み直した気づきに、この画面で足した分を重ねる'
   const mine = { ...notice, bangs: 2, bangNames: ['私'], answers: [reply(1, '私の返信')] }
 
   it('古い読み直しでも、足した分は減らない。ほかの人が足した分も出る', () => {
-    const updates = remember(new Map(), mine)
-    expect(mergeTalk([notice], updates)[0]).toMatchObject({ bangs: 2, bangNames: ['私'], answers: [{ number: 1 }] })
+    const updates = remember(new Map(), mine, 10)
+    expect(mergeTalk([notice], updates, 9)[0]).toMatchObject({ bangs: 2, bangNames: ['私'], answers: [{ number: 1 }] })
     const newer = { ...notice, bangs: 3, bangNames: ['私', 'ほかの人'], answers: [reply(1, '私の返信'), reply(2, 'ほかの返信')] }
-    expect(mergeTalk([newer], updates)[0]).toMatchObject({ bangs: 3, answers: [{ number: 1 }, { number: 2 }] })
+    expect(mergeTalk([newer], updates, 11)[0]).toMatchObject({ bangs: 3, answers: [{ number: 1 }, { number: 2 }] })
+  })
+
+  it('取り消しの後に古い返信や読み直しが届いても復活せず、次の読み直しは他の人の取り消しも反映する', () => {
+    const both = { ...mine, bangs: 3, bangNames: ['私', 'ほかの人'], lit: true }
+    const removed = { ...both, bangs: 2, bangNames: ['ほかの人'] }
+    const updates = remember(remember(remember(new Map(), both, 10), removed, 20), both)
+    expect(mergeTalk([both], updates, 15)[0]).toEqual(removed)
+    expect(mergeTalk([notice], updates, 21)[0]).toMatchObject({ bangs: 1, bangNames: [], lit: false, answers: [{ number: 1 }] })
+    expect(mergeTalk([both], remember(updates, notice, 30), 25)[0]).toMatchObject({ bangs: 1, bangNames: [], lit: false })
   })
 
   it('返事が追い越して届いても、減らない。解決など、ほかの事は、読んだ物のまま', () => {
-    const updates = remember(remember(new Map(), mine), { ...notice, fixed: false })
-    expect(mergeTalk([{ ...notice, fixed: true }], updates)[0]).toMatchObject({ fixed: true, bangs: 2, answers: [{ number: 1 }] })
+    const updates = remember(remember(new Map(), mine, 10), { ...notice, fixed: false })
+    expect(mergeTalk([{ ...notice, fixed: true }], updates, null)[0]).toMatchObject({ fixed: true, bangs: 2, answers: [{ number: 1 }] })
   })
 })
 
@@ -145,7 +154,7 @@ describe('カードの見え方', () => {
     expect(html).toMatch(/<button type="button"[^>]*data-part="card-open" aria-expanded="false"[^>]*>ほか 1 件の返信を表示</)
   })
 
-  it('返信が1つで絵も無い気づきのカードには、「ひろげる」物が出ない（画面全体でも）', () => {
+  it('返信が1つで絵が無くても全文を開ける', () => {
     const one: Place = { ...place, notices: [{ ...notice, answers: [reply(1, '1つだけ')] }] }
     const page = renderToString(
       <StaticRouter location="/review/abc123">
@@ -153,7 +162,8 @@ describe('カードの見え方', () => {
       </StaticRouter>,
     )
     expect(page).toContain('data-part="card-latest-reply"')
-    expect(page).not.toContain('data-part="card-open"')
+    expect(page).toContain('data-part="card-open"')
+    expect(page).toContain('返信を表示')
   })
 
   it('「取り下げる」は、下の段の終わり（「解決」の後ろ）に出る。確かめは、押すまで出ない', () => {
@@ -172,7 +182,7 @@ describe('カードの見え方', () => {
 
 describe('返信をひらく（決まり「返信をひらく」）', () => {
   const sketch: Notice['lines'] = [{ color: '#212121', width: 3, points: [[10, 10], [60, 60]] }]
-  const on = (expanded: boolean) => ({ isExpanded: () => expanded, toggleExpanded: () => {} }) as unknown as CardTalk
+  const on = (expanded: boolean) => ({ updates: new Map(), isExpanded: () => expanded, toggleExpanded: () => {} }) as unknown as CardTalk
   const body = (n: Notice, expanded: boolean) => renderToString(<CardTalkBody notice={n} talk={on(expanded)} />).replaceAll('<!-- -->', '')
   const withReplies = (count: number, extra: Partial<Notice> = {}): Notice => ({ ...notice, answers: Array.from({ length: count }, (_, i) => reply(i + 1, `返信${i + 1}`)), ...extra })
 
@@ -187,12 +197,14 @@ describe('返信をひらく（決まり「返信をひらく」）', () => {
     expect(openLabel(withReplies(1, { sketch }), false)).toBe('ミニメモの絵を表示')
   })
 
-  it('どちらでもない時は、出ない。ひろげた印が残っていても、ひろげない', () => {
+  it('1件でも名前と改行を含む全文を読める。返信も絵も無い時だけボタンを隠す', () => {
+    const one = { ...notice, answers: [reply(1, '1行目\n2行目')] }
+    expect(openLabel(one, false)).toBe('返信を表示')
+    expect(openLabel(one, true)).toBe('たたむ')
+    expect(body(one, true)).toContain('人1')
+    expect(body(one, true)).toContain('1行目\n2行目')
     expect(openLabel(withReplies(0), false)).toBeNull()
-    expect(openLabel(withReplies(1), false)).toBeNull()
-    expect(openLabel(withReplies(1, { sketch: [] }), true)).toBeNull()
-    expect(body(withReplies(1), false)).not.toContain('data-part="card-open"')
-    expect(body(withReplies(1), true)).not.toContain('data-part="card-expanded"')
+    expect(body(withReplies(0), true)).toBe('')
     expect(body(withReplies(0), false)).toBe('')
   })
 

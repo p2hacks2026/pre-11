@@ -2,11 +2,18 @@
 // 置く・「たしかに」・返信・取り組む・ミニメモは、ここで覚える（開き直すと、最初に戻る）。返事の形は、worker/ の受け口に合わせる。
 // まだ動かせない受け口（場を作る・解決・GitHub の取り込み）は、unavailable を呼んで、失敗の返事を返す。
 import { MAX_NOTICE_BYTES, MEMO_MAX_BYTES, MEMO_MAX_LINES, checkAnswer, checkMemo, checkNotice } from '../../shared/notices.ts'
+import { nameMaxLength } from '../../src/name.ts'
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 const refuse = (status, error) => json({ error }, status)
 
-const nameOf = (headers) => decodeURIComponent(headers.get('X-Name') ?? '')
+const nameOf = (headers) => {
+  try {
+    return decodeURIComponent(headers.get('X-Name') ?? '').trim()
+  } catch {
+    return ''
+  }
+}
 const bodyOf = (body) => {
   try {
     return JSON.parse(String(body ?? ''))
@@ -60,9 +67,13 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
   }
 
   /** 気づき1つへの操作（「たしかに」・返信・ミニメモ・取り組む）。解決した気づきは、変えられない */
-  function change(notice, action, headers, body) {
-    if (notice.fixed) return refuse(409, 'solved')
+  function change(notice, action, headers, body, method) {
     const by = nameOf(headers)
+    if (action === 'bangs' || action === 'answers') {
+      if (!by) return refuse(400, 'no_name')
+      if ([...by].length > nameMaxLength) return refuse(400, 'name_too_long')
+    }
+    if (notice.fixed) return refuse(409, 'solved')
     // 取り下げ（決まり「取り下げる」）。場から外す。番号は、使い回さない（次の番号は、取り下げた物も数えて決める）
     if (action === 'withdraw') {
       place.notices.splice(place.notices.indexOf(notice), 1)
@@ -71,12 +82,14 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
       return json({ number: notice.number })
     }
     if (action === 'bangs') {
-      const again = notice.bangNames.includes(by)
+      const remove = method === 'DELETE'
+      const names = notice.bangNames ?? []
+      const again = remove ? !names.includes(by) : names.includes(by)
       if (!again) {
-        notice.bangNames = [...notice.bangNames, by]
-        notice.bangs += 1
+        notice.bangNames = remove ? names.filter((name) => name !== by) : [...names, by]
+        notice.bangs = 1 + notice.bangNames.length
         notice.lit = notice.bangs >= 2
-        record('bang_added', by, notice.number)
+        record(remove ? 'bang_removed' : 'bang_added', by, notice.number)
       }
       return json({ ...notice, again })
     }
@@ -136,11 +149,13 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
     if (method === 'POST' && new RegExp(`^${base}/notices/\\d+/consult$`).test(path)) return refuse(503, 'suggest_not_configured')
     if (method === 'GET' && path.startsWith('/api/places/')) return refuse(404, 'not_found')
     if (method === 'POST' && path === `${base}/notices`) return placeNotice(headers, init.body)
-    const action = new RegExp(`^${base}/notices/(\\d+)/(bangs|answers|memo|work|withdraw)$`).exec(path)
-    if (action && method === (action[2] === 'work' ? 'PUT' : 'POST')) {
+    const action = new RegExp(`^${base}/notices/([1-9][0-9]{0,8})/(bangs|answers|memo|work|withdraw)$`).exec(path)
+    if (action) {
+      const remove = action[2] === 'bangs' && method === 'DELETE'
+      if (!remove && method !== (action[2] === 'work' ? 'PUT' : 'POST')) return refuse(404, 'not_found')
       const notice = place.notices.find((one) => one.number === Number(action[1]))
       // 返事を受けた側が中身を書き換えても、覚えている物が変わらないように、json() で写して返している
-      return notice ? change(notice, action[2], headers, init.body) : refuse(404, 'not_found')
+      return notice ? change(notice, action[2], headers, init.body, method) : refuse(404, 'not_found')
     }
     unavailable()
     return refuse(501, 'failed')

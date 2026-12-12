@@ -2,6 +2,9 @@ import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { HistoryRow } from '../../shared/history.ts'
+import { stay } from '../../shared/follow.ts'
+import type { Notice, Place, Version } from '../api/places.ts'
+import { bulbLine } from './review-bulbs.ts'
 import App from '../App.tsx'
 import { HistoryView } from './HistoryPage.tsx'
 
@@ -40,8 +43,11 @@ describe('画面「変更の履歴」', () => {
   })
 
   it('前の状態に戻すボタンと、行を消すボタンは、出ない', () => {
-    // 押せる物は、「閉じる」の1つだけ
-    expect(html).not.toMatch(/<button\b/)
+    // 閲覧用の切り替えだけ。履歴を変更する操作はない。
+    expect(html.match(/<button\b/g)).toHaveLength(2)
+    expect(html).toContain('aria-pressed="true">解決済み')
+    expect(html).toContain('aria-pressed="false">通常の履歴')
+    expect(html).toMatch(/<section hidden="" aria-label="通常の履歴">/)
     expect(html.match(/<a\b/g) ?? []).toHaveLength(1)
     for (const text of ['戻す', '消す', '削除']) {
       expect(html, text).not.toContain(text)
@@ -79,5 +85,73 @@ describe('変更の履歴に、本物の行が出る（決まり「変更の履�
   it('読んでいる間は、行を出さない。行が無い場は、空の一覧', () => {
     expect(view(null, true).split('data-part="row"').length - 1).toBe(0)
     expect(view([]).split('data-part="row"').length - 1).toBe(0)
+  })
+})
+
+describe('解決済みの気づきと画面を見比べる', () => {
+  const created = { createdAt: '2026-12-10T03:00:00.000Z', createdBy: '作る人' }
+  const version = (number: number): Version => ({
+    ...created, number, kind: 'image', fileName: `${number}.png`, fileUrl: `/files/${number}.png`,
+  })
+  const notice = (number: number, solvedVersion: number | null): Notice => ({
+    ...created, number, versionNumber: 1, word: `一言${number}`, lines: [bulbLine([20, 30])],
+    fixed: solvedVersion !== null, solvedVersion, solvedBy: solvedVersion ? '担当' : null,
+    lit: !solvedVersion, bangs: solvedVersion ? 1 : 2, answers: [],
+  })
+  const place: Place = {
+    ...created, id: 'a#b', versions: [version(1), version(2), version(3)],
+    notices: [
+      { ...notice(1, 3), appearances: [{ versionNumber: 1, move: stay }, { versionNumber: 2, move: { ...stay, tx: 5, ty: 10 } }] },
+      notice(2, null), notice(3, 3), notice(4, 2),
+    ],
+  }
+  const rows: HistoryRow[] = [1, 3, 4].map((noticeNumber, index) => ({
+    ...created, id: 10 - index, kind: 'solved', versionNumber: null, noticeNumber,
+  }))
+  const view = (data: Place, events: HistoryRow[] | null = rows) =>
+    renderToString(
+      <StaticRouter location="/review/a%23b/history">
+        <HistoryView placeId={data.id} place={data} rows={events} loading={false} />
+      </StaticRouter>,
+    )
+  const solved = view(place)
+
+  it('最初は修正後（最新）。解決直前に移動した電球は、その位置に灯る', () => {
+    expect(solved).toContain('aria-pressed="false">修正前（最古）')
+    expect(solved).toContain('aria-pressed="true">修正後（最新）')
+    expect(solved).toContain('src="/files/3.png"')
+    expect(solved).not.toContain('/files/1.png')
+    expect(solved).not.toContain('/files/2.png')
+    expect(solved).toContain('left:25%;top:40%')
+    expect(solved.match(/data-part="history-bulb"/g)).toHaveLength(3)
+    expect(solved.match(/data-lit="true"/g)).toHaveLength(3)
+  })
+
+  it('解決が新しい順で、同じ版の中も履歴順。電球とカードから詳細を開ける', () => {
+    expect([...solved.matchAll(/一言(\d+)/g)].map((match) => match[1])).toEqual(['1', '3', '4'])
+    expect(solved).toContain('担当さんが解決')
+    expect(solved.match(/data-part="history-card"/g)).toHaveLength(3)
+    for (const number of [1, 3, 4]) {
+      expect(solved.split(`href="/review/a%23b/detail/${number}"`)).toHaveLength(3)
+    }
+    expect(solved).not.toContain('/detail/2')
+  })
+
+  it('解決なしでは「たしかに」が付いた未解決も出さず、案内と画面を残す', () => {
+    const empty = view({ ...place, versions: [version(1)], notices: [notice(2, null)] }, [])
+    expect(empty).toContain('解決した気づきはまだありません')
+    expect(empty).toContain('src="/files/1.png"')
+    expect(empty).not.toContain('history-bulb')
+    expect(empty).not.toContain('history-card')
+    expect(empty).not.toContain('一言2')
+  })
+
+  it('通常の履歴が読めなくても解決版の新しい順。HTML は移った先の画面を開く', () => {
+    const latest: Version = { ...version(3), kind: 'html', htmlWidth: 'pc', screen: '/cart', fileUrl: '/files/app.html' }
+    const shown = view({ ...place, versions: [version(1), version(2), latest] }, null)
+    expect(shown).toContain('data-width="pc"')
+    expect(shown).toContain('pre-11:screen:/cart')
+    expect(shown).toContain('sandbox="allow-scripts"')
+    expect(shown.indexOf('一言4')).toBeGreaterThan(shown.indexOf('一言1'))
   })
 })

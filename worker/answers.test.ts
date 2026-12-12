@@ -160,10 +160,42 @@ describe('置く返信を確かめる（checkAnswer）', () => {
   })
 })
 
-const bang = (placeId: string, name: string, number = 1) =>
-  new Request(`https://example.test/api/places/${placeId}/notices/${number}/bangs`, { method: 'POST', headers: { 'X-Name': encodeURIComponent(name) } })
+const bang = (placeId: string, name: string, number = 1, method = 'POST') =>
+  new Request(`https://example.test/api/places/${placeId}/notices/${number}/bangs`, { method, headers: { 'X-Name': encodeURIComponent(name) } })
 
-describe('「たしかに」を足す', () => {
+describe('「たしかに」を足す・取り消す', () => {
+  it('同じ場の同じ気づきで、指定した名前の分だけ取り消す。返信も他の反応も残る', async () => {
+    const { env, placeId } = await placeWithNotice()
+    await handle(jsonRequest(`/api/places/${placeId}/notices`, { lines: [line], word: '別の気づき' }), env)
+    await handle(answer(placeId, { word: '返信' }), env)
+    await handle(bang(placeId, '見る人'), env)
+    await handle(bang(placeId, '見る人', 2), env)
+    await handle(bang(placeId, '別の人'), env)
+    for (const again of [false, true]) {
+      const removed = await handle(bang(placeId, ' 見る人 ', 1, 'DELETE'), env)
+      expect(removed.status).toBe(200)
+      expect(await removed.json()).toMatchObject({ again, bangs: 2, bangNames: ['別の人'], lit: true, answers: [{ word: '返信' }] })
+    }
+    expect(await readNotices(env, placeId)).toMatchObject([{ bangNames: ['別の人'] }, { bangNames: ['見る人'] }])
+    const last = await handle(bang(placeId, '別の人', 1, 'DELETE'), env)
+    expect(await last.json()).toMatchObject({ bangs: 1, bangNames: [], lit: false })
+    expect(await (await handle(bang(placeId, '見る人'), env)).json()).toMatchObject({ bangs: 2, bangNames: ['見る人'], lit: true })
+  })
+
+  it('名前の不備、違う場や番号、取り下げ済みの取り消しは断り、反応も履歴も変えない', async () => {
+    const { env, DB, placeId } = await placeWithNotice()
+    await handle(bang(placeId, '見る人'), env)
+    const remove = (name: string, id = placeId, number = 1) => handle(bang(id, name, number, 'DELETE'), env)
+    expect(await (await remove(' ')).json()).toEqual({ error: 'no_name' })
+    expect(await (await remove('あ'.repeat(21))).json()).toEqual({ error: 'name_too_long' })
+    expect((await remove('見る人', 'missing')).status).toBe(404)
+    expect((await remove('見る人', placeId, 0)).status).toBe(404)
+    await handle(jsonRequest(`/api/places/${placeId}/notices/1/withdraw`, {}), env)
+    expect((await remove('見る人')).status).toBe(404)
+    expect(DB.rows('SELECT name FROM bangs')).toEqual([{ name: '見る人' }])
+    expect(DB.rows("SELECT id FROM history WHERE kind = 'bang_removed'")).toEqual([])
+  })
+
   it('置いた人も1回足せる。足した人の名前が返り、同じ名前の2回目は again が付いて、数は変わらない', async () => {
     const { env, placeId } = await placeWithNotice()
     const first = await handle(bang(placeId, '見る人'), env)
@@ -174,7 +206,7 @@ describe('「たしかに」を足す', () => {
     expect((await readNotices(env, placeId))[0]).toMatchObject({ bangs: 2, bangNames: ['見る人'] })
   })
 
-  it('解決した気づきには、「たしかに」も返信も足せない（409 と solved）。何も書かれない', async () => {
+  it('解決した気づきには、「たしかに」の追加・取り消しも返信もできない（409 と solved）。何も書かれない', async () => {
     const { env, DB, placeId } = await placeWithNotice()
     await handle(bang(placeId, '先に押した人'), env)
     const headers = { 'X-Solve': '1', 'X-Base-Version': '1' }
@@ -187,7 +219,7 @@ describe('「たしかに」を足す', () => {
       env,
     )
     expect(solved.status).toBe(201)
-    for (const request of [bang(placeId, '後の人'), bang(placeId, '先に押した人'), answer(placeId, { word: 'a' })]) {
+    for (const request of [bang(placeId, '後の人'), bang(placeId, '先に押した人'), bang(placeId, '先に押した人', 1, 'DELETE'), answer(placeId, { word: 'a' })]) {
       const response = await handle(request, env)
       expect(response.status).toBe(409)
       expect(await response.json()).toEqual({ error: 'solved' })

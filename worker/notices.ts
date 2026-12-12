@@ -409,34 +409,40 @@ export async function placeAnswer(placeId: string, noticeNumber: number, request
   return Response.json(notice, { status: 201 })
 }
 
-/**
- * 「たしかに」を足す（決まり「「たしかに」」）。POST /api/places/:placeId/notices/:number/bangs
- * X-Name は、足す人の名前（encodeURIComponent した物）。本文は要らない。
- * 同じ名前の人が、1つの気づきに足せるのは、1回（2回目は、数を変えずに、今の気づきを again: true と返す）。
- * 気づきを置いた人も、その気づきに、1回足せる。解決した気づきには、足せない（409 と solved）。足した後の気づきが返る。
- */
-export async function addBang(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
+/** 「たしかに」を足す（POST）・取り消す（DELETE）。どちらも X-Name の人の分だけ。再送時は変えずに again を返す。 */
+export async function changeBang(placeId: string, noticeNumber: number, request: Request, env: Env): Promise<Response> {
   const name = readHeader(request, 'X-Name')
   if (!name) return refuse(400, 'no_name')
   if ([...name].length > MAX_NAME_LENGTH) return refuse(400, 'name_too_long')
 
-  const exists = await readNotice(placeId, noticeNumber, env)
-  if (!exists) return refuse(404, 'not_found')
-  // 同じ名前の2回目は、表の決まり（PRIMARY KEY）で、入らない（入らなかった時は、行が返らない）。解決していないかも、同じ文で確かめる
+  const remove = request.method === 'DELETE'
   const now = new Date().toISOString()
-  const added = await env.DB.prepare(
-    `INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at)
-     SELECT place_id, number, ?, ? FROM notices WHERE place_id = ? AND number = ? AND lit = 0 AND withdrawn_by IS NULL
-     RETURNING name`,
-  )
-    .bind(name, now, placeId, noticeNumber)
-    .first<{ name: string }>()
-  // 変更の履歴に「「たしかに」を足した」を残す（足せた時だけ。決まり「変更の履歴」）。Discord には知らせない
-  if (added) await recordHistory(env, placeId, { kind: 'bang_added', notice: noticeNumber, at: now, by: name })
+  const open = 'lit = 0 AND withdrawn_by IS NULL'
+  const hasBang = 'EXISTS (SELECT 1 FROM bangs WHERE place_id = notices.place_id AND notice_number = notices.number AND name = ?)'
+  // 変更と履歴を一緒に確定する。同じ名前で再送しても、履歴を増やさない。
+  const results = await env.DB.batch([
+    historyStatementIfNotice(
+      env,
+      placeId,
+      { kind: remove ? 'bang_removed' : 'bang_added', notice: noticeNumber, at: now, by: name },
+      `${open} AND ${remove ? '' : 'NOT '}${hasBang}`,
+      name,
+    ),
+    remove
+      ? env.DB.prepare(
+          `DELETE FROM bangs WHERE place_id = ? AND notice_number = ? AND name = ?
+           AND EXISTS (SELECT 1 FROM notices WHERE place_id = bangs.place_id AND number = bangs.notice_number AND ${open})`,
+        ).bind(placeId, noticeNumber, name)
+      : env.DB.prepare(
+          `INSERT OR IGNORE INTO bangs (place_id, notice_number, name, created_at)
+           SELECT place_id, number, ?, ? FROM notices WHERE place_id = ? AND number = ? AND ${open}`,
+        ).bind(name, now, placeId, noticeNumber),
+  ])
+  const changed = results[1].meta.changes > 0
   const notice = await readNotice(placeId, noticeNumber, env)
   if (!notice) return refuse(404, 'not_found')
-  if (!added && notice.fixed) return refuse(409, 'solved')
-  return Response.json({ ...notice, again: !added })
+  if (!changed && notice.fixed) return refuse(409, 'solved')
+  return Response.json({ ...notice, again: !changed })
 }
 
 /**

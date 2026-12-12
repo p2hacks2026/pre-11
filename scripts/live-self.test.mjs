@@ -7,6 +7,30 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createFakeApi } from './live/fake-api.js'
+import { sampleHistory, samplePlace } from '../src/live-self/sample.ts'
+
+it('見本でも自分の分だけ取り消せて、元の履歴と返信が残る', async () => {
+  const api = createFakeApi({ place: samplePlace, history: sampleHistory })
+  const base = `/api/places/${samplePlace.id}`
+  const url = `${base}/notices/1`
+  const headers = { 'X-Name': encodeURIComponent('試験用') }
+  const bang = async (method) => (await api(`${url}/bangs`, { headers, method })).json()
+  assert.equal((await api(`${url}/bangs`, { method: 'DELETE' })).status, 400)
+  assert.equal((await bang('POST')).bangs, 3)
+  assert.equal((await bang('DELETE')).again, false)
+  assert.equal((await bang('DELETE')).again, true)
+  const answer = await api(`${url}/answers`, { method: 'POST', headers, body: JSON.stringify({ word: '返信です' }) })
+  assert.equal(answer.status, 201)
+  const [notice] = (await (await api(base)).json()).notices
+  assert.deepEqual(notice.bangNames, samplePlace.notices[0].bangNames)
+  assert.equal(notice.bangs, 2)
+  assert.equal(notice.lit, true)
+  assert.equal(notice.answers.at(-1).word, '返信です')
+  const { rows } = await (await api(`${base}/history`)).json()
+  assert.deepEqual(rows.slice(0, 3).map((row) => row.kind), ['answer_placed', 'bang_removed', 'bang_added'])
+  assert.deepEqual(rows.slice(3), sampleHistory)
+})
 
 const client = fileURLToPath(new URL('../dist/client/assets/', import.meta.url))
 

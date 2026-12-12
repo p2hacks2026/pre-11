@@ -1,5 +1,5 @@
 import { type PointerEvent, useEffect, useId, useRef, useState } from 'react'
-import { imageLine, selectLines, translate } from './memo-edit.ts'
+import { imageLine, resizeSelection, selectionSize, selectLines, translate } from './memo-edit.ts'
 import { MAX_NOTICE_BYTES, type Line, type Point } from '../../shared/notices.ts'
 import { isTypingField, isUndoKey } from './keys.ts'
 import { type DrawEvent, type Drawing, draw, noDrawing, toPoint } from './review-lines.ts'
@@ -123,6 +123,14 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
     change({ lines, stroke: null })
   }
   const undo = () => historyStep(past.current, future.current)
+  function resize(factor: number) {
+    if (posting || reading || gesture.current || latest.current.stroke) return
+    const base = latest.current.lines
+    const lines = resizeSelection(base, selected, factor)
+    if (lines === base) return
+    remember(base)
+    change({ lines, stroke: null })
+  }
   function choosePen(color: string) {
     if (gesture.current || latest.current.stroke) return
     setLasso(false)
@@ -247,6 +255,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
     }
   }
 
+  const size = selectionSize(drawing.lines, selected)
   const current = drawing.stroke?.line ?? null
   return (
     <section ref={root} className={styles.memo} data-part="mini-memo" aria-label={`気づき ${number} のミニメモ`}>
@@ -263,8 +272,23 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
         <button type="button" className={styles.undo} data-part="memo-undo" disabled={posting || !past.current.length} onClick={undo}>↶ もどす</button>
         <button type="button" className={styles.undo} disabled={posting || !future.current.length} onClick={() => historyStep(future.current, past.current)}>↷ やり直す</button>
         <button type="button" aria-pressed={!lasso && tool.kind === 'pen'} onClick={() => choosePen(ink)}>✎ ペン</button>
-        <button type="button" aria-pressed={!lasso && tool.kind === 'eraser'} data-part="memo-eraser" onClick={() => { if (gesture.current || latest.current.stroke) return; setLasso(false); setSelected([]); setTool({ kind: 'eraser' }) }}>消しゴム</button>
+        <button type="button" aria-pressed={!lasso && tool.kind === 'eraser'} data-part="memo-eraser" className={styles.eraser} onClick={() => {
+          if (gesture.current || latest.current.stroke) return
+          setLasso(false)
+          setSelected([])
+          setTool({ kind: 'eraser' })
+        }}>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <path d="M3 13 14 2l8 8-11 11H7l-4-4a3 3 0 0 1 0-4Z" />
+            <path d="m8 8 8 8M10 21h12" />
+          </svg>
+          消しゴム
+        </button>
         <button type="button" aria-pressed={lasso} onClick={() => { if (gesture.current || latest.current.stroke) return; setLasso(true); setSelected([]) }}>◌ 投げ縄</button>
+        {lasso && <>
+          <button type="button" disabled={posting || reading || !size || size.minScale === 1} onClick={() => resize(.8)}>− 縮小</button>
+          <button type="button" disabled={posting || reading || !size || size.maxScale === 1} onClick={() => resize(1.25)}>＋ 拡大</button>
+        </>}
         <button type="button" disabled={posting || reading} onClick={() => fileInput.current?.click()}>＋ 画像挿入</button>
         <input hidden type="file" ref={fileInput} accept="image/png,image/jpeg,image/webp" onChange={event => {
           const file = event.currentTarget.files?.[0]
@@ -272,7 +296,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
           if (file && !gesture.current && !latest.current.stroke) void insert(file)
         }} />
       </div>
-      {lasso && <small>{selected.length ? 'ドラッグで移動・タップで選択解除' : 'のせる前の線や画像を囲んでください'}</small>}
+      {lasso && <small>{selected.length ? 'ドラッグで移動・ボタンで拡大縮小・タップで選択解除' : 'のせる前の線や画像を囲んでください'}</small>}
       {!lasso && tool.kind === 'pen' && <div className={styles.palette} role="group" aria-label="ペンの太さと色">
         {[1.5, 3, 7].map((n,i) => <button type="button" key={n} aria-label={['細い','ふつう','太い'][i]} aria-pressed={width === n} onClick={() => setWidth(n)}><span style={{height:n}} /></button>)}
         {memoColors.map(choice => <button type="button" key={choice.color} className={styles.color} style={{ background: choice.color }} aria-label={choice.name} aria-pressed={ink === choice.color} data-part="memo-color" onClick={() => choosePen(choice.color)} />)}
