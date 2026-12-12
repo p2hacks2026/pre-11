@@ -3,7 +3,7 @@
 //   START_URL … アプリに見せる最初の URL（初めは /）。空にすると、URL と履歴の差し替えを入れない
 //   BUILD_DIR … 空なら、アプリの Vite で、1枚にする向けの指定を重ねて組み立てる。
 //               Vite でない時だけ、組み立てが出た先（アプリのフォルダから数えた場所）を入れる
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, posix, relative, resolve, sep } from 'node:path'
@@ -216,14 +216,36 @@ const TAIL_HERE = '<!--screens:tail-->'
 
 const isOutside = (ref) => /^(https?:)?\/\//i.test(ref)
 
-/** 組み立てが出たフォルダ（index.html のある所）を、HTML 1枚にする。external は、中に入れられなかった外の URL */
-export function toSingleHtml(buildDir, { startUrl = '/' } = {}) {
+/**
+ * 組み立てが出たフォルダの中で、index.html のある所を返す。
+ * 直下にあればそこ。無ければ、まず client/（Cloudflare の Vite プラグインは、画面を client/ に出す）、
+ * それも無ければ、直下のフォルダのうち index.html がある物が 1 つだけの時、そこ。見つからなければ、読んで分かる文で失敗する
+ */
+export function entryDirOf(buildDir) {
+  // ふつうのファイルだけ（フォルダと、組み立てた物の外を指すリンクは、index.html として認めない。今までの、ファイルの一覧と同じ）
+  const has = (dir) => lstatSync(join(dir, 'index.html'), { throwIfNoEntry: false })?.isFile() === true
+  if (!existsSync(buildDir)) throw new Error('組み立てが出る場所がありません（BUILD_DIR の指定を確かめてください）')
+  if (has(buildDir)) return buildDir
+  const folders = readdirSync(buildDir, { withFileTypes: true }).filter((one) => one.isDirectory())
+  if (folders.some((one) => one.name === 'client') && has(join(buildDir, 'client'))) return join(buildDir, 'client')
+  const found = folders.filter((one) => has(join(buildDir, one.name)))
+  if (found.length === 1) return join(buildDir, found[0].name)
+  const names = readdirSync(buildDir).slice(0, 10).join(', ')
+  throw new Error(
+    found.length > 1
+      ? `組み立てた物の中に、index.html のあるフォルダが複数あり、どれを使うか決められません: ${found.map((one) => one.name).join(', ')}`
+      : `組み立てた物の中に、index.html が見つかりません。出た物: ${names || '（何も出ていません）'}`,
+  )
+}
+
+/** 組み立てが出たフォルダ（index.html のある所。直下に無い時は、中の client/ など）を、HTML 1枚にする。external は、中に入れられなかった外の URL */
+export function toSingleHtml(outDir, { startUrl = '/' } = {}) {
+  const buildDir = entryDirOf(outDir)
   const files = new Set(
     readdirSync(buildDir, { recursive: true, withFileTypes: true })
       .filter((one) => one.isFile())
       .map((one) => relative(buildDir, join(one.parentPath, one.name)).split(sep).join('/')),
   )
-  if (!files.has('index.html')) throw new Error(`index.html がありません: ${buildDir}`)
   const read = (file) => readFileSync(join(buildDir, file), 'utf8')
   const external = new Set()
   const sprites = new Set()
