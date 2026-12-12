@@ -159,6 +159,8 @@ export async function processingFilesToVersionFile(name: string, files: { path: 
 
 /** zip の中に、.kt が1つも無く、.pde がある（「ファイルから選ぶ」で、zip を Processing として読むか見分ける）。zip として読めない時は false */
 export async function zipIsProcessing(file: File): Promise<boolean> {
+  // 大きすぎる物は、読まずに false（この後の変換が、「ファイルが大きすぎます」と出す）
+  if (file.size > MAX_FILE_BYTES) return false
   try {
     const names = listZip(new Uint8Array(await file.arrayBuffer())).map((entry) => entry.name).filter((name) => !isJunk(name))
     return !names.some((name) => /\.kt$/i.test(name)) && names.some(isProcessingFileName)

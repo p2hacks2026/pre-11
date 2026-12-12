@@ -1,5 +1,5 @@
 // Processing.js を動かして、スケッチを canvas に出す（決まり「Processing の取り込み」）。
-// 素の JavaScript のまま、文字として HTML に入れる（import と export は書かない）。通信はしない。
+// 素の JavaScript のまま、文字として HTML に入れる（import と export は書かない）。この仕組み自身は通信しない（画像の読み込みは、中に入れた物だけにする。スケッチが自分で書いた通信は、HTML の版と同じに、止めない）。
 // 最初の絵が出た事と、エラーを、枠の外へ知らせる。最初の絵の後のエラーは、画面の上の方に赤い帯で出す。
 (function () {
   let KIND = 'pre-11:processing'
@@ -36,6 +36,10 @@
     shown = true
     tell({ ok: true })
   }
+  addEventListener('unhandledrejection', function (event) {
+    fail(event.reason)
+    event.preventDefault()
+  })
   addEventListener('error', function (event) {
     fail(event.error || event.message)
     event.preventDefault()
