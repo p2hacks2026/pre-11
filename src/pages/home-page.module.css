@@ -1,16 +1,12 @@
-/* 画面「はじめ」の、仮の並びと見た目。レイアウトの絵が上がったら、合わせる Issue で直す。 */
+/* 画面「はじめ」。左（幅の約3分の1）に、道具の名前・ボタン・合言葉の箱・くらめちゃん。右に、夜の街（recent-places.module.css）。
+   幅が約 720px より狭い時は、左の物が上、街が下。はじめの画面だけ、ボタンは明るい青（#3866D4。文字は白）。 */
 
 .page {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 24px;
   box-sizing: border-box;
-  max-width: 400px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  padding: 16px;
-  font-family: system-ui, sans-serif;
+  height: 100dvh;
+  font-family: 'Hiragino Maru Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic UI', Meiryo, system-ui, sans-serif;
   color: #efe9dc;
 }
 
@@ -20,68 +16,192 @@
   box-sizing: border-box;
 }
 
-.page button,
-.linkButton {
+/* 右上の「使い方」 */
+.help {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 44px;
   min-height: 44px;
-  padding: 8px 16px;
-  border: 0;
+  padding: 6px 18px;
+  border: 2px solid #fff;
   border-radius: var(--round-pill);
-  background: #2A468A;
+  background: transparent;
   color: #fff;
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
+}
+
+.help:hover,
+.help:focus-visible {
+  background: rgb(255 255 255 / 18%);
+}
+
+.left {
+  display: flex;
+  flex: 0 0 34%;
+  flex-direction: column;
+  align-items: center;
+  min-width: 300px;
+  max-width: 460px;
+  height: 100%;
+  padding: 4vh 2.5vw 0 3vw;
+  overflow-y: auto;
+}
+
+/* 道具の名前と一行の説明は、左の真ん中に */
+.left > header {
+  width: 100%;
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 10px 34px;
+  border: 0;
+  border-radius: var(--round-pill);
+  background: #3866d4;
+  color: #fff;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 25%);
   cursor: pointer;
 }
 
-/* 夜の地の上のボタン。主の色は暗いので、紙の色の細い線で囲む */
-.page .linkButton {
-  border: 1.5px solid #efe9dc;
+.primary:hover,
+.primary:focus-visible {
+  filter: brightness(1.12);
 }
 
-/* 「使い方」は、枠だけのボタン（「新しく始める」より弱く） */
-.page [data-part='help'] {
-  border: 1.5px solid #efe9dc;
-  background: transparent;
-  color: #efe9dc;
-  font-weight: 400;
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .open {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
+  width: 100%;
+  max-width: 340px;
+  margin-top: 16px;
+  padding: 16px 22px 20px;
   border-radius: var(--round-large);
   background: #efe9dc;
-  color: #282C4A;
+  color: #282c4a;
+}
+
+.open .primary {
+  margin-top: 0;
+  width: 100%;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  margin-bottom: 14px;
   font-size: 0.85rem;
-  color: #282C4A;
+  font-weight: 700;
+  color: #282c4a;
 }
 
 .field input {
   width: 100%;
   min-height: 44px;
-  padding: 8px;
-  border: 1px solid #888;
+  padding: 8px 10px;
+  border: 0;
   border-radius: var(--round-small);
+  background: #fff;
   font: inherit;
   font-size: 1rem;
+  font-weight: 400;
   color: #222;
 }
 
 .message {
   min-height: 1.4em;
-  margin: 0;
+  margin: 8px 0 0;
   color: #c62828;
   font-size: 0.9rem;
+}
+
+.boxSlot {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+/* 左下のくらめちゃん。絵は動かない */
+.guide {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.guide img {
+  flex: none;
+  width: 42%;
+  max-width: 170px;
+  height: auto;
+}
+
+.guide p {
+  margin: 0 0 7vh;
+  padding-left: 10px;
+  border-left: 2px solid #fff;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (width <= 720px) {
+  .page {
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .help {
+    position: absolute;
+  }
+
+  .left {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    padding: 64px 16px 0;
+    overflow-y: visible;
+  }
+
+  .guide p {
+    margin-bottom: 20px;
+  }
 }

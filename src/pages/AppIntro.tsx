@@ -14,8 +14,8 @@ export default function AppIntro() {
       </h1>
       <p className={styles.tagline} data-part="tagline">
         {/* 折り返す時は、読点の後で折る（語の途中で切れないように） */}
-        <span>画面に電球を置いて、</span>
-        <span>気づいた所を仲間と伝え合う</span>
+        <span>電球を置いて、</span>
+        <span>気づいたことを伝え合う</span>
       </p>
     </header>
   )

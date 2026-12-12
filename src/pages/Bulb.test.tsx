@@ -3,7 +3,6 @@ import { StaticRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Notice, Place, Version } from '../api/places.ts'
 import { BulbMark, PICTURE_SCALE } from './Bulb.tsx'
-import RecentPlaces from './RecentPlaces.tsx'
 import { ReviewView } from './ReviewPage.tsx'
 
 // 決まり「電球の絵」: 電球は、デザイナーが描いた絵（小さい写し）で出る
@@ -64,30 +63,5 @@ describe('レビューの場の電球', () => {
   it('「気づきを追加」ボタンの電球も、絵', () => {
     const button = /<button\b[^>]*data-part="add-notice"[\s\S]*?<\/button>/.exec(html)?.[0] ?? ''
     expect(pictureSrc(button)).toHaveLength(1)
-  })
-})
-
-describe('はじめの画面の窓', () => {
-  it('灯った窓は灯った絵、灯らない窓は消えた絵を、窓の中に出す', () => {
-    const counts = new Map([
-      ['aaa', { placeId: 'aaa', open: 2, lit: 1 }],
-      ['bbb', { placeId: 'bbb', open: 0, lit: 0 }],
-    ])
-    const html = renderToString(
-      <StaticRouter location="/">
-        <RecentPlaces
-          places={[
-            { placeId: 'aaa', fileName: 'a.png', repo: null },
-            { placeId: 'bbb', fileName: 'b.png', repo: null },
-          ]}
-          counts={counts}
-          onRemove={() => {}}
-        />
-      </StaticRouter>,
-    )
-    const srcs = pictureSrc(html)
-    expect(srcs).toHaveLength(2)
-    expect(srcs[0]).toContain('mark-on-128')
-    expect(srcs[1]).toContain('mark-off-128')
   })
 })

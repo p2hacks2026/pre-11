@@ -21,7 +21,7 @@ describe('画面「名前を入れる」', () => {
   it('名前の欄より上に、道具の名前と一行の説明が出る（はじめの画面と同じ文）', () => {
     expect(html).toMatch(/<h1[^>]*data-part="app-name"[^>]*>.*alt="くらメモ！".*<\/h1>/)
     const paragraph = html.match(/<p[^>]*data-part="tagline"[^>]*>.*?<\/p>/)?.[0] ?? ''
-    expect(paragraph.replace(/<[^>]*>/g, '')).toBe('画面に電球を置いて、気づいた所を仲間と伝え合う')
+    expect(paragraph.replace(/<[^>]*>/g, '')).toBe('電球を置いて、気づいたことを伝え合う')
     const tagline = html.indexOf('data-part="tagline"')
     expect(tagline).toBeGreaterThan(html.indexOf('</h1>'))
     expect(tagline).toBeLessThan(html.indexOf('data-part="name"'))

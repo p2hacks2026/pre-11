@@ -1,0 +1,63 @@
+/* はじめの画面の夜空（ShootingStars.tsx）。画面に張り付いた層（押せない）。地の下の青と、流れ星 */
+.home-sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  /* 地の下の青（決まり「見た目」。いちばん下で #5576E6 まで）。高さの半分より上には、かけない */
+  background: linear-gradient(to top, #5576e6 0%, rgb(85 118 230 / 45%) 22%, rgb(85 118 230 / 0%) 50%);
+}
+
+/* 「!」の形: 細い線と、その先の点。ゆっくり、同じ速さで流れ続ける。点滅はさせない（端で、ゆっくり現れ、ゆっくり消える） */
+.home-bang {
+  position: absolute;
+  width: 2px;
+  height: 70px;
+  border-radius: var(--round-small);
+  background: #fff;
+  opacity: 0;
+  transform: rotate(35deg);
+  animation: fall var(--seconds, 8s) linear var(--delay, 0s) infinite;
+  pointer-events: none;
+}
+
+.home-bang::after {
+  content: '';
+  position: absolute;
+  bottom: -12px;
+  left: -1px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+@keyframes fall {
+  0% {
+    opacity: 0;
+    translate: 0 0;
+  }
+
+  12% {
+    opacity: var(--strength, 0.7);
+  }
+
+  85% {
+    opacity: var(--strength, 0.7);
+  }
+
+  100% {
+    opacity: 0;
+    translate: -42vh 60vh;
+  }
+}
+
+/* 動きを減らす設定の端末では、止まったまま出る */
+@media (prefers-reduced-motion: reduce) {
+  .home-bang {
+    animation: none;
+    opacity: var(--strength, 0.7);
+    translate: -10vh 14vh;
+  }
+}
