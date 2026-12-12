@@ -61,7 +61,7 @@ export default function ReviewPage() {
   const { placeId } = useParams()
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版と気づきが出る
   const { place, loading, reload } = usePlace(placeId)
-  // 開いたままにしていると、1分ごとに読み直す（決まり「更新」）。ほかの人が足した版は、押すまで差し替えない
+  // 開いたままにしていると、15秒ごとに読み直す（決まり「更新」。画面に出ていない間は読まない）。ほかの人が足した版は、押すまで差し替えない
   const { shown, newVersion, showNewVersions, readAt } = useRefresh(placeId, place)
   // 場が出たら、端末が覚える（決まり「前に入った場」。タブを替えて出た場は、覚えない）。
   // 読み直した場（shown）で呼ぶので、開いている間にほかの人が足したタブへ替えても、覚えない
@@ -151,7 +151,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
   // 「取り組む」の札（決まり「取り組む」）
   const working = useWork({ placeId: place?.id, placePath, read: place?.notices, say: talk.say })
-  // 取り下げた気づき（決まり「取り下げる」）。この画面で取り下げた物の番号。ほかの人が取り下げた物は、1分ごとの読み直しで、読んだ気づきから無くなる
+  // 取り下げた気づき（決まり「取り下げる」）。この画面で取り下げた物の番号。ほかの人が取り下げた物は、15秒ごとの読み直しで、読んだ気づきから無くなる
   const [gone, setGone] = useState<ReadonlySet<number>>(() => new Set())
   const notices = useMemo(
     () =>

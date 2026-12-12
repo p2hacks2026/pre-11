@@ -62,7 +62,7 @@ export const replyText = (answer: Answer) => (answer.word.trim() === '' ? '（�
 
 /**
  * 読んだ気づきに、この画面で足した「たしかに」と返信を重ねる。
- * どちらも増えるだけなので、両方にある物を合わせる（1分ごとの読み直しが、古くても新しくても、減らない）。ほかの事は、読んだ物のまま
+ * どちらも増えるだけなので、両方にある物を合わせる（15秒ごとの読み直しが、古くても新しくても、減らない）。ほかの事は、読んだ物のまま
  */
 export function mergeTalk(notices: Notice[], updates: ReadonlyMap<number, Notice>): Notice[] {
   if (updates.size === 0) return notices

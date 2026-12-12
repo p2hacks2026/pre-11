@@ -50,7 +50,7 @@ export function viewPoints(line: Line): string {
 
 /**
  * 出すミニメモの絵。read は場を読んだ物、posted はこの画面で「のせる」を押して返ってきた物。
- * 線は足すだけで減らないので、本数の多い方が新しい（1分ごとの読み直しで、ほかの人の線が入った物も、そのまま使える）
+ * 線は足すだけで減らないので、本数の多い方が新しい（15秒ごとの読み直しで、ほかの人の線が入った物も、そのまま使える）
  */
 export function newerSketch(read: Line[] | undefined, posted: Line[] | undefined): Line[] {
   const before = read ?? []
