@@ -120,6 +120,17 @@ describe('送る物', () => {
     expect(body.match(/^気づき \d+:/gm)).toHaveLength(1)
     expect(sent[0].body.system).toContain('気づき1つ')
   })
+
+  it('頼みの文は、body を、くらめちゃんの口調（です・ます調にしない）で書くよう頼み、題は、そのままにするよう頼む', async () => {
+    const { env, placeId } = await makePlace()
+    await put(env, placeId, 40, 15, 'ボタンが小さい')
+    const sent = fakeClaude()
+    await consult(env, placeId, 1)
+    const system = String(sent[0].body.system)
+    expect(system).toContain('くらめちゃんが話している口調')
+    expect(system).toContain('です・ます調にしません')
+    expect(system).toContain('title（題）は、くだけた口調にしない、ふつうの書き方')
+  })
 })
 
 describe('返す物', () => {

@@ -118,6 +118,17 @@ describe('送る物', () => {
     expect(text).toContain('結び付いた部品: button "申し込む" 左20% 上10% 幅40% 高さ10%')
   })
 
+  it('頼みの文は、body を、くらめちゃんの口調（くだけた言い方。です・ます調にしない）で書くよう頼み、題と、基にした考え方の名前は、そのままにするよう頼む', async () => {
+    const { env, placeId } = await makePlace()
+    const sent = fakeClaude()
+    await ask(env, placeId)
+    const system = String(sent[0].body.system)
+    expect(system).toContain('くらめちゃんが話している口調')
+    expect(system).toContain('です・ます調にしません')
+    expect(system).toMatch(/〜かな.*〜だよ.*〜してみてね/)
+    expect(system).toContain('title（題）と、guideline と idea（基にした考え方の名前）は、くだけた口調にしない、ふつうの書き方')
+  })
+
   it('既定のモデルと、低い effort と、決まった形を指定する。断られた時の代わりも頼む', async () => {
     const { env, placeId } = await makePlace()
     const sent = fakeClaude()

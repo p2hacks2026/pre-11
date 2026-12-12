@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import face from '../../design/guide-face.png'
 import type { Idea } from '../../shared/suggestions.ts'
 import { consultNotice } from '../api/suggestions.ts'
+import CopyButton from './CopyButton.tsx'
+import { ideasText } from './copy-text.ts'
 import styles from './card-consult.module.css'
 import talkStyles from './card-talk.module.css'
 
@@ -125,6 +127,12 @@ export function ConsultPanel({ talk, onAsk, onClose }: { talk: ConsultTalk; onAs
           </ol>
         )}
       </div>
+      {/* 案が出ている間だけ。押すと、出ている案の全部（題と文）が、文字として、クリップボードに入る */}
+      {talk.kind === 'done' && (
+        <div className={styles.copyRow}>
+          <CopyButton key={ideasText(talk.ideas)} text={ideasText(talk.ideas)} part="card-consult-copy" label="案をコピー" buttonClass={styles.copy} statusClass={styles.copyStatus} />
+        </div>
+      )}
     </section>
   )
 }

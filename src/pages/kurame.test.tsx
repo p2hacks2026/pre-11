@@ -64,6 +64,13 @@ describe('顔と吹き出し', () => {
     // 押すたびに聞き直せる
     expect(html).toMatch(/data-part="kurame-ask"[^>]*aria-disabled="false"/)
   })
+
+  it('「コピー」は、提案が出ている間だけ出る（聞く前・考え中・断られた時は、出ない）', () => {
+    const done = bubble({ kind: 'done', suggestions: [{ title: '題', body: '文だよ。', basis: '考え方', noticeNumber: null }] })
+    expect(done).toMatch(/<button[^>]*data-part="kurame-copy"[^>]*>コピー<\/button>/)
+    expect(done).toMatch(/role="status"[^>]*data-part="kurame-copy-message"/)
+    for (const talk of [{ kind: 'idle' }, { kind: 'thinking' }, { kind: 'error', message: '断られた' }] as Talk[]) expect(bubble(talk), talk.kind).not.toContain('kurame-copy')
+  })
 })
 
 describe('聞く', () => {
