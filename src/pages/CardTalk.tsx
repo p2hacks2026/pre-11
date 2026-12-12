@@ -1,14 +1,14 @@
 import type { Notice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import { wordMaxLength } from '../word.ts'
-import { hasBanged, latestReplyLine, replyText } from './card-talk.ts'
+import { hasBanged, latestReplyLine, openLabel, replyText } from './card-talk.ts'
 import styles from './card-talk.module.css'
 import { isSendKey } from './keys.ts'
 import { MemoPicture } from './MiniMemo.tsx'
 import type { CardTalk } from './use-card-talk.ts'
 
-// カードの「たしかに」「返信」「ひろげる」の部品（決まり「気づきのカード」）。
-// レビューの場の card() が、本文の下（CardTalkBody）、ボタンの並び（BangButton、ReplyButton、OpenButton）、並びの下（CardReplyForm）に置く。
+// カードの「たしかに」「返信」と、「ほか N 件の返信を表示」の部品（決まり「気づきのカード」「返信をひらく」）。
+// レビューの場の card() が、本文の下（CardTalkBody）、ボタンの並び（BangButton、ReplyButton）、並びの下（CardReplyForm）に置く。
 
 type Props = { notice: Notice; talk: CardTalk }
 type ButtonProps = Props & { disabled?: boolean }
@@ -32,46 +32,46 @@ export function ReplyButton({ notice, talk, disabled }: ButtonProps) {
   )
 }
 
-/** 「ひろげる」／「とじる」（決まり「ひろげる」） */
-export function OpenButton({ notice, talk, disabled }: ButtonProps) {
-  const expanded = talk.isExpanded(notice.number)
+/** 本文（最初の一言）の下。いちばん新しい返信の1行目と、「ほか N 件の返信を表示」か「ミニメモの絵を表示」（出る時だけ）。ひろげた時は、ミニメモの絵と、全部の返信（古い順）と、「たたむ」 */
+export function CardTalkBody({ notice, talk, disabled }: ButtonProps) {
+  const label = openLabel(notice, false)
+  // ひろげる物が無い時は、ひろげた印が残っていても、ひろげない
+  const expanded = label !== null && talk.isExpanded(notice.number)
+  const line = latestReplyLine(notice)
   return (
-    <button type="button" className={styles.tool} data-part="card-open" aria-expanded={expanded} disabled={disabled} onClick={() => talk.toggleExpanded(notice.number)}>
-      {expanded ? 'とじる' : 'ひろげる'}
-    </button>
-  )
-}
-
-/** 本文（最初の一言）の下。ふだんは、いちばん新しい返信の1行目。ひろげた時は、ミニメモの絵と、全部の返信（古い順） */
-export function CardTalkBody({ notice, talk }: Props) {
-  if (!talk.isExpanded(notice.number)) {
-    const line = latestReplyLine(notice)
-    return line === null ? null : (
-      <p className={styles.latest} data-part="card-latest-reply">
-        {line}
-      </p>
-    )
-  }
-  return (
-    <div className={styles.expanded} data-part="card-expanded" tabIndex={0} role="group" aria-label={`気づき ${notice.number} の絵と返信`}>
-      {(notice.sketch ?? []).length > 0 && (
-        <div className={styles.sketch}>
-          <MemoPicture lines={notice.sketch ?? []} label={`気づき ${notice.number} のミニメモの絵`} />
+    <>
+      {!expanded && line !== null && (
+        <p className={styles.latest} data-part="card-latest-reply">
+          {line}
+        </p>
+      )}
+      {expanded && (
+        <div className={styles.expanded} data-part="card-expanded" tabIndex={0} role="group" aria-label={`気づき ${notice.number} の絵と返信`}>
+          {(notice.sketch ?? []).length > 0 && (
+            <div className={styles.sketch}>
+              <MemoPicture lines={notice.sketch ?? []} label={`気づき ${notice.number} のミニメモの絵`} />
+            </div>
+          )}
+          <ol className={styles.replies} data-part="card-replies">
+            {notice.answers.map((answer) => (
+              <li key={answer.number} data-part="card-reply-item">
+                <span className={styles.author} data-part="card-reply-author">
+                  {answer.createdBy}
+                </span>
+                <span className={styles.word} data-part="card-reply-word">
+                  {replyText(answer)}
+                </span>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
-      <ol className={styles.replies} data-part="card-replies">
-        {notice.answers.map((answer) => (
-          <li key={answer.number} data-part="card-reply-item">
-            <span className={styles.author} data-part="card-reply-author">
-              {answer.createdBy}
-            </span>
-            <span className={styles.word} data-part="card-reply-word">
-              {replyText(answer)}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
+      {label !== null && (
+        <button type="button" className={styles.more} data-part="card-open" aria-expanded={expanded} disabled={disabled} onClick={() => talk.toggleExpanded(notice.number)}>
+          {expanded ? 'たたむ' : label}
+        </button>
+      )}
+    </>
   )
 }
 

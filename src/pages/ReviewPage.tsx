@@ -14,7 +14,7 @@ import BulbLinks from './BulbLinks.tsx'
 import { mergeTalk } from './card-talk.ts'
 import { carryBounce, reducedMotion } from './motion.ts'
 import talkStyles from './card-talk.module.css'
-import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
+import { BangButton, CardReplyForm, CardTalkBody, ReplyButton } from './CardTalk.tsx'
 import CardWithdraw, { WithdrawButton } from './CardWithdraw.tsx'
 import CopyUrl from './CopyUrl.tsx'
 import CardTools from './CardTools.tsx'
@@ -51,7 +51,7 @@ import WorkTag, { WorkStartButton, WorkStopButton } from './WorkTag.tsx'
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
 // 並び（決まり「レビューの場の並び」）: 幅が広い時は、画面が左、カードが右で、電球とカードを線でつなぐ。幅が狭い時は、画面が上、カードが下で、線は出ない。
 // 上の帯の下に、つながった場のタブ（決まり「タブ」。PlaceTabs.tsx）。カードのボタンが並ぶ所は card-tools、札の置き場所は card-tags。
-// カードの「たしかに」「返信」「ひろげる」は CardTalk.tsx。
+// カードの「たしかに」「返信」「ほか N 件の返信を表示」は CardTalk.tsx。
 // カードの「解決」を押すと、SolveFlow.tsx が上に重ねて出る。解決にできたら、SolveShow.tsx の演出が出る。
 // 下には夜の街（NightCity.tsx）。演出の後、案内役が解決した電球を運んで（CityCarry.tsx）、窓が灯る。
 // 計算（電球の所、カードの順、数、置く時の判断）は、review-bulbs.ts にある。
@@ -146,9 +146,9 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [added, setAdded] = useState<Notice[]>([])
   // この画面で置いた時刻（番号ごと）
   const placedAt = useRef(new Map<number, number>())
-  // カードの「たしかに」「返信」「ひろげる」（決まり「気づきのカード」）。この画面で足した分は、読んだ気づきに重ねる
+  // カードの「たしかに」「返信」「ほか N 件の返信を表示」（決まり「気づきのカード」「返信をひらく」）。この画面で足した分は、読んだ気づきに重ねる
   const talk = useCardTalk(place?.id, placePath)
-  // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、「ひろげる」にも、詳細にも、これを重ねて出す）
+  // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、ひらいた所にも、詳細にも、これを重ねて出す）
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
   // 「取り組む」の札（決まり「取り組む」）
   const working = useWork({ placeId: place?.id, placePath, read: place?.notices, say: talk.say })
@@ -584,15 +584,14 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             {notice.word}
           </span>
         </button>
-        <CardTalkBody notice={notice} talk={talk} />
-        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「描く」「ひろげる」「取り組む」（取り組み中は「取り組みをやめる」）「相談」「解決」「取り下げる」。「解決」は、1行に収まる時は右の端 */}
+        <CardTalkBody notice={notice} talk={talk} disabled={!place || putting} />
+        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「描く」「取り組む」（取り組み中は「取り組みをやめる」）「相談」「解決」「取り下げる」。「解決」は、1行に収まる時は右の端 */}
         <CardTools className={styles.cardTools}>
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />
           <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
           <button type="button" className={talkStyles.tool} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
             描く
           </button>
-          <OpenButton notice={notice} talk={talk} disabled={!place || putting} />
           {notice.workingBy ? (
             <WorkStopButton className={talkStyles.tool} onStop={() => void working.change(notice.number, false)} disabled={!place || putting || working.isBusy(notice.number)} />
           ) : (
