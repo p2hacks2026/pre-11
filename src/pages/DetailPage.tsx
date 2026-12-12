@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { type Place, screenOfVersion } from '../api/places.ts'
-import Bulb from './Bulb.tsx'
+import { BulbMark } from './Bulb.tsx'
 import type { DetailContext } from './detail-context.ts'
 import styles from './detail-page.module.css'
 import { detailMessages, solvedViews } from './detail-solved.ts'
@@ -102,7 +102,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                   touchable
                 >
                   <span className={styles.bulb} style={{ left: `${views.before.point[0]}%`, top: `${views.before.point[1]}%` }} data-part="detail-bulb">
-                    <Bulb lit size={28} />
+                    <BulbMark lit size={28} />
                   </span>
                 </SolveScreen>
               )}
