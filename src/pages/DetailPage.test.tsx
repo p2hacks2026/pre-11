@@ -67,7 +67,8 @@ describe('画面「気づきの詳細」', () => {
     expect(textOf(html, 'notice-word')).toBe('ボタンが小さい')
     expect(textOf(html, 'notice-author')).toBe('置いた人の名前')
     expect(textOf(html, 'notice-solver')).toBe('解決した人の名前')
-    expect(textOf(html, 'bang-count')).toBe('4')
+    // /api/ の数は 4（置いた時を 1 と数える）。画面に出す数は、置いた人の分を引いた 3
+    expect(textOf(html, 'bang-count')).toBe('3')
     expect(html).toContain('data-part="memo-picture"')
     // ここでは、何も足せない（ミニメモは、絵だけで、色や「のせる」は出ない）
     expect(html).not.toContain('data-part="memo-tools"')

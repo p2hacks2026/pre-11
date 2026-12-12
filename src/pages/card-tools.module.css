@@ -1,0 +1,13 @@
+/* カードのボタンの、1 段。左から順に並べ、入りきらない時は、この段の中で折り返す */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  padding: 0 6px;
+}
+
+/* 下の段は、上の段との間に細い線を引く（見る人のボタンと、直す人のボタンを分ける） */
+.bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.35);
+}

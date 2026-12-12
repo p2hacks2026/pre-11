@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { type Place, screenOfVersion } from '../api/places.ts'
+import { shownBangs } from './bang-count.ts'
 import { BulbMark } from './Bulb.tsx'
 import type { DetailContext } from './detail-context.ts'
 import styles from './detail-page.module.css'
@@ -134,7 +135,7 @@ export function DetailView({ placeId, noticeId, place, loading }: DetailViewProp
                 </div>
                 <div>
                   <dt>「たしかに」</dt>
-                  <dd data-part="bang-count">{notice.bangs ?? 0}</dd>
+                  <dd data-part="bang-count">{shownBangs(notice.bangs)}</dd>
                 </div>
               </dl>
               {(notice.sketch ?? []).length > 0 && (

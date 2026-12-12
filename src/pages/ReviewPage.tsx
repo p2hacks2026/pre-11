@@ -17,6 +17,7 @@ import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, ReplyButton } from './CardTalk.tsx'
 import CardWithdraw, { WithdrawButton } from './CardWithdraw.tsx'
 import CopyUrl from './CopyUrl.tsx'
+import CardIcon from './CardIcons.tsx'
 import CardTools from './CardTools.tsx'
 import { ConsultButton, ConsultPanel, useConsult } from './CardConsult.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
@@ -47,6 +48,7 @@ import { useRefresh } from './use-refresh.ts'
 import { versionSource } from './version-source.ts'
 import VersionHtml from './VersionHtml.tsx'
 import { withWorking } from './work.ts'
+import { switchInCardsPlace, useCardsBeside } from './use-cards-beside.ts'
 import WorkTag, { WorkStartButton, WorkStopButton } from './WorkTag.tsx'
 
 // 画面「レビューの場」（7版）。いちばん新しい版の画面1つと、その上の電球と、気づきごとのカードを出す。
@@ -586,6 +588,27 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const anyOpen = bulbs.some(({ notice }) => openCards.has(notice.number))
   const roomy = !anyOpen && !draft
 
+  // 「ぜんぶしまう」「ぜんぶ開く」の置き場所。カードの場所が出ている時（幅が広く、開いたカードか置く途中のカードがある時）は、カードの場所の上の端。それ以外は、画面の枠の上
+  const cardsBeside = useCardsBeside()
+  const switchInCards = switchInCardsPlace(cardsBeside, roomy, bulbs.length)
+  // 押すと、ボタンの置き場所が替わる事がある（カードの場所の上 ⇔ 画面の枠の上）。押したボタンは消えるので、同じ名前のボタンに、キーボードの位置を移す
+  function pressSwitch(change: () => void) {
+    const active = document.activeElement
+    const part = active instanceof HTMLElement ? active.dataset.part : undefined
+    change()
+    if (part === 'close-all' || part === 'open-all') requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-part="${part}"]`)?.focus())
+  }
+  const switchButtons = (
+    <>
+      <button type="button" data-part="close-all" onClick={() => pressSwitch(closeAll)}>
+        ぜんぶしまう
+      </button>
+      <button type="button" data-part="open-all" onClick={() => pressSwitch(openAll)}>
+        ぜんぶ開く
+      </button>
+    </>
+  )
+
   /** 取り下げた気づきを、この画面から外す（電球もカードも無くなる。決まり「取り下げる」） */
   function withdrawn(number: number) {
     setGone((now) => new Set(now).add(number))
@@ -616,40 +639,51 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} disabled={!place || putting} />
-        {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「描く」「取り組む」（取り組み中は「取り組みをやめる」）「相談」「解決」「取り下げる」。「解決」は、1行に収まる時は右の端 */}
-        <CardTools className={styles.cardTools}>
-          <BangButton notice={notice} talk={talk} disabled={!place || putting} />
-          <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
-          <button type="button" className={talkStyles.tool} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
-            描く
-          </button>
-          {notice.workingBy ? (
-            <WorkStopButton className={talkStyles.tool} onStop={() => void working.change(notice.number, false)} disabled={!place || putting || working.isBusy(notice.number)} />
-          ) : (
-            <WorkStartButton className={talkStyles.tool} onStart={() => void working.change(notice.number, true)} disabled={!place || putting || working.isBusy(notice.number)} />
-          )}
-          <ConsultButton
-            expanded={consult.talk(notice.number) !== undefined}
-            disabled={!place || putting}
-            onClick={() => {
-              // 相談の欄を開く時は、取り下げの確かめを閉じる
-              if (consult.talk(notice.number) === undefined) talk.cancelWithdraw(notice.number)
-              consult.toggle(notice.number)
-            }}
-          />
-          <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
-            解決
-          </button>
-          <WithdrawButton
-            className={`${talkStyles.tool} ${talkStyles.toolQuiet}`}
-            disabled={!place || putting}
-            onAsk={() => {
-              // 確かめを出す時は、返信の欄と相談の欄を閉じる（書きかけの返信は消えない。相談の案は消える。ミニメモは開いたまま）
-              talk.askWithdraw(notice.number)
-              consult.close(notice.number)
-            }}
-          />
-        </CardTools>
+        {/* カードのボタンが並ぶ所（主の色）。2 段。上は、見る人のボタン「たしかに」「返信」「描く」「相談」。下は、直す人のボタン「取り組む」（取り組み中は「取り組みをやめる」）「解決」「取り下げる」 */}
+        <CardTools
+          className={styles.cardTools}
+          top={
+            <>
+              <BangButton notice={notice} talk={talk} disabled={!place || putting} />
+              <ReplyButton notice={notice} talk={talk} disabled={!place || putting} />
+              <button type="button" className={talkStyles.tool} data-part="card-memo" aria-expanded={openMemos[notice.number] === true} onClick={() => toggleMemo(notice.number)} disabled={!place}>
+                <CardIcon name="draw" />
+                描く
+              </button>
+              <ConsultButton
+                expanded={consult.talk(notice.number) !== undefined}
+                disabled={!place || putting}
+                onClick={() => {
+                  // 相談の欄を開く時は、取り下げの確かめを閉じる
+                  if (consult.talk(notice.number) === undefined) talk.cancelWithdraw(notice.number)
+                  consult.toggle(notice.number)
+                }}
+              />
+            </>
+          }
+          bottom={
+            <>
+              {notice.workingBy ? (
+                <WorkStopButton className={talkStyles.tool} onStop={() => void working.change(notice.number, false)} disabled={!place || putting || working.isBusy(notice.number)} />
+              ) : (
+                <WorkStartButton className={talkStyles.tool} onStart={() => void working.change(notice.number, true)} disabled={!place || putting || working.isBusy(notice.number)} />
+              )}
+              <button type="button" className={styles.solveButton} data-part="card-solve" onClick={() => startSolve(notice.number)} disabled={!place || putting}>
+                <CardIcon name="solve" />
+                解決
+              </button>
+              <WithdrawButton
+                className={`${talkStyles.tool} ${talkStyles.toolQuiet}`}
+                disabled={!place || putting}
+                onAsk={() => {
+                  // 確かめを出す時は、返信の欄と相談の欄を閉じる（書きかけの返信は消えない。相談の案は消える。ミニメモは開いたまま）
+                  talk.askWithdraw(notice.number)
+                  consult.close(notice.number)
+                }}
+              />
+            </>
+          }
+        />
         {/* 取り下げの確かめ（カードのボタンの下） */}
         {talk.isWithdrawing(notice.number) && (
           <CardWithdraw
@@ -870,12 +904,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         )}
         {bulbs.length > 0 && (
           <div className={styles.cardSwitch} data-part="card-switch">
-            <button type="button" data-part="close-all" onClick={closeAll}>
-              ぜんぶしまう
-            </button>
-            <button type="button" data-part="open-all" onClick={openAll}>
-              ぜんぶ開く
-            </button>
+            {!switchInCards && switchButtons}
             {htmlTouched ? touchedNote : (
               roomy && <span data-part="cards-hint">電球を押すと、気づきが開きます</span>
             )}
@@ -964,24 +993,32 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             )}
           </div>
 
-          <ol className={styles.cards} data-part="cards" aria-label="気づきのカード">
-            {rows.map((row) => (
-              row.kind === 'card' ? (
-                card(row.bulb)
-              ) : (
-                <DraftCard
-                  key="draft"
-                  word={row.draft.word}
-                  message={message}
-                  inputRef={wordInput}
-                  onWord={(word) => setDraft((now) => (now ? { ...now, word } : now))}
-                  onPut={put}
-                  onCancel={stopAdding}
-                  busy={putting}
-                />
-              )
-            ))}
-          </ol>
+          {/* カードの場所。幅が広く、カードの場所が出ている時は、上の端に「ぜんぶしまう」「ぜんぶ開く」が付く */}
+          <div className={styles.cardsPlace} data-part="cards-place">
+            {switchInCards && (
+              <div className={styles.cardsSwitch} data-part="card-switch-cards">
+                {switchButtons}
+              </div>
+            )}
+            <ol className={styles.cards} data-part="cards" aria-label="気づきのカード">
+              {rows.map((row) => (
+                row.kind === 'card' ? (
+                  card(row.bulb)
+                ) : (
+                  <DraftCard
+                    key="draft"
+                    word={row.draft.word}
+                    message={message}
+                    inputRef={wordInput}
+                    onWord={(word) => setDraft((now) => (now ? { ...now, word } : now))}
+                    onPut={put}
+                    onCancel={stopAdding}
+                    busy={putting}
+                  />
+                )
+              ))}
+            </ol>
+          </div>
 
           {showBulbs && showLinks && <BulbLinks work={work} hot={hot} />}
         </section>

@@ -417,7 +417,8 @@
   font-size: 0.85rem;
 }
 
-.page .cardSwitch button {
+.page .cardSwitch button,
+.page .cardsSwitch button {
   padding: 4px 16px;
   border: 1.5px solid #cfd2ee;
   border-radius: var(--round-pill);
@@ -444,6 +445,21 @@
 
 .page .cardSwitch .linksToggle {
   display: none;
+}
+
+/* カードの場所（「ぜんぶしまう」「ぜんぶ開く」と、カードの列）。幅が狭い時は、中の物が、そのまま画面の流れに並ぶ（幅が広い時は、下の @media） */
+.cardsPlace {
+  display: contents;
+}
+
+/* カードの場所の上の端の「ぜんぶしまう」「ぜんぶ開く」（幅が広く、カードの場所が出ている時だけ） */
+.cardsSwitch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 0;
+  font-size: 0.85rem;
 }
 
 /* カードの列 */
@@ -531,13 +547,8 @@
   overflow-wrap: anywhere;
 }
 
-/* カードのボタンが並ぶ所（主の色）。左から順に並べ、入りきらない時は折り返す */
+/* カードのボタンが並ぶ所（主の色）。2 段に分ける（段の並び方は、card-tools.module.css） */
 .cardTools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 8px;
-  padding-left: 8px;
   min-height: 12px;
   background: var(--main);
   color: #fff;
@@ -555,7 +566,10 @@
 
 /* 「解決」。折り返す時は、ほかのボタンの続きに並ぶ */
 .solveButton {
-  margin: 8px 8px 8px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0;
   padding: 4px 16px;
   border: 1.5px solid #fff;
   border-radius: var(--round-pill);
@@ -563,11 +577,6 @@
   color: #fff;
   font-weight: 600;
   font-size: 0.85rem;
-}
-
-/* 1行に収まる時（CardTools.tsx が印を付ける）は、右の端 */
-.cardTools[data-oneline='true'] .solveButton {
-  margin-left: auto;
 }
 
 .solveButton:disabled {
@@ -735,6 +744,12 @@
     margin: 0;
   }
 
+  .cardsPlace {
+    display: block;
+    flex: none;
+    width: 360px;
+  }
+
   .cards {
     flex: none;
     width: 360px;
@@ -748,7 +763,7 @@
     width: min(100%, var(--screen-width, 560px), 72dvh * var(--screen-ratio, 1000));
   }
 
-  .work[data-roomy='true'] .cards {
+  .work[data-roomy='true'] .cardsPlace {
     display: none;
   }
 }

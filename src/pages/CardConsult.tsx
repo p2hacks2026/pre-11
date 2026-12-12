@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import face from '../../design/guide-face.png'
 import type { Idea } from '../../shared/suggestions.ts'
 import { consultNotice } from '../api/suggestions.ts'
+import CardIcon from './CardIcons.tsx'
 import CopyButton from './CopyButton.tsx'
 import { ideasText } from './copy-text.ts'
 import styles from './card-consult.module.css'
@@ -72,6 +73,7 @@ export function useConsult(placeId: string | undefined, openCards: ReadonlySet<n
 export function ConsultButton({ expanded, disabled, onClick }: { expanded: boolean; disabled?: boolean; onClick: () => void }) {
   return (
     <button type="button" className={talkStyles.tool} data-part="card-consult" aria-expanded={expanded} disabled={disabled} onClick={onClick}>
+      <CardIcon name="consult" />
       相談
     </button>
   )

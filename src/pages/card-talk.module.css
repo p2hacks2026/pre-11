@@ -1,7 +1,10 @@
 /* カードのボタン（主の色の並びの上）。ほかのカードのボタンも、この形に揃える */
 .tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   margin: 8px 0;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border: 1.5px solid #fff;
   border-radius: var(--round-pill);
   background: transparent;
