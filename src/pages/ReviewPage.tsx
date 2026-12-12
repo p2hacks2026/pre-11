@@ -15,6 +15,7 @@ import { mergeTalk } from './card-talk.ts'
 import { carryBounce, reducedMotion } from './motion.ts'
 import talkStyles from './card-talk.module.css'
 import { BangButton, CardReplyForm, CardTalkBody, OpenButton, ReplyButton } from './CardTalk.tsx'
+import CardWithdraw from './CardWithdraw.tsx'
 import CardTools from './CardTools.tsx'
 import CityCarry, { type CarriedBulb } from './CityCarry.tsx'
 import type { DetailContext } from './detail-context.ts'
@@ -27,7 +28,7 @@ import { addCarried } from './night-city.ts'
 import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbLine, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
-import { addNotice } from './review-notices.ts'
+import { addNotice, stillThere, withoutGone } from './review-notices.ts'
 import { type ImageSize, keptScroll, screenStyleOf } from './roomy-screen.ts'
 import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
@@ -59,7 +60,7 @@ export default function ReviewPage() {
   // 場を読む（決まり「場の作り方」）。場の URL を開けば、どの端末でも、置いてある版と気づきが出る
   const { place, loading, reload } = usePlace(placeId)
   // 開いたままにしていると、1分ごとに読み直す（決まり「更新」）。ほかの人が足した版は、押すまで差し替えない
-  const { shown, newVersion, showNewVersions } = useRefresh(placeId, place)
+  const { shown, newVersion, showNewVersions, readAt } = useRefresh(placeId, place)
   // 場が出たら、端末が覚える（決まり「前に入った場」。タブを替えて出た場は、覚えない）。
   // 読み直した場（shown）で呼ぶので、開いている間にほかの人が足したタブへ替えても、覚えない
   useEffect(() => {
@@ -76,6 +77,7 @@ export default function ReviewPage() {
       onReload={reload}
       newVersion={newVersion}
       onShowNewVersion={showNewVersions}
+      readAt={readAt}
     />
   )
 }
@@ -91,6 +93,8 @@ type ReviewViewProps = {
   onReload?: () => Promise<void>
   /** ほかの人が足した、まだ出していない版があるか（決まり「更新」） */
   newVersion?: boolean
+  /** 場を読み直し始めた時刻（読み直していない時は null）。決まり「取り下げる」で、この画面で置いた気づきが、ほかの人に取り下げられたかを分ける */
+  readAt?: number | null
   /** 「画面が新しくなりました」を押した時。画面を、新しい版に差し替える */
   onShowNewVersion?: () => void
 }
@@ -125,7 +129,7 @@ const CARRY_BULB: Point = [23, 60]
 const MOVE_NOTE_MS = 6000
 
 /** 場を読んだ結果を受け取って、レビューの場を描く */
-export function ReviewView({ placeId, place, loading, onReload, newVersion = false, onShowNewVersion }: ReviewViewProps) {
+export function ReviewView({ placeId, place, loading, onReload, newVersion = false, onShowNewVersion, readAt = null }: ReviewViewProps) {
   // 場の番号は、URL に入れられる形に直してから使う（# や / が入っていても、行き先が壊れないように）
   const placePath = `/review/${encodeURIComponent(placeId ?? '')}`
   const origin = typeof window === 'undefined' ? '' : window.location.origin
@@ -137,15 +141,22 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
 
   // 置いた気づき。開いた時に読んだ物に、この画面で置いた物を足す
   const [added, setAdded] = useState<Notice[]>([])
+  // この画面で置いた時刻（番号ごと）
+  const placedAt = useRef(new Map<number, number>())
   // カードの「たしかに」「返信」「ひろげる」（決まり「気づきのカード」）。この画面で足した分は、読んだ気づきに重ねる
   const talk = useCardTalk(place?.id, placePath)
   // この画面で「のせる」を押して返ってきたミニメモの絵（カードにも、「ひろげる」にも、詳細にも、これを重ねて出す）
   const [postedSketches, setPostedSketches] = useState<Record<number, Line[]>>({})
   // 「取り組む」の札（決まり「取り組む」）
   const working = useWork({ placeId: place?.id, placePath, read: place?.notices, say: talk.say })
+  // 取り下げた気づき（決まり「取り下げる」）。この画面で取り下げた物の番号。ほかの人が取り下げた物は、1分ごとの読み直しで、読んだ気づきから無くなる
+  const [gone, setGone] = useState<ReadonlySet<number>>(() => new Set())
   const notices = useMemo(
-    () => (place ? withWorking(withPostedSketches(mergeTalk(added.reduce(addNotice, place.notices), talk.updates), postedSketches), working.changes, place.notices) : []),
-    [place, added, talk.updates, postedSketches, working.changes],
+    () =>
+      place
+        ? withoutGone(withWorking(withPostedSketches(mergeTalk(stillThere(added, place.notices, placedAt.current, readAt).reduce(addNotice, place.notices), talk.updates), postedSketches), working.changes, place.notices), gone)
+        : [],
+    [place, added, talk.updates, postedSketches, working.changes, gone, readAt],
   )
   // 気づきの詳細を重ねている間は、後ろの場に、キーボードでも触れない（inert）
   const detailOpen = useMatch('/review/:placeId/detail/:noticeId') !== null
@@ -364,6 +375,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setMessage('')
     try {
       const notice = await placeNotice(place.id, step.notice, step.name, latest?.number)
+      placedAt.current.set(notice.number, Date.now())
       setAdded((list) => addNotice(list, notice))
       setAdding(false)
       setDraft(null)
@@ -470,6 +482,12 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const anyOpen = bulbs.some(({ notice }) => openCards.has(notice.number))
   const roomy = !anyOpen && !draft
 
+  /** 取り下げた気づきを、この画面から外す（電球もカードも無くなる。決まり「取り下げる」） */
+  function withdrawn(number: number) {
+    setGone((now) => new Set(now).add(number))
+    setHot((now) => (now === number ? null : now))
+  }
+
   /** カード1枚（決まり「気づきのカード」）。ボタンは card-tools に、札は card-tags に、1行ずつ足す */
   function card({ notice }: BulbOnScreen) {
     const isHot = hot === notice.number
@@ -494,6 +512,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           </span>
         </button>
         <CardTalkBody notice={notice} talk={talk} />
+        {talk.isExpanded(notice.number) && <CardWithdraw placeId={place?.id} placePath={placePath} number={notice.number} disabled={!place || putting} onWithdrawn={withdrawn} />}
         {/* カードのボタンが並ぶ所（主の色）。仕様書の順は「たしかに」「返信」「かく」「ひろげる」「取り組む」「解決」。「解決」は、1行に収まる時は右の端 */}
         <CardTools className={styles.cardTools}>
           <BangButton notice={notice} talk={talk} disabled={!place || putting} />

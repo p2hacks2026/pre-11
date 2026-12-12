@@ -19,6 +19,8 @@ const bodyOf = (body) => {
 export function createFakeApi(sample, { now = () => new Date().toISOString(), unavailable = () => {} } = {}) {
   const place = structuredClone(sample.place)
   const rows = structuredClone(sample.history)
+  // 取り下げた気づきの番号（次に置く気づきの番号に、使い回さない）
+  const gone = []
   const latest = () => place.versions.at(-1).number
 
   const record = (kind, by, noticeNumber = null) =>
@@ -37,7 +39,7 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
     if (value.versionNumber !== undefined && value.versionNumber !== latest()) return refuse(409, 'stale_version')
     const by = nameOf(headers)
     const notice = {
-      number: Math.max(0, ...place.notices.map((one) => one.number)) + 1,
+      number: Math.max(0, ...place.notices.map((one) => one.number), ...gone) + 1,
       versionNumber: latest(),
       ...checked.notice,
       createdAt: now(),
@@ -61,6 +63,13 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
   function change(notice, action, headers, body) {
     if (notice.fixed) return refuse(409, 'solved')
     const by = nameOf(headers)
+    // 取り下げ（決まり「取り下げる」）。場から外す。番号は、使い回さない（次の番号は、取り下げた物も数えて決める）
+    if (action === 'withdraw') {
+      place.notices.splice(place.notices.indexOf(notice), 1)
+      gone.push(notice.number)
+      record('notice_withdrawn', by, notice.number)
+      return json({ number: notice.number })
+    }
     if (action === 'bangs') {
       const again = notice.bangNames.includes(by)
       if (!again) {
@@ -125,7 +134,7 @@ export function createFakeApi(sample, { now = () => new Date().toISOString(), un
     if (method === 'POST' && path === `${base}/suggestions`) return refuse(503, 'suggest_not_configured')
     if (method === 'GET' && path.startsWith('/api/places/')) return refuse(404, 'not_found')
     if (method === 'POST' && path === `${base}/notices`) return placeNotice(headers, init.body)
-    const action = new RegExp(`^${base}/notices/(\\d+)/(bangs|answers|memo|work)$`).exec(path)
+    const action = new RegExp(`^${base}/notices/(\\d+)/(bangs|answers|memo|work|withdraw)$`).exec(path)
     if (action && method === (action[2] === 'work' ? 'PUT' : 'POST')) {
       const notice = place.notices.find((one) => one.number === Number(action[1]))
       // 返事を受けた側が中身を書き換えても、覚えている物が変わらないように、json() で写して返している

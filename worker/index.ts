@@ -2,7 +2,7 @@ import { routeBuilds } from './builds.ts'
 import { frameMove } from './frame-move.ts'
 import { routeGithub } from './github.ts'
 import { getHistory } from './history.ts'
-import { addBang, addMemo, placeAnswer, placeNotice, setWorking } from './notices.ts'
+import { addBang, addMemo, placeAnswer, placeNotice, setWorking, withdrawNotice } from './notices.ts'
 import { getParts } from './parts.ts'
 import { addVersion, countPlaces, createPlace, getPlace, getVersionFile, openPlace } from './places.ts'
 import { askSuggestions } from './suggestions.ts'
@@ -78,6 +78,11 @@ async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, 'w
   // /api/places/:placeId/notices/:number/work（決まり「取り組む」）
   if (sub === 'notices' && leaf === 'work' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
     return request.method === 'PUT' ? setWorking(placeId, Number(number), request, env) : notFound()
+  }
+
+  // /api/places/:placeId/notices/:number/withdraw（決まり「取り下げる」）
+  if (sub === 'notices' && leaf === 'withdraw' && /^[1-9][0-9]{0,8}$/.test(number ?? '')) {
+    return request.method === 'POST' ? withdrawNotice(placeId, Number(number), request, env) : notFound()
   }
 
   // /api/places/:placeId/versions（解決にする。修正後の画面を、新しい版にする）

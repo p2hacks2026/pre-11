@@ -15,6 +15,7 @@ const whatOf: Record<HistoryKind, string> = {
   memo_drawn: 'ミニメモに描いた',
   work_started: '取り組み始めた',
   work_stopped: '取り組みをやめた',
+  notice_withdrawn: '取り下げた',
 }
 
 /** 何をしたか。気づきに関わる行には気づきの番号、版に関わる行には版の番号を添える（例: 解決した（気づき 2）） */

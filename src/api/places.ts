@@ -264,6 +264,19 @@ export async function setWorking(placeId: string, noticeNumber: number, working:
   return data as Notice
 }
 
+/**
+ * 気づきを取り下げる（決まり「取り下げる」）。誰でも取り下げられる。取り下げた気づきは、レビューの場から無くなる（元に戻せない）。
+ * 断られた時は、理由（error の語）を持ったエラーを投げる（解決した気づきは solved、もう無い気づきは not_found）
+ */
+export async function withdrawNotice(placeId: string, noticeNumber: number, name: string): Promise<void> {
+  const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/withdraw`, {
+    method: 'POST',
+    headers: { 'X-Name': encodeURIComponent(name) },
+  })
+  const data = (await response.json().catch(() => ({}))) as { number?: number; error?: string }
+  if (!response.ok || data.number !== noticeNumber) throw new Error(data.error ?? 'failed')
+}
+
 /** 「たしかに」を足す。足した後の気づきを返す（同じ名前の2回目は、again が true で、数は変わらない）。断られた時は、理由（error の語）を持ったエラーを投げる */
 export async function addBang(placeId: string, noticeNumber: number, name: string): Promise<Notice & { again?: boolean }> {
   const response = await fetch(`/api/places/${encodeURIComponent(placeId)}/notices/${noticeNumber}/bangs`, {
