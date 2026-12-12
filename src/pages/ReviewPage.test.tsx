@@ -70,6 +70,13 @@ describe('画面「レビューの場」の置き場所', () => {
     expect(html).toContain('/review/abc123</dd>')
   })
 
+  it('案内の行は、文が無い間も高さを空けてある（「気づきを追加」を押しても、画面の場所が動かない。決まり「気づきの置き方」）', () => {
+    const row = /<p\b[^>]*data-part="notice-message"[^>]*>/.exec(view(placeWith([])))?.[0] ?? ''
+    expect(row).toContain('data-reserve="true"')
+    // 場が無い間は、空けない
+    expect(/<p\b[^>]*data-part="notice-message"[^>]*>/.exec(view(null))?.[0]).toContain('data-reserve="false"')
+  })
+
   it('「電球」と「線」の切り替えが出て、どちらも出る状態で始まる（決まり「電球と線の表示」）', () => {
     expect(html).toMatch(/<button\b[^>]*data-part="toggle-bulbs"[^>]*aria-pressed="true"/)
     expect(html).toMatch(/<button\b[^>]*data-part="toggle-links"[^>]*aria-pressed="true"/)

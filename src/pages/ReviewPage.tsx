@@ -676,7 +676,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         </div>
 
         {/* 置く状態の時の案内（電球を置く所を押す前だけ） */}
-        <p className={styles.message} role="status" data-part="notice-message">
+        <p className={styles.message} role="status" data-part="notice-message" data-reserve={Boolean(latest)}>
           {adding && !draft && !carry ? bulbMessages.hint : solveNotice}
         </p>
 
