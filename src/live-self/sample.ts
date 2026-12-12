@@ -11,17 +11,17 @@ const SAMPLE_FILE = '見本の画面.svg'
 const screen = [
   '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="640" viewBox="0 0 390 640">',
   '<rect width="390" height="640" fill="#f5f1e6"/>',
-  '<rect width="390" height="56" fill="#6268ce"/>',
+  '<rect width="390" height="56" fill="#2A468A"/>',
   '<text x="20" y="35" font-family="sans-serif" font-size="20" fill="#fff">見本のアプリ</text>',
-  '<text x="20" y="110" font-family="sans-serif" font-size="22" fill="#343857">今日のおすすめ</text>',
+  '<text x="20" y="110" font-family="sans-serif" font-size="22" fill="#282C4A">今日のおすすめ</text>',
   '<rect x="20" y="130" width="350" height="120" rx="12" fill="#fff" stroke="#c9c3b3"/>',
-  '<text x="36" y="170" font-family="sans-serif" font-size="16" fill="#343857">きょうの献立</text>',
+  '<text x="36" y="170" font-family="sans-serif" font-size="16" fill="#282C4A">きょうの献立</text>',
   '<text x="36" y="200" font-family="sans-serif" font-size="14" fill="#6b6f8f">焼き魚と、ほうれん草のおひたし</text>',
-  '<rect x="20" y="280" width="350" height="48" rx="24" fill="#6268ce"/>',
+  '<rect x="20" y="280" width="350" height="48" rx="24" fill="#2A468A"/>',
   '<text x="195" y="310" font-family="sans-serif" font-size="16" fill="#fff" text-anchor="middle">注文する</text>',
   '<text x="20" y="380" font-family="sans-serif" font-size="14" fill="#6b6f8f">※ 文字が小さくて読みにくい所が、あるかもしれません</text>',
   '<rect x="20" y="420" width="160" height="44" rx="8" fill="#e6e1d2"/>',
-  '<text x="100" y="448" font-family="sans-serif" font-size="14" fill="#343857" text-anchor="middle">もどる</text>',
+  '<text x="100" y="448" font-family="sans-serif" font-size="14" fill="#282C4A" text-anchor="middle">もどる</text>',
   '</svg>',
 ].join('')
 

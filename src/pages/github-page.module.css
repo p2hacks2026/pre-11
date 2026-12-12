@@ -11,9 +11,9 @@
   justify-content: center;
   min-height: 44px;
   padding: 8px 16px;
-  border: 2px solid #6268ce;
+  border: 2px solid #2A468A;
   border-radius: var(--round-pill);
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font: inherit;
   font-weight: 600;
@@ -43,7 +43,7 @@
   width: 100%;
   padding: 8px 8px;
   border-radius: var(--round-large) var(--round-large) 0 0;
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font-size: 0.9rem;
   font-weight: 600;
@@ -62,7 +62,7 @@
 }
 
 .list li + li {
-  border-top: 1px solid #6268ce;
+  border-top: 1px solid #2A468A;
 }
 
 .list label {
@@ -83,7 +83,7 @@
 .field select {
   min-height: 44px;
   padding: 8px;
-  border: 1px solid #343857;
+  border: 1px solid #282C4A;
   border-radius: var(--round-small);
   background: #fff;
   font: inherit;
@@ -106,7 +106,7 @@
 
 .page .close {
   background: transparent;
-  color: #343857;
+  color: #282C4A;
 }
 
 /* リポジトリが1つも無い時の文と、入れるためのリンク。一覧と同じ白い箱に出す */
@@ -133,7 +133,7 @@
   width: 100%;
   min-height: 44px;
   padding: 8px;
-  border: 1px solid #343857;
+  border: 1px solid #282C4A;
   border-radius: var(--round-small);
   background: #fff;
   font: inherit;
@@ -155,7 +155,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: #343857;
+  color: #282C4A;
   font-size: 0.9rem;
 }
 
@@ -164,9 +164,9 @@
   flex-shrink: 0;
   margin-left: auto;
   padding: 2px 8px;
-  border: 1px solid #6268ce;
+  border: 1px solid #2A468A;
   border-radius: var(--round-pill);
-  color: #343857;
+  color: #282C4A;
   font-size: 0.75rem;
   font-weight: 600;
 }

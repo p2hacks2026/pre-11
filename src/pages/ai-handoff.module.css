@@ -1,4 +1,4 @@
-/* 決まり「AI に渡す」。色は決まり「見た目」: 夜 #343857、紙 #EFE9DC、主 #6268CE */
+/* 決まり「AI に渡す」。色は決まり「見た目」: 夜 #282C4A、紙 #EFE9DC、主 #2A468A */
 
 /* 上の帯のボタン（「変更の履歴」と同じ見た目で、右に並べる） */
 .barButton {
@@ -45,7 +45,7 @@
   width: 100%;
   height: min(52vh, 480px);
   padding: 8px 16px;
-  border: 1.5px solid #6268ce;
+  border: 1.5px solid #2A468A;
   border-radius: var(--round-small);
   background: #fff;
   color: #22243a;
@@ -78,7 +78,7 @@
 .main,
 .sub {
   padding: 8px 16px;
-  border: 1.5px solid #6268ce;
+  border: 1.5px solid #2A468A;
   border-radius: var(--round-pill);
   font: inherit;
   font-weight: 600;
@@ -86,13 +86,13 @@
 }
 
 .main {
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
 }
 
 .sub {
   background: transparent;
-  color: #6268ce;
+  color: #2A468A;
 }
 
 .main:disabled,

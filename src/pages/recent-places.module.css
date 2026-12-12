@@ -105,7 +105,7 @@
   padding: 12px;
   border-radius: var(--round-large);
   background: #efe9dc;
-  color: #343857;
+  color: #282C4A;
   box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
 }
 
@@ -160,16 +160,16 @@
 }
 
 .tag .enter {
-  border: 1.5px solid #6268ce;
-  background: #6268ce;
+  border: 1.5px solid #2A468A;
+  background: #2A468A;
   color: #fff;
   font-weight: 600;
 }
 
 .tag .remove {
-  border: 1.5px solid #343857;
+  border: 1.5px solid #282C4A;
   background: transparent;
-  color: #343857;
+  color: #282C4A;
   font-weight: 400;
 }
 

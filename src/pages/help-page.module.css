@@ -12,7 +12,7 @@
   border-radius: var(--round-large);
   background: #efe9dc;
   font-family: system-ui, sans-serif;
-  color: #343857;
+  color: #282C4A;
 }
 
 .page *,
@@ -29,7 +29,7 @@
   padding: 8px 16px;
   border: 0;
   border-radius: var(--round-pill);
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font: inherit;
   text-decoration: none;
@@ -85,7 +85,7 @@
 
 .bubble {
   padding: 8px 16px;
-  border: 1px solid rgb(52 56 87 / 25%);
+  border: 1px solid rgb(40 44 74 / 25%);
   border-radius: var(--round-large);
   background: transparent;
 }
@@ -98,7 +98,7 @@
 
 .section {
   padding: 8px;
-  border: 1px solid rgb(52 56 87 / 25%);
+  border: 1px solid rgb(40 44 74 / 25%);
   border-radius: var(--round-large);
 }
 

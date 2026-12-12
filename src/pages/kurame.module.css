@@ -86,9 +86,9 @@
 .bubble .copy {
   flex: none;
   padding: 0 16px;
-  border: 1.5px solid #6268ce;
+  border: 1.5px solid #2A468A;
   background: transparent;
-  color: #4b50ab;
+  color: #2A468A;
 }
 
 /* 「コピー」と、結果の文（提案が出ている間だけ） */
@@ -159,10 +159,10 @@
   min-height: 44px;
   margin-top: 10px;
   padding: 0 16px;
-  border: 1.5px solid #6268ce;
+  border: 1.5px solid #2A468A;
   border-radius: var(--round-pill);
   background: transparent;
-  color: #4b50ab;
+  color: #2A468A;
   font-size: 15px;
   font-weight: 600;
 }
@@ -177,7 +177,7 @@
 
 .bubble .ask {
   border: 0;
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font-weight: 600;
 }

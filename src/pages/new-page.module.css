@@ -11,9 +11,9 @@
   justify-content: center;
   min-height: 48px;
   padding: 8px 16px;
-  border: 2px solid #6268ce;
+  border: 2px solid #2A468A;
   border-radius: var(--round-pill);
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font: inherit;
   font-weight: 600;
@@ -53,7 +53,7 @@
   min-height: 44px;
   margin: 0;
   padding: 8px;
-  border: 1px dashed #343857;
+  border: 1px dashed #282C4A;
   border-radius: var(--round-small);
   background: #fff;
   overflow-wrap: anywhere;
@@ -110,7 +110,7 @@
 .field input {
   min-height: 44px;
   padding: 8px;
-  border: 1px solid #343857;
+  border: 1px solid #282C4A;
   border-radius: var(--round-small);
   background: #fff;
   font: inherit;
@@ -164,10 +164,10 @@
 .page .create {
   border-color: #ffe933;
   background: #ffe933;
-  color: #343857;
+  color: #282C4A;
 }
 
 .page .back {
   background: transparent;
-  color: #343857;
+  color: #282C4A;
 }

@@ -1,9 +1,9 @@
 /* 画面「新しく始める」「GitHub から選ぶ」の、共通の枠（Stage.tsx）。色は、レイアウトの絵に書いてある色。 */
 
 .stage {
-  --night: #343857;
+  --night: #282C4A;
   --paper: #efe9dc;
-  --blue: #6268ce;
+  --blue: #2A468A;
 
   /* body の外側の余白（ブラウザの既定）に左右されないように、画面いっぱいに置き、中で縦に送る */
   position: fixed;
@@ -29,6 +29,8 @@
   flex: 0 0 auto;
   height: 56px;
   background: var(--blue);
+  /* 主の色は暗いので、夜の地と見分けられるよう、紙の色の細い線で縁取る */
+  border-bottom: 1px solid var(--paper);
 }
 
 /* 帯の下。中央に吹き出しの枠、その右に案内役 */
@@ -68,8 +70,8 @@
 .guide {
   grid-column: 3;
   justify-self: start;
-  /* 立ち絵（848×1200）。縦横の比は、そのまま */
-  width: min(200px, 100%);
+  /* 立ち絵（848×1200）。縦横の比は、そのまま。23版で、22版までの 1.5 倍（200px → 300px）。列より広くならない（狭い幅で箱に重ならない） */
+  width: min(300px, 100%);
   height: auto;
   aspect-ratio: 848 / 1200;
 }
