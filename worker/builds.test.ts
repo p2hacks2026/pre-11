@@ -484,3 +484,107 @@ describe('組み立てた HTML で、場と版を作る', () => {
     expect(await send(env, versions, github.fake.html, { ...from(second), ...solving(env, placeId) })).toMatchObject({ status: 201, body: { number: 2 } })
   })
 })
+
+describe('移った先の画面のタブ（決まり「移った先の画面」）', () => {
+  const screenHeaders = (origin: string, screen = '/cart', over: Partial<typeof WANTED> = {}) => ({
+    'X-From-Place': origin,
+    'X-File-Name': encodeURIComponent(screen),
+    'X-Github-Repo': encodeURIComponent(over.repo ?? WANTED.repo),
+    'X-Github-Branch': encodeURIComponent(over.branch ?? WANTED.branch),
+    'X-Github-Path': encodeURIComponent(over.path ?? WANTED.path),
+    'X-Github-Screen': encodeURIComponent(screen),
+  })
+  const readPlace = async (env: Env, placeId: string) =>
+    (await (await handle(new Request(`https://tool.test/api/places/${placeId}`), env)).json()) as {
+      versions: { number: number; fileName: string; github?: object }[]
+      tabs: { placeId: string; fileName: string; app?: object; screen?: string }[]
+    }
+
+  async function origin() {
+    const github = stubGithub()
+    const base = setup()
+    const id = await built(base.env, github)
+    const { placeId } = (await send(base.env, '/api/places', HTML, from(id))).body
+    return { ...base, github, placeId, buildId: id }
+  }
+
+  it('元のタブの版と同じ HTML で、画面の path のタブができる。元のタブは変わらない', async () => {
+    const { env, placeId } = await origin()
+    const made = await send(env, '/api/places', HTML, screenHeaders(placeId))
+    expect(made.status).toBe(201)
+    const tab = await readPlace(env, made.body.placeId)
+    expect(tab.versions).toHaveLength(1)
+    expect(tab.versions[0]).toMatchObject({ fileName: '/cart', github: { ...WANTED, webApp: true, screen: '/cart' } })
+    // どちらの場から読んでも、タブは作った順。同じアプリの見分け（app）と、画面の path（screen）が付く
+    const app = WANTED
+    expect(tab.tabs).toMatchObject([{ placeId, fileName: 'app', app }, { placeId: made.body.placeId, fileName: '/cart', app, screen: '/cart' }])
+    expect(tab.tabs[0]).not.toHaveProperty('screen')
+    const first = await readPlace(env, placeId)
+    expect(first.versions).toHaveLength(1)
+    expect(first.tabs).toEqual(tab.tabs)
+    expect(first.versions[0].github).not.toHaveProperty('screen')
+  })
+
+  it('違う HTML・元と違う出どころ・形の違う path・組み立ての番号つきは断る。場もファイルもできない', async () => {
+    const { env, DB, FILES, placeId, buildId } = await origin()
+    const places = DB.rows('SELECT id FROM places').length
+    const files = FILES.files.size
+    const swapped = HTML.replace('組み立てた', '差し替えた')
+    for (const [html, headers] of [
+      [swapped, screenHeaders(placeId)],
+      [`${HTML} `, screenHeaders(placeId)],
+      [HTML, screenHeaders(placeId, '/cart', { branch: 'other' })],
+      [HTML, screenHeaders(placeId, '/cart', { path: 'sub/' })],
+      [HTML, screenHeaders(placeId, 'cart')],
+      [HTML, screenHeaders(placeId, '/cart?id=1')],
+      [HTML, screenHeaders(placeId, '/a b')],
+      [HTML, { ...screenHeaders(placeId), 'X-Github-Build': buildId }],
+      [HTML, { ...screenHeaders(placeId), 'X-From-Place': '' }],
+      [HTML, { ...screenHeaders(placeId), 'X-From-Place': 'z'.repeat(16) }],
+    ] as const) {
+      const result = await send(env, '/api/places', html, headers)
+      expect(result.status).toBe(400)
+    }
+    expect(DB.rows('SELECT id FROM places')).toHaveLength(places)
+    expect(FILES.files.size).toBe(files)
+  })
+
+  it('画面の名前（X-File-Name）が path と違う時は断る。元のタブが古い版を見せていても、見せていた版（X-Base-Version）と同じ HTML なら作れる', async () => {
+    const { env, github, placeId } = await origin()
+    expect(await send(env, '/api/places', HTML, { ...screenHeaders(placeId), 'X-File-Name': 'cart' })).toMatchObject({ status: 400, body: { error: 'bad_source' } })
+    // 元のタブに、新しい版が足された後
+    github.fake.commit = 'b'.repeat(40)
+    github.fake.html = HTML.replace('組み立てた画面', '直した後の画面')
+    github.fake.run = null
+    const second = await built(env, github, { ...WANTED, placeId })
+    expect(await send(env, `/api/places/${placeId}/versions`, github.fake.html, { ...from(second), ...solving(env, placeId) })).toMatchObject({ status: 201, body: { number: 2 } })
+    // 古い版（1）を見せていた画面からは、1 の HTML で作れる。何も言わなければ、新しい版と比べるので、断られる
+    expect((await send(env, '/api/places', HTML, { ...screenHeaders(placeId), 'X-Base-Version': '1' })).status).toBe(201)
+    expect((await send(env, '/api/places', HTML, screenHeaders(placeId))).status).toBe(400)
+    expect((await send(env, '/api/places', HTML, { ...screenHeaders(placeId), 'X-Base-Version': 'x' })).status).toBe(400)
+  })
+
+  it('Web のアプリの版でない場からは、作れない', async () => {
+    const { env } = setup()
+    const plain = await send(env, '/api/places', HTML, {})
+    expect(await send(env, '/api/places', HTML, screenHeaders(plain.body.placeId))).toMatchObject({ status: 400, body: { error: 'bad_source' } })
+  })
+
+  it('移った先のタブの「最新を取り込む」は、そのタブだけに版を足す。画面の path が違うと、足せない', async () => {
+    const { env, github, placeId } = await origin()
+    const tab = (await send(env, '/api/places', HTML, screenHeaders(placeId))).body.placeId
+    github.fake.commit = 'b'.repeat(40)
+    github.fake.html = HTML.replace('組み立てた画面', '直した後の画面')
+    github.fake.run = null
+    const second = await built(env, github, { ...WANTED, placeId: tab })
+    const url = `/api/places/${tab}/versions`
+    const named = { ...from(second), 'X-Github-Screen': encodeURIComponent('/cart') }
+    expect(await send(env, url, github.fake.html, { ...from(second), ...solving(env, tab) })).toMatchObject({ status: 400, body: { error: 'bad_source' } })
+    expect(await send(env, url, github.fake.html, { ...named, 'X-Github-Screen': encodeURIComponent('/pay'), ...solving(env, tab) })).toMatchObject({ status: 400, body: { error: 'bad_source' } })
+    expect(await send(env, url, github.fake.html, { ...named, ...solving(env, tab) })).toMatchObject({ status: 201, body: { number: 2 } })
+    const after = await readPlace(env, tab)
+    expect(after.versions.map((version) => version.github)).toMatchObject([{ screen: '/cart' }, { screen: '/cart' }])
+    // 元のタブの版は、増えない
+    expect((await readPlace(env, placeId)).versions).toHaveLength(1)
+  })
+})

@@ -1,8 +1,7 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { HTML_SIZES, HTML_TYPE, type HtmlWidth, htmlContentType } from '../../shared/files.ts'
-import { FRAME_HASH_NAME } from '../../shared/frame.ts'
 import { type Layout } from '../../shared/layout.ts'
-import { htmlParts, isMeasured, isPong, isPressed, isTouched, layerShift, measureOrder, pingOrder, readFrameReport, readLayoutReport, scrollOrder } from './html-frame.ts'
+import { frameName, htmlParts, isMeasured, isPong, isPressed, isTouched, layerShift, measureOrder, pingOrder, readFrameReport, readLayoutReport, readScreenReport, scrollOrder } from './html-frame.ts'
 import { type MoveReport, readMoveReport, samePageHash } from './link-move.ts'
 import styles from './review-page.module.css'
 
@@ -37,6 +36,10 @@ type Props = {
   onMove?: (report: MoveReport) => boolean
   /** 利用者が、HTML の中を押した時（決まり「触った後」。送るだけの時は呼ばない） */
   onPress?: () => void
+  /** 移った先の画面のタブの版の、アプリを開く path（決まり「移った先の画面」）。無い時は、アプリの最初の画面 */
+  screen?: string | null
+  /** アプリの中の URL の path が変わった時（利用者が画面の中を触った後だけ。決まり「移った先の画面」） */
+  onScreen?: (path: string) => void
   /** 変わると、枠に部品の地図を測ってもらう（決まり「部品の枠と透ける電球」。0 の時は測らない） */
   measureAt?: number
   /** 測った部品の地図（測れなかった時は null） */
@@ -60,7 +63,7 @@ async function toLocalUrl(src: string, signal: AbortSignal): Promise<string | nu
   return URL.createObjectURL(new Blob(htmlParts(bytes), { type: htmlContentType(bytes) }))
 }
 
-export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null, onMove, onPress, measureAt = 0, onMeasured }: Props) {
+export default function VersionHtml({ src, width, title, touchable, resetKey, onLoad, layerRef, children, lazy = false, reveal = null, onMove, onPress, screen = null, onScreen, measureAt = 0, onMeasured }: Props) {
   const size = HTML_SIZES[width]
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -80,6 +83,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
   const latestOnLoad = useRef(onLoad)
   const latestOnMove = useRef(onMove)
   const latestOnPress = useRef(onPress)
+  const latestOnScreen = useRef(onScreen)
   const latestOnMeasured = useRef(onMeasured)
   // 部品の地図を測ってもらって、まだ返事が来ていないか
   const measuring = useRef(false)
@@ -97,6 +101,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
     latestOnLoad.current = onLoad
     latestOnMove.current = onMove
     latestOnPress.current = onPress
+    latestOnScreen.current = onScreen
     latestOnMeasured.current = onMeasured
     heightNow.current = height
   })
@@ -196,6 +201,12 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
         return latestOnMeasured.current?.(layout && { ...layout, height: heightNow.current ?? layout.height })
       }
       if (isPressed(event.data)) return latestOnPress.current?.()
+      // アプリの中の URL の path が変わった。利用者が触る前に、アプリが自分で移った時は、移った事にしない（決まり「移った先の画面」）
+      const screenPath = readScreenReport(event.data)
+      if (screenPath !== null) {
+        if (touched.current) latestOnScreen.current?.(screenPath)
+        return
+      }
       if (isTouched(event.data)) {
         touched.current = true
         restoredUntouched.current = false
@@ -278,7 +289,7 @@ export default function VersionHtml({ src, width, title, touchable, resetKey, on
       <iframe
         key={`${resetKey}:${back.count}`}
         ref={frame}
-        name={back.hash && back.resetKey === resetKey ? `${FRAME_HASH_NAME}${back.hash}` : undefined}
+        name={frameName(screen, back.hash && back.resetKey === resetKey ? back.hash : '')}
         className={touchable ? `${styles.html} ${styles.touchable}` : styles.html}
         src={localUrl ?? undefined}
         title={title}

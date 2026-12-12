@@ -1,11 +1,11 @@
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
+import { Link, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router'
 import carryOff from '../../design/guide-carry-off.png'
-import { HTML_SIZES } from '../../shared/files.ts'
+import { HTML_SIZES, HTML_TYPE } from '../../shared/files.ts'
 import { anchorPart } from '../../shared/follow.ts'
 import type { Layout, Part } from '../../shared/layout.ts'
 import type { Line, Point } from '../../shared/notices.ts'
-import { type Notice, type Place, type Version, addMemo, placeNotice } from '../api/places.ts'
+import { type Notice, type Place, type Version, addMemo, createPlace, placeNotice } from '../api/places.ts'
 import { readName } from '../name.ts'
 import AiHandoff, { handoffOpen } from './AiHandoff.tsx'
 import Kurame from './Kurame.tsx'
@@ -29,6 +29,7 @@ import NightCity from './NightCity.tsx'
 import PlaceTabs from './PlaceTabs.tsx'
 import { type BulbOnScreen, type Draft, beforePut, bulbLine, bulbMessages, bulbsOnLatest, countNotices, pointOn } from './review-bulbs.ts'
 import { addNotice, stillThere, withoutGone } from './review-notices.ts'
+import { screenMessages, screenTarget } from './screen-move.ts'
 import { type ImageSize, keptScroll, screenStyleOf } from './roomy-screen.ts'
 import { tabsWithCount } from './review-tabs.ts'
 import styles from './review-page.module.css'
@@ -229,6 +230,24 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // 触った状態（決まり「触った後」）。HTML の中を押した版のファイル。画面が別の版に差し替わると終わる（タブを替えた時は、この部品ごと作り直す）
   const [touchedFile, setTouchedFile] = useState<string | null>(null)
   const htmlTouched = touchedFile !== null && touchedFile === latest?.fileUrl
+  // Web のアプリの中で、別の画面へ移った時の、移った先の path（決まり「移った先の画面」）。触った状態の間だけ
+  const [movedScreen, setMovedScreen] = useState<string | null>(null)
+  const moved = htmlTouched ? movedScreen : null
+  // 移った先の画面のタブを作っている間
+  const [makingTab, setMakingTab] = useState(false)
+  const [tabMessage, setTabMessage] = useState('')
+  const makingNow = useRef(false)
+  // この画面が開いている間だけ true（タブを作っている間に離れた時に、移らないため）
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const location = useLocation()
+  // 移った先の画面のタブを作って来た時は、着いたら、すぐ置く状態にする
+  const addAtOpen = useRef((location.state as { adding?: boolean } | null)?.adding === true)
   // 電球と線の表示（決まり「電球と線の表示」）。押した人の画面だけで、覚えない（場を開いた時とタブを替えた時は、どちらも出る）
   const [showBulbs, setShowBulbs] = useState(true)
   const [showLinks, setShowLinks] = useState(true)
@@ -248,9 +267,11 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   const [putting, setPutting] = useState(false)
   const puttingNow = useRef(false)
   function startAdding() {
-    if (!place || !latest || putting) return
+    if (!place || !latest || putting || makingTab) return
     // 置く状態で、もう一度押すと、やめる
     if (adding) return stopAdding()
+    // Web のアプリの中で、別の画面へ移った後は、その画面のタブを作って、そこで置く状態になる（決まり「移った先の画面」）
+    if (moved) return void makeScreenTab(moved)
     setAdding(true)
     setDraft(null)
     // 置く電球を見せるため、電球は出る状態に戻る
@@ -263,8 +284,33 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setMoveNote(null)
     if (htmlWidth) backToFirstScreen()
   }
+  // 移った先の画面のタブを作る。元のタブのいちばん新しい版と同じ HTML を、その path から開いた物が、タブの1つ目の版になる
+  async function makeScreenTab(path: string) {
+    const github = latest?.github
+    if (!place || !latest || !github?.webApp || makingTab || makingNow.current) return
+    const name = (readName() ?? '').trim()
+    if (!name) return navigate('/name', { state: { from: placePath } })
+    makingNow.current = true
+    setMakingTab(true)
+    setTabMessage(screenMessages.making)
+    try {
+      const response = await fetch(latest.fileUrl)
+      if (!response.ok) throw new Error('read')
+      const file = new File([await response.blob()], path, { type: HTML_TYPE })
+      const id = await createPlace(file, name, undefined, htmlWidth ?? 'phone', '', { repo: github.repo, branch: github.branch, path: github.path, webApp: true, screen: path }, place.id, null, latest.number)
+      // 作っている間に、この画面を離れていた時は、移らない
+      if (alive.current) navigate(reviewPath(id), { state: { adding: true } })
+    } catch {
+      if (alive.current) setTabMessage(screenMessages.failed)
+    } finally {
+      makingNow.current = false
+      if (alive.current) setMakingTab(false)
+    }
+  }
   // HTML を最初の状態に戻して、触った状態を終える
   function backToFirstScreen() {
+    setMovedScreen(null)
+    setTabMessage('')
     setTouchedFile(null)
     setResetKey((key) => key + 1)
     setReadySrc('')
@@ -272,8 +318,21 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   // HTML の中を押した時。電球は最初の画面に付いているので、カードを全部しまい、電球と線を出さない
   function touchHtml() {
     if (adding || htmlTouched || !latest) return
+    setMovedScreen(null)
     setTouchedFile(latest.fileUrl)
     closeAll()
+  }
+  // アプリの中の URL の path が変わった時（決まり「移った先の画面」。利用者が触った後だけ届く）。同じ path のタブがあれば替え、無ければ、触った状態にして文を出す。
+  // 「気づきを追加」を押している間と、気づきの詳細や解決や「AI に渡す」を重ねている間は、何もしない
+  function screenMoved(path: string) {
+    if (!place || !placeId || adding || detailOpen || solving !== null || done !== null || handoffOpen()) return
+    const target = screenTarget(path, place.tabs ?? [], placeId)
+    if (target.do === 'switch') return navigate(reviewPath(target.placeId))
+    if (target.do === 'stay') return setMovedScreen(null)
+    if (target.do === 'moved') {
+      touchHtml()
+      setMovedScreen(path)
+    }
   }
   function stopAdding() {
     if (puttingNow.current) return
@@ -358,6 +417,16 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     setCarry(null)
     setMessage('')
   }, [latestNumber])
+
+  // 移った先の画面のタブで開いた時は、HTML が読めたら、置く状態になる（画面が差し替わった時に置く途中をやめる上の動きより、後に動かす）
+  useEffect(() => {
+    if (!addAtOpen.current || !place || !latest) return
+    addAtOpen.current = false
+    startAdding()
+    navigate(placePath, { replace: true, state: null })
+    // 開いた時に1回だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, latest])
 
   // 「のせる」。押した時に何をするかの判断は、review-bulbs.ts にある
   async function put() {
@@ -589,6 +658,15 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     return false
   }
 
+  const touchedNote = (
+    <>
+      <span data-part={moved ? 'moved-note' : 'touched-note'}>{moved ? screenMessages.moved(moved) : '画面を触りました。電球は、最初の画面に付いています'}</span>
+      <button type="button" data-part="reset-screen" onClick={backToFirstScreen}>
+        最初の画面に戻す
+      </button>
+    </>
+  )
+
   // 画面の上の電球。HTML の版では、中身と一緒に動く層に置く（決まり「電球と画面の位置」）
   const overlay = (
     <>
@@ -704,7 +782,20 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
           {moveNote?.text ?? ''}
         </p>
 
+        {/* 触った状態の文と「最初の画面に戻す」。Web のアプリの中で別の画面へ移った後は、移った先の文（決まり「触った後」「移った先の画面」） */}
+        {/* 移った先の画面のタブを作っている間と、作れなかった時の文 */}
+        {tabMessage && (
+          <p className={styles.moveNote} role={makingTab ? 'status' : 'alert'} data-part="screen-tab-message">
+            {tabMessage}
+          </p>
+        )}
+
         {/* カードをまとめて開く・しまう（決まり「気づきのカード」）。解決していない気づきが無い時は、出さない */}
+        {bulbs.length === 0 && moved && (
+          <div className={styles.cardSwitch} data-part="card-switch">
+            {touchedNote}
+          </div>
+        )}
         {bulbs.length > 0 && (
           <div className={styles.cardSwitch} data-part="card-switch">
             <button type="button" data-part="close-all" onClick={closeAll}>
@@ -713,14 +804,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
             <button type="button" data-part="open-all" onClick={openAll}>
               ぜんぶ開く
             </button>
-            {htmlTouched ? (
-              <>
-                <span data-part="touched-note">画面を触りました。電球は、最初の画面に付いています</span>
-                <button type="button" data-part="reset-screen" onClick={backToFirstScreen}>
-                  最初の画面に戻す
-                </button>
-              </>
-            ) : (
+            {htmlTouched ? touchedNote : (
               roomy && <span data-part="cards-hint">電球を押すと、気づきが開きます</span>
             )}
             {/* 電球と線の切り替え（決まり「電球と線の表示」）。押すと、出る・消えるが替わる。「線」は、線が出る幅の広い時だけ */}
@@ -758,10 +842,16 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                   title={`画面（${latest.fileName}）`}
                   touchable={!adding}
                   resetKey={resetKey}
-                  onLoad={() => setReadySrc(latest.fileUrl)}
+                  onLoad={() => {
+                    setReadySrc(latest.fileUrl)
+                    // 枠が読み直されると、アプリは最初の画面に戻っている
+                    setMovedScreen(null)
+                  }}
                   layerRef={layer}
                   onMove={move}
                   onPress={touchHtml}
+                  screen={latest.github?.screen ?? null}
+                  onScreen={screenMoved}
                   measureAt={measureAt}
                   onMeasured={setPartsLayout}
                 >
@@ -796,6 +886,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
                 <span data-part="version-source-repo">{source.repo}</span>
                 <span data-part="version-source-branch">{source.branch}</span>
                 <span data-part="version-source-path">{source.path}</span>
+                {source.screen && <span data-part="version-source-screen">{source.screen}</span>}
                 <span data-part="version-source-when">{source.when}</span>
               </p>
             )}
@@ -827,7 +918,7 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
         <NightCity notices={notices} placePath={placePath} waiting={delivery?.map((bulb) => bulb.number)} />
 
         {/* 「気づきを追加」。大きく、右下に置く */}
-        <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting}>
+        <button ref={addButton} type="button" className={styles.addNotice} data-part="add-notice" aria-pressed={adding} onClick={startAdding} disabled={!place || !latest || putting || makingTab}>
           <Bulb lit size={40} />
           <span>気づきを追加</span>
         </button>

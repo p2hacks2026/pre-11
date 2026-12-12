@@ -4,7 +4,27 @@ import { HTML_TYPE } from './files.ts'
 // リポジトリの名前、ブランチ、ファイルの場所は、外から来る値なので、形を確かめてから GitHub への URL に入れる。
 
 /** GitHub から取り込むファイルの出どころ。repo は「持ち主/名前」。webApp は、Web のアプリのフォルダ（組み立てて版にする）の時だけ true */
-export type GithubSource = { repo: string; branch: string; path: string; webApp?: boolean }
+export type GithubSource = {
+  repo: string
+  branch: string
+  path: string
+  webApp?: boolean
+  /** Web のアプリの、移った先の画面のタブの版だけ。画面の path（`/cart`。決まり「移った先の画面」） */
+  screen?: string
+}
+
+/** 画面の path として通すか（`/` で始まり、`?` と `#` と空白と制御文字を含まない。アプリの中の URL の path） */
+export function isScreenPath(value: string): boolean {
+  // 制御文字と空白は、path に使えない（わざと制御文字を探す）
+  // oxlint-disable-next-line no-control-regex
+  if (value.length < 1 || value.length > 512 || !value.startsWith('/') || value.startsWith('//') || /[\x00-\x20\x7f?#\\]/.test(value)) return false
+  // 枠の中で、URL として読み直しても変わらない形だけ（/a/../b や /a/./b は、/b に直されて、タブが重複するため）
+  try {
+    return new URL(value, 'http://app.invalid').pathname === value
+  } catch {
+    return false
+  }
+}
 
 /** 「持ち主/名前」の形か（GitHub の名前に使える文字だけ。.. のような、別の所を指す名前は通さない） */
 export function isRepoName(value: string): boolean {

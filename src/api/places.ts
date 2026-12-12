@@ -82,7 +82,15 @@ export type Place = {
 }
 
 /** タブ1つ（場1つ）。名前は、その場の1つ目の版のファイルの名前。open は、解決していない気づきの数 */
-export type PlaceTab = { placeId: string; fileName: string; open: number }
+export type PlaceTab = {
+  placeId: string
+  fileName: string
+  open: number
+  /** Web のアプリの版のタブだけ。同じアプリ（リポジトリ・ブランチ・フォルダ）の見分け（決まり「移った先の画面」） */
+  app?: { repo: string; branch: string; path: string }
+  /** 移った先の画面のタブだけ。画面の path。元のタブには無い（最初の画面 `/`） */
+  screen?: string
+}
 
 /** 場を作れなかった時の理由。too_large は、ファイルが上限より大きい */
 export class CreatePlaceError extends Error {
@@ -118,6 +126,8 @@ function uploadHeaders(
           'X-Github-Repo': encodeURIComponent(github.repo),
           'X-Github-Branch': encodeURIComponent(github.branch),
           'X-Github-Path': encodeURIComponent(github.path),
+          // 移った先の画面のタブの版だけ（決まり「移った先の画面」）
+          ...(github.screen ? { 'X-Github-Screen': encodeURIComponent(github.screen) } : {}),
         }
       : {}),
     // Web のアプリを組み立てた HTML の時の、頼んだ番号（Worker が、組み立ての結果と同じ物かを確かめる）
@@ -141,7 +151,7 @@ async function uploadBody(
   build: string | null = null,
 ): Promise<{ headers: Record<string, string>; body: Blob }> {
   const headers = uploadHeaders(file, name, htmlWidth, discord, github, from, build)
-  const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth) : null
+  const layout = fileTypeOf(file) === HTML_TYPE ? await measureHtml(file, htmlWidth, github?.screen ?? null) : null
   if (!layout) return { headers, body: file }
   const head = new TextEncoder().encode(JSON.stringify(layout))
   if (head.byteLength > MAX_LAYOUT_BYTES) return { headers, body: file }
@@ -163,8 +173,11 @@ export async function createPlace(
   github: GithubSource | null = null,
   from: string | null = null,
   build: string | null = null,
+  base: number | null = null,
 ): Promise<string> {
   const { headers, body } = await uploadBody(file, name, htmlWidth, discord, github, from, build)
+  // 移った先の画面のタブを作る時の、元のタブが見せていた版の番号（決まり「移った先の画面」）
+  if (base !== null) headers['X-Base-Version'] = String(base)
   const response = await fetch('/api/places', { method: 'POST', signal, headers, body })
   const data = (await response.json().catch(() => ({}))) as { placeId?: string; error?: string }
   if (!response.ok || !data.placeId) throw new CreatePlaceError(data.error ?? 'failed')

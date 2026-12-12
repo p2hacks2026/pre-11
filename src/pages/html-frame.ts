@@ -23,10 +23,17 @@
 //      / で始まる行き先は、このサイトの画面（index.html）が開くので、そこから知らせる。
 //      別のサイトへ移った時は知らせが来ないので、枠が読み直された時に、外から声をかけて（ping）、返事（pong）が無いことで分かる
 
-import { FRAME_HASH_NAME, FRAME_MESSAGE, FRAME_MOVE_PATH } from '../../shared/frame.ts'
+import { FRAME_HASH_NAME, FRAME_MESSAGE, FRAME_MOVE_PATH, FRAME_SCREEN_NAME } from '../../shared/frame.ts'
+import { isScreenPath } from '../../shared/github.ts'
 import { type Layout, MAX_PARTS, MAX_PART_TEXT, checkLayout } from '../../shared/layout.ts'
 
 export { FRAME_MESSAGE, FRAME_MOVE_PATH }
+
+/** 枠の名前。移った先の画面（path）から開く時と、同じ画面の中の飛び先（hash。「#…」）がある時（決まり「移った先の画面」）。どちらも無い時は undefined */
+export function frameName(screen: string | null | undefined, hash: string): string | undefined {
+  const parts = [screen ? `${FRAME_SCREEN_NAME}${screen}` : '', hash ? `${FRAME_HASH_NAME}${hash}` : ''].filter(Boolean)
+  return parts.length > 0 ? parts.join('\n') : undefined
+}
 
 /** 中身の高さと部品を測る直前に、枠の中で出す合図。Kotlin の版（src/kotlin/runtime/player.js）は、これで画面を下へのばす */
 export const BEFORE_MEASURE = 'pre-11:before-measure'
@@ -50,7 +57,7 @@ export const FRAME_MOVE_BASE_PATH = `${FRAME_MOVE_PATH}${'_/'.repeat(8)}`
 
 // 別のファイルへ移ろうとしたのを拾う（決まり「リンクで移る」）。枠の中の場所は blob: なので、このサイトの場所は、その中から読む。
 // HTML が自分の <base> を持つ時は、足さない（その HTML の、ほかのファイルの読み方を変えないため）
-const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}function own(h){return location.href.split('#')[0]+h}let armed=false;function arm(){if(armed)return;armed=true;send({touched:true});try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}}['pointerdown','keydown','click'].forEach(function(t){addEventListener(t,arm,true)});function jump(h){const old=location.href;try{history.replaceState(history.state,'',own(h))}catch(x){}let id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}const t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0);if(location.href!==old){dispatchEvent(new PopStateEvent('popstate',{state:history.state}));dispatchEvent(new HashChangeEvent('hashchange',{oldURL:old,newURL:location.href}))}}try{['pushState','replaceState'].forEach(function(n){const f=history[n];history[n]=function(s,t,u){if(typeof u==='string'&&u.charAt(0)==='#')u=own(u);return f.call(history,s,t,u)}})}catch(x){}try{const n=String(window.name);if(n.indexOf('${FRAME_HASH_NAME}')===0)jump(n.slice(${FRAME_HASH_NAME.length}))}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(a){const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw))jump(raw.trim());else mv(raw,raw);return}const s=e.target.closest('button,input[type=submit],input[type=image]'),f=s&&s.form;if(!f||(s.tagName==='BUTTON'&&s.type!=='submit'))return;const raw=String(s.getAttribute('formaction')||f.getAttribute('action')||'');if(!raw.trim()||/^\\s*(javascript:|#)/i.test(raw)||/^dialog$/i.test(s.getAttribute('formmethod')||f.getAttribute('method')||''))return;if(!f.noValidate&&!s.formNoValidate&&f.checkValidity&&!f.checkValidity())return;e.preventDefault();mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
+const move = `function mv(u,raw){try{send({move:new URL(u,document.baseURI).href,raw:raw})}catch(x){}}function own(h){return location.href.split('#')[0]+h}let armed=false;function arm(){if(armed)return;armed=true;send({touched:true});try{if(!document.querySelector('base[href]')){const b=document.createElement('base');b.href=new URL(location.href).origin+'${FRAME_MOVE_BASE_PATH}';(document.head||document.documentElement).prepend(b)}}catch(x){}}['pointerdown','keydown','click'].forEach(function(t){addEventListener(t,arm,true)});function jump(h){const old=location.href;try{history.replaceState(history.state,'',own(h))}catch(x){}let id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}const t=id&&(document.getElementById(id)||document.getElementsByName(id)[0]);if(t)t.scrollIntoView();else if(!id||id.toLowerCase()==='top')scrollTo(0,0);if(location.href!==old){dispatchEvent(new PopStateEvent('popstate',{state:history.state}));dispatchEvent(new HashChangeEvent('hashchange',{oldURL:old,newURL:location.href}))}}try{['pushState','replaceState'].forEach(function(n){const f=history[n];history[n]=function(s,t,u){if(typeof u==='string'&&u.charAt(0)==='#')u=own(u);return f.call(history,s,t,u)}})}catch(x){}try{const n=String(window.name),i=n.indexOf('${FRAME_HASH_NAME}');if(i===0||(i>0&&n.charAt(i-1)==='\\n'))jump(n.slice(i+${FRAME_HASH_NAME.length}))}catch(x){}addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||!e.target||!e.target.closest)return;const a=e.target.closest('a[href],area[href]');if(a){const raw=String(a.getAttribute('href'));if(/^\\s*javascript:/i.test(raw))return;e.preventDefault();if(/^\\s*#/.test(raw))jump(raw.trim());else mv(raw,raw);return}const s=e.target.closest('button,input[type=submit],input[type=image]'),f=s&&s.form;if(!f||(s.tagName==='BUTTON'&&s.type!=='submit'))return;const raw=String(s.getAttribute('formaction')||f.getAttribute('action')||'');if(!raw.trim()||/^\\s*(javascript:|#)/i.test(raw)||/^dialog$/i.test(s.getAttribute('formmethod')||f.getAttribute('method')||''))return;if(!f.noValidate&&!s.formNoValidate&&f.checkValidity&&!f.checkValidity())return;e.preventDefault();mv(raw,raw)});try{window.open=function(u){if(u!=null&&String(u).trim())mv(String(u),String(u));return null}}catch(x){}`
 
 // 画面いっぱいの入れ物が送られる HTML でも、電球が付いてくるようにする（決まり「電球と画面の位置」）。
 // 追いかける入れ物は、縦に送れて、見えていて、画面の全面（高さは全部、幅は 90% 以上）を覆う物だけ。
@@ -146,6 +153,16 @@ export function measureOrder(): { kind: string; measure: true } {
 /** 上の知らせ（部品の地図を測って）への返事か */
 export function isMeasured(data: unknown): boolean {
   return typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === FRAME_MESSAGE && (data as { measured?: unknown }).measured === true
+}
+
+/**
+ * アプリの中の URL の path が変わった知らせ（足したスクリプトではなく、組み立てた HTML の差し替えが送る。決まり「移った先の画面」）。
+ * 枠の中は、ほかの人が作った HTML なので、形と大きさを確かめる。path を返す。そうでない物は null
+ */
+export function readScreenReport(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null
+  const { kind, screen } = data as { kind?: unknown; screen?: unknown }
+  return kind === FRAME_MESSAGE && typeof screen === 'string' && isScreenPath(screen) ? screen : null
 }
 
 /** 上の知らせへの返事か */

@@ -223,7 +223,9 @@ export type CheckedSource = GithubSource & { sha: string; bundled: boolean }
 export function namedSource(request: Request): GithubSource | null {
   const names = ['X-Github-Repo', 'X-Github-Branch', 'X-Github-Path']
   if (names.every((name) => request.headers.get(name) === null)) return null
-  return { repo: readHeader(request, names[0]), branch: readHeader(request, names[1]), path: readHeader(request, names[2]) }
+  // 画面の path は、Web のアプリの、移った先の画面のタブの時だけ（決まり「移った先の画面」）。形は、使う所で確かめる
+  const screen = request.headers.get('X-Github-Screen') === null ? {} : { screen: readHeader(request, 'X-Github-Screen') }
+  return { repo: readHeader(request, names[0]), branch: readHeader(request, names[1]), path: readHeader(request, names[2]), ...screen }
 }
 
 /**

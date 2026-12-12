@@ -288,7 +288,7 @@ export function SolveSelect({ before, after, bulbs, pressed, busy, onSolve, onCa
   return (
     <>
       <div className={styles.pair}>
-        <SolveScreen side="before" caption="前" src={before.fileUrl} kind={before.kind === 'html' ? 'html' : 'image'} htmlWidth={before.htmlWidth} touchable>
+        <SolveScreen side="before" caption="前" src={before.fileUrl} kind={before.kind === 'html' ? 'html' : 'image'} htmlWidth={before.htmlWidth} screen={before.github?.screen} touchable>
           {bulbs.map(({ notice, point: [x, y] }) => (
             <span key={notice.number} className={styles.bulb} style={{ left: `${x}%`, top: `${y}%` }} data-part="solve-bulb" data-chosen={chosen.includes(notice.number)}>
               <Bulb lit={false} size={24} />
@@ -297,7 +297,7 @@ export function SolveSelect({ before, after, bulbs, pressed, busy, onSolve, onCa
           ))}
           {compare.beforeLayer}
         </SolveScreen>
-        <SolveScreen side="after" caption="修正後" src={url} kind={after.kind} htmlWidth={after.htmlWidth} touchable overlay={compare.sweep} onShown={compare.onAfterShown}>
+        <SolveScreen side="after" caption="修正後" src={url} kind={after.kind} htmlWidth={after.htmlWidth} screen={after.github?.screen} touchable overlay={compare.sweep} onShown={compare.onAfterShown}>
           {compare.afterLayer}
         </SolveScreen>
       </div>
