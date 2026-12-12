@@ -325,7 +325,8 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
     if (draft && wordInput.current && document.activeElement !== wordInput.current) wordInput.current.focus({ preventScroll: true })
   }, [draft])
   useEffect(() => {
-    if (draft && !carry) wordInput.current?.scrollIntoView?.({ block: 'nearest' })
+    // 一言のカード全体（のせる・やめる のボタンまで）が見える所へ。浮いている物の分は、カードの scroll-margin が空ける
+    if (draft && !carry) (wordInput.current?.closest('[data-part="draft-card"]') ?? wordInput.current)?.scrollIntoView?.({ block: 'nearest' })
   }, [draft, carry])
   // Esc で、やめる
   useEffect(() => {

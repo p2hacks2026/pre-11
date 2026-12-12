@@ -437,7 +437,8 @@
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
-  scroll-margin: 16px;
+  /* 送った時に、下に浮いている「気づきを追加」（92px 四方。下から 14px）と顔（高さ 81px）に隠れないように、下を空ける。幅が広い時は、浮いている物がカードの列に重ならないので、元の 16px */
+  scroll-margin: 16px 16px 128px;
 }
 
 .card[data-hot='true'] {
@@ -683,6 +684,10 @@
 
   .page .cardSwitch .linksToggle {
     display: inline-block;
+  }
+
+  .card {
+    scroll-margin: 16px;
   }
 
   .work {

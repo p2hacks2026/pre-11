@@ -8,6 +8,14 @@
   border-radius: var(--round-large);
   background: #efe9dc;
   color: #343857;
+  /* 送った時に、下に浮いている「気づきを追加」と顔に隠れないように、下を空ける（幅が広い時は、重ならないので 0。review-page.module.css の .card と同じ） */
+  scroll-margin: 0 0 128px;
+}
+
+@media (min-width: 900px) and (orientation: landscape) {
+  .memo {
+    scroll-margin: 0;
+  }
 }
 
 .paper {
