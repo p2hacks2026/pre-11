@@ -1,5 +1,5 @@
 /* 決まり「ミニメモ」の見た目。カードの下に出る、紙の色の、横4・縦3の四角。下に、主の色の道具の帯（色5つと消しゴム）。
-   色は、決まり「見た目」の4つ（夜 #343857・紙 #EFE9DC・主 #6268CE・明かり #FFE933）。 */
+   色は、決まり「見た目」の4つ（夜 #282C4A・紙 #EFE9DC・主 #2A468A・明かり #FFE933）。 */
 
 .memo {
   display: grid;
@@ -7,7 +7,7 @@
   padding: 8px;
   border-radius: var(--round-large);
   background: #efe9dc;
-  color: #343857;
+  color: #282C4A;
   /* 送った時に、下に浮いている「気づきを追加」と顔に隠れないように、下を空ける（幅が広い時は、重ならないので 0。review-page.module.css の .card と同じ） */
   scroll-margin: 0 0 128px;
 }
@@ -39,7 +39,7 @@
   gap: 8px;
   padding: 8px 8px;
   border-radius: var(--round-small);
-  background: #6268ce;
+  background: #2A468A;
 }
 
 .color {
@@ -66,7 +66,7 @@
   border: 0;
   border-radius: var(--round-pill);
   background: #efe9dc;
-  color: #343857;
+  color: #282C4A;
   font: inherit;
 }
 

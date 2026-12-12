@@ -42,7 +42,7 @@ function say(text) {
     box.setAttribute('role', 'status')
     box.dataset.part = 'live-note'
     box.style.cssText =
-      'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;margin:0;max-width:calc(100% - 32px);padding:10px 20px;border-radius:999px;background:#343857;color:#fff;border:2px solid #ffe14d;font:14px/1.5 system-ui,sans-serif;text-align:center'
+      'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;margin:0;max-width:calc(100% - 32px);padding:10px 20px;border-radius:999px;background:#282C4A;color:#fff;border:2px solid #ffe14d;font:14px/1.5 system-ui,sans-serif;text-align:center'
     document.body.append(box)
   }
   box.textContent = text

@@ -50,14 +50,14 @@
 .close,
 .copy {
   flex: none;
-  border: 1.5px solid #6268ce;
+  border: 1.5px solid #2A468A;
   background: transparent;
-  color: #4b50ab;
+  color: #2A468A;
 }
 
 .ask {
   border: 0;
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font-weight: 600;
 }

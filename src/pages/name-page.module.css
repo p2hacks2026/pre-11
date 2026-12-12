@@ -27,7 +27,7 @@
   padding: 16px;
   border-radius: var(--round-large);
   background: #efe9dc;
-  color: #343857;
+  color: #282C4A;
 }
 
 /* 「名前を入れてください」などの断りの文。出ていない時も、高さを取っておく（ボタンが動かないように） */
@@ -43,7 +43,7 @@
   flex-direction: column;
   gap: 2px;
   font-size: 0.85rem;
-  color: #343857;
+  color: #282C4A;
 }
 
 .field input {
@@ -63,7 +63,7 @@
   padding: 8px 16px;
   border: 0;
   border-radius: var(--round-pill);
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font: inherit;
   font-weight: 600;

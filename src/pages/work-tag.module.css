@@ -1,5 +1,5 @@
 /* 決まり「取り組む」の見た目。札は、カードの右上に、主の色の地に白い文字（絵の「◯◯さん取り組み中」）。札は、見せるだけ（ボタンではない）。
-   色は、決まり「見た目」の4つ（夜 #343857・紙 #EFE9DC・主 #6268CE・明かり #FFE933）。 */
+   色は、決まり「見た目」の4つ（夜 #282C4A・紙 #EFE9DC・主 #2A468A・明かり #FFE933）。 */
 
 .tag {
   display: inline-block;
@@ -7,7 +7,7 @@
   padding: 4px 8px;
   border: 1.5px solid #fff;
   border-radius: var(--round-pill);
-  background: #6268ce;
+  background: #2A468A;
   color: #fff;
   font-size: 0.8rem;
   font-weight: 600;
