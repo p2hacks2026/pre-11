@@ -124,6 +124,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   }
   const undo = () => historyStep(past.current, future.current)
   function choosePen(color: string) {
+    if (gesture.current || latest.current.stroke) return
     setLasso(false)
     setSelected([])
     setInk(color)
@@ -184,7 +185,7 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
   }
   const handlers = {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
-      if (posting || reading || gesture.current || event.button !== 0) return
+      if (posting || reading || gesture.current || latest.current.stroke || event.button !== 0) return
       if (lasso) {
         event.currentTarget.setPointerCapture(event.pointerId)
         gesture.current = { id: event.pointerId, base: latest.current.lines, path: [pointOf(event)], moving: selected.length > 0 }
@@ -200,8 +201,8 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
         send({ type: 'captureFailed', pointerId: event.pointerId })
       }
     },
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) => lasso ? moveSelection(event) : send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) }),
-    onPointerUp: (event: PointerEvent<HTMLDivElement>) => lasso ? moveSelection(event, true) : send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) }),
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => gesture.current ? moveSelection(event) : send({ type: 'move', pointerId: event.pointerId, point: pointOf(event) }),
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => gesture.current ? moveSelection(event, true) : send({ type: 'up', pointerId: event.pointerId, point: pointOf(event) }),
     onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
       const g = gesture.current
       if (g?.id === event.pointerId) {
@@ -262,13 +263,13 @@ export default function MiniMemo({ number, sketch, onPost, onClose }: Props) {
         <button type="button" className={styles.undo} data-part="memo-undo" disabled={posting || !past.current.length} onClick={undo}>↶ もどす</button>
         <button type="button" className={styles.undo} disabled={posting || !future.current.length} onClick={() => historyStep(future.current, past.current)}>↷ やり直す</button>
         <button type="button" aria-pressed={!lasso && tool.kind === 'pen'} onClick={() => choosePen(ink)}>✎ ペン</button>
-        <button type="button" aria-pressed={!lasso && tool.kind === 'eraser'} data-part="memo-eraser" onClick={() => { setLasso(false); setSelected([]); setTool({ kind: 'eraser' }) }}>消しゴム</button>
-        <button type="button" aria-pressed={lasso} onClick={() => { setLasso(true); setSelected([]) }}>◌ 投げ縄</button>
+        <button type="button" aria-pressed={!lasso && tool.kind === 'eraser'} data-part="memo-eraser" onClick={() => { if (gesture.current || latest.current.stroke) return; setLasso(false); setSelected([]); setTool({ kind: 'eraser' }) }}>消しゴム</button>
+        <button type="button" aria-pressed={lasso} onClick={() => { if (gesture.current || latest.current.stroke) return; setLasso(true); setSelected([]) }}>◌ 投げ縄</button>
         <button type="button" disabled={posting || reading} onClick={() => fileInput.current?.click()}>＋ 画像挿入</button>
         <input hidden type="file" ref={fileInput} accept="image/png,image/jpeg,image/webp" onChange={event => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
-          if (file) void insert(file)
+          if (file && !gesture.current && !latest.current.stroke) void insert(file)
         }} />
       </div>
       {lasso && <small>{selected.length ? 'ドラッグで移動・タップで選択解除' : 'のせる前の線や画像を囲んでください'}</small>}
