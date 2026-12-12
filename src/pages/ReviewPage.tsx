@@ -365,7 +365,14 @@ export function ReviewView({ placeId, place, loading, onReload, newVersion = fal
   }
   // HTML の中を押した時。電球は最初の画面に付いているので、カードを全部しまい、電球と線を出さない
   function touchHtml() {
-    if (adding || htmlTouched || !latest) return
+    if (adding || !latest) return
+    if (htmlTouched) {
+      if (hereNotices.length) {
+        setHereNotices([])
+        closeAll()
+      }
+      return
+    }
     setMovedScreen(null)
     setTouchedFile(latest.fileUrl)
     closeAll()
