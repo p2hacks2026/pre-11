@@ -1,9 +1,9 @@
 import { Link } from 'react-router'
-import guide from '../../design/guide.png'
+import guide from '../../design/guide-full.png'
 import styles from './help-page.module.css'
 
 // 画面「使い方」。仕様書の表の「見える物」（案内役のキャラクター、ボタンごとの使い方の説明、「閉じる」ボタン）を、仮の並びで置く。
-// 案内役の絵は、design/guide.png を読む（いまは仮の絵。「案内役のキャラクターの絵」の Issue で、同じ名前の絵に差し替わる）。
+// 案内役の絵は、立ち絵（design/guide-full.png。848×1200）を読む。
 // 「!」を足して明かりが点いた時に案内役を出すのは、気づきの詳細（決まり「案内役」）。
 
 type Explanation = { button: string; text: string }
@@ -60,7 +60,7 @@ export default function HelpPage() {
       </header>
 
       <figure className={styles.guide} data-part="guide">
-        <img src={guide} alt="案内役のキャラクター" width={96} height={96} />
+        <img src={guide} alt="案内役のキャラクター" width={112} height={158} />
         <figcaption className={styles.bubble}>クラメちゃんです。ボタンの使い方を、画面ごとに案内します。</figcaption>
       </figure>
 

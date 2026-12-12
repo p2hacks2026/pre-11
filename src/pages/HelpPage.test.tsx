@@ -11,10 +11,10 @@ const html = renderToString(
 const count = (part: string) => html.split(`data-part="${part}"`).length - 1
 
 describe('画面「使い方」', () => {
-  // design/guide.png が無い時は、HelpPage.tsx の import で、ビルドが落ちる
-  it('案内役のキャラクターが出る（絵は design/guide.png を読む）', () => {
+  // design/guide-full.png が無い時は、HelpPage.tsx の import で、ビルドが落ちる
+  it('案内役のキャラクターが出る（絵は立ち絵 design/guide-full.png を読む）', () => {
     expect(count('guide')).toBe(1)
-    expect(html).toMatch(/<img[^>]*guide\.png[^>]*alt="案内役のキャラクター"/)
+    expect(html).toMatch(/<img[^>]*guide-full\.png[^>]*alt="案内役のキャラクター"/)
   })
 
   it('ボタンごとの使い方の説明が出る', () => {

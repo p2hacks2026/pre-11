@@ -58,11 +58,10 @@
 
 .guide img {
   flex: 0 0 auto;
-  width: 96px;
-  height: 96px;
-  /* 絵の縦横が変わっても、つぶれないように（立ち絵なら、上の顔を出す） */
-  object-fit: cover;
-  object-position: center top;
+  width: 112px;
+  /* 立ち絵（848×1200）。縦横の比は、そのまま */
+  height: auto;
+  aspect-ratio: 848 / 1200;
 }
 
 .bubble {

@@ -68,8 +68,10 @@
 .guide {
   grid-column: 3;
   justify-self: start;
-  width: min(160px, 100%);
+  /* 立ち絵（848×1200）。縦横の比は、そのまま */
+  width: min(200px, 100%);
   height: auto;
+  aspect-ratio: 848 / 1200;
 }
 
 /* タブレットより狭い幅では、案内役を枠の上に小さく出し、枠は幅いっぱいにする */
@@ -85,7 +87,7 @@
     grid-row: 1;
     grid-column: 1;
     justify-self: end;
-    width: 72px;
+    width: 96px;
   }
 
   .bubble {

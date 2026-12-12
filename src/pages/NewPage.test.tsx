@@ -11,6 +11,11 @@ const html = renderToString(
 const count = (part: string) => html.split(`data-part="${part}"`).length - 1
 
 describe('画面「新しく始める」', () => {
+  it('案内役は、立ち絵（design/guide-full.png）が出る（仮の顔 guide.png は出ない）', () => {
+    expect(html).toMatch(/<img[^>]*guide-full\.png/)
+    expect(html).not.toMatch(/guide\.png/)
+  })
+
   it('「ほかのファイルを読む HTML は、崩れて出ることがあります」と出ている', () => {
     expect(html).toContain('ほかのファイルを読む HTML は、崩れて出ることがあります')
   })
